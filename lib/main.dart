@@ -1,0 +1,4773 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
+import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
+
+// ============================================================================
+// DESIGN SYSTEM & PALETTE (From User UI Spec)
+// ============================================================================
+class VaultColors {
+  // Brand Palette
+  static const Color charcoal = Color(0xFF232B38);
+  static const Color cream = Color(0xFFFBF6EE);
+  static const Color creamCard = Color(0xFFFFFFFF);
+  static const Color softPeach = Color(0xFFF6ECE3);
+  static const Color lightBlue = Color(0xFFDDEBF8);
+  static const Color terracotta = Color(0xFFD46849);
+  static const Color terracottaSoft = Color(0xFFF7EBE4);
+  static const Color forestGreen = Color(0xFF28533F);
+  static const Color amberOrange = Color(0xFFE89242);
+  static const Color mutedText = Color(0xFF8A94A6);
+
+  // Dark Theme
+  static const Color darkBackground = Color(0xFF141922);
+  static const Color darkCard = Color(0xFF1E2633);
+  static const Color darkCardElevated = Color(0xFF273142);
+  static const Color darkBorder = Color(0xFF333E50);
+}
+
+// -------------------------------------------------------------
+// Academic Departments & Semesters
+// -------------------------------------------------------------
+const List<String> kAvailableDepartments = [
+  'Computer Science',
+  'Artificial Intelligence',
+  'IT',
+];
+
+const List<String> kAvailableSemesters = [
+  'Semester 1',
+  'Semester 2',
+  'Semester 3',
+  'Semester 4',
+  'Semester 5',
+  'Semester 6',
+  'Semester 7',
+  'Semester 8',
+];
+
+String normalizeDepartment(String? dept) {
+  if (dept == null || dept.isEmpty) return 'Computer Science';
+  final d = dept.trim();
+  if (d.toLowerCase() == 'it' || d.toLowerCase() == 'information technology') {
+    return 'IT';
+  }
+  if (d.toLowerCase() == 'artificial intelligence' || d.toLowerCase() == 'ai') {
+    return 'Artificial Intelligence';
+  }
+  if (d.toLowerCase() == 'computer science' || d.toLowerCase() == 'cs') {
+    return 'Computer Science';
+  }
+  return kAvailableDepartments.contains(d) ? d : 'Computer Science';
+}
+
+String getDepartmentLogo(String? dept) {
+  final d = normalizeDepartment(dept);
+  switch (d) {
+    case 'Computer Science':
+      return 'assets/images/cs_dept_logo.jpg';
+    case 'Artificial Intelligence':
+      return 'assets/images/ai_dept_logo.jpg';
+    case 'IT':
+      return 'assets/images/it_dept_logo.jpg';
+    default:
+      return 'assets/images/cs_dept_logo.jpg';
+  }
+}
+
+String normalizeSemester(String? sem) {
+  if (sem == null || sem.isEmpty) return 'Semester 1';
+  final s = sem.trim();
+  if (kAvailableSemesters.contains(s)) return s;
+  for (int i = 1; i <= 8; i++) {
+    if (s == '$i' ||
+        s.toLowerCase() == 'semester $i' ||
+        s.toLowerCase().contains('sem $i') ||
+        s.toLowerCase().contains('semester$i')) {
+      return 'Semester $i';
+    }
+  }
+  return 'Semester 1';
+}
+
+// -------------------------------------------------------------
+// Base URL Detection & Media Helper
+// -------------------------------------------------------------
+String getApiBaseUrl() {
+  final configuredUrl = dotenv.isInitialized ? dotenv.env['API_BASE_URL'] : null;
+  if (configuredUrl != null && configuredUrl.trim().isNotEmpty) {
+    String normalized = configuredUrl.trim();
+    if (!kIsWeb) {
+      try {
+        if (Platform.isAndroid && (normalized.contains('127.0.0.1') || normalized.contains('localhost'))) {
+          normalized = normalized.replaceAll('127.0.0.1', '10.0.2.2').replaceAll('localhost', '10.0.2.2');
+        }
+      } catch (_) {}
+    }
+    if (normalized.endsWith('/api/')) return normalized;
+    if (normalized.endsWith('/api')) return '$normalized/';
+    return '$normalized/api/';
+  }
+
+  if (kIsWeb) {
+    return 'http://127.0.0.1:8000/api/';
+  }
+
+  try {
+    if (Platform.isAndroid) {
+      return 'http://10.0.2.2:8000/api/';
+    }
+  } catch (_) {}
+
+  return 'http://127.0.0.1:8000/api/';
+}
+
+String resolveMediaUrl(String rawUrl) {
+  if (rawUrl.isEmpty) return '';
+  if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+    return rawUrl;
+  }
+  final base = getApiBaseUrl().replaceAll('/api/', '');
+  return '$base${rawUrl.startsWith('/') ? '' : '/'}$rawUrl';
+}
+
+Future<void> launchDownloadUrl(BuildContext context, String rawUrl) async {
+  try {
+    final fullUrl = resolveMediaUrl(rawUrl);
+    final uri = Uri.parse(fullUrl);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open file URL: $fullUrl')),
+        );
+      }
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download failed: $e')),
+      );
+    }
+  }
+}
+
+// -------------------------------------------------------------
+// API Error Extraction Helper
+// -------------------------------------------------------------
+String extractApiErrorMessage(dynamic data, {String fallback = 'An error occurred.'}) {
+  if (data == null) return fallback;
+  if (data is Map) {
+    // 1. Check field-specific errors first (email, password, student_id, non_field_errors, otp, etc.)
+    final errors = data['errors'];
+    if (errors is Map) {
+      for (final entry in errors.entries) {
+        final val = entry.value;
+        if (val is List && val.isNotEmpty) {
+          final text = val.first.toString().trim();
+          if (text.isNotEmpty) return text;
+        } else if (val is String && val.trim().isNotEmpty) {
+          return val.trim();
+        }
+      }
+    } else if (errors is List && errors.isNotEmpty) {
+      return errors.first.toString().trim();
+    } else if (errors is String && errors.trim().isNotEmpty) {
+      return errors.trim();
+    }
+
+    // 2. Check message if it is not generic
+    final msg = data['message']?.toString().trim();
+    if (msg != null &&
+        msg.isNotEmpty &&
+        msg != 'Validation error in registration details.' &&
+        msg != 'Validation error in admin registration details.' &&
+        msg != 'Validation failed.' &&
+        msg != 'Validation error.') {
+      return msg;
+    }
+
+    // 3. Check detail or error keys
+    final detail = data['detail']?.toString().trim();
+    if (detail != null && detail.isNotEmpty) return detail;
+
+    final error = data['error']?.toString().trim();
+    if (error != null && error.isNotEmpty) return error;
+
+    // 4. Return message if nothing else
+    if (msg != null && msg.isNotEmpty) return msg;
+  } else if (data is String && data.trim().isNotEmpty) {
+    return data.trim();
+  }
+  return fallback;
+}
+
+// -------------------------------------------------------------
+// Theme Provider with Persistence
+// -------------------------------------------------------------
+class ThemeModeNotifier extends StateNotifier<ThemeMode> {
+  static const _prefKey = 'app_theme_mode';
+
+  ThemeModeNotifier() : super(ThemeMode.light) {
+    _loadTheme();
+  }
+
+  Future<void> _loadTheme() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final isDark = prefs.getBool(_prefKey);
+      if (isDark != null) {
+        state = isDark ? ThemeMode.dark : ThemeMode.light;
+      }
+    } catch (_) {}
+  }
+
+  Future<void> toggleTheme([bool? forceDark]) async {
+    final newMode = forceDark != null
+        ? (forceDark ? ThemeMode.dark : ThemeMode.light)
+        : (state == ThemeMode.light ? ThemeMode.dark : ThemeMode.light);
+    state = newMode;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefKey, newMode == ThemeMode.dark);
+    } catch (_) {}
+  }
+}
+
+final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
+  return ThemeModeNotifier();
+});
+
+// -------------------------------------------------------------
+// Authentication Services & Providers
+// -------------------------------------------------------------
+class AuthService {
+  static const _tokenKey = 'jwt_access_token';
+  static const _userKey = 'user_data';
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+
+  Future<void> saveToken(String token) async {
+    try {
+      await _secureStorage.write(key: _tokenKey, value: token);
+    } catch (_) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_tokenKey, token);
+    }
+  }
+
+  Future<String?> getToken() async {
+    try {
+      final val = await _secureStorage.read(key: _tokenKey);
+      if (val != null) return val;
+    } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_tokenKey);
+  }
+
+  Future<void> saveUser(String userJson) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_userKey, userJson);
+    } catch (_) {}
+  }
+
+  Future<String?> getUser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_userKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> clear() async {
+    try {
+      await _secureStorage.delete(key: _tokenKey);
+      await _secureStorage.delete(key: _userKey);
+    } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_tokenKey);
+    await prefs.remove(_userKey);
+  }
+}
+
+final authServiceProvider = Provider<AuthService>((ref) => AuthService());
+
+final dioProvider = Provider<Dio>((ref) {
+  final authService = ref.watch(authServiceProvider);
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: getApiBaseUrl(),
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 20),
+      headers: <String, dynamic>{
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+    ),
+  );
+
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        final token = await authService.getToken();
+        if (token != null && token.isNotEmpty) {
+          options.headers['Authorization'] = 'Bearer $token';
+        }
+        return handler.next(options);
+      },
+      onError: (DioException e, handler) async {
+        if (e.response?.statusCode == 401) {
+          await authService.clear();
+        }
+        return handler.next(e);
+      },
+    ),
+  );
+
+  return dio;
+});
+
+class AuthUser {
+  final int id;
+  final String email;
+  final String username;
+  final String firstName;
+  final String lastName;
+  final String department;
+  final String semester;
+  final String studentId;
+  final String role;
+  final bool isApproved;
+  final bool isAuthenticated;
+
+  const AuthUser({
+    required this.id,
+    required this.email,
+    required this.username,
+    required this.firstName,
+    required this.lastName,
+    required this.department,
+    this.semester = 'Semester 1',
+    required this.studentId,
+    required this.role,
+    required this.isApproved,
+    required this.isAuthenticated,
+  });
+
+  factory AuthUser.unauthenticated() {
+    return const AuthUser(
+      id: 0,
+      email: '',
+      username: '',
+      firstName: '',
+      lastName: '',
+      department: 'Computer Science',
+      semester: 'Semester 1',
+      studentId: '',
+      role: 'guest',
+      isApproved: false,
+      isAuthenticated: false,
+    );
+  }
+
+  String get displayName {
+    final full = '$firstName $lastName'.trim();
+    return full.isNotEmpty ? full : (username.isNotEmpty ? username : email);
+  }
+
+  bool get isAdmin => (role.toLowerCase() == 'admin') && isApproved;
+}
+
+class UserNotifier extends StateNotifier<AuthUser> {
+  final AuthService _authService;
+  final Dio _dio;
+
+  UserNotifier(this._authService, this._dio) : super(AuthUser.unauthenticated()) {
+    checkAuthStatus();
+  }
+
+  Future<void> checkAuthStatus() async {
+    final token = await _authService.getToken();
+    final cachedUserJson = await _authService.getUser();
+    if (cachedUserJson != null && cachedUserJson.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(cachedUserJson) as Map<String, dynamic>;
+        state = _parseUser(decoded);
+      } catch (_) {}
+    }
+
+    if (token != null && token.isNotEmpty) {
+      try {
+        final res = await _dio.get<dynamic>('auth/profile/');
+        if (res.statusCode == 200 && res.data != null) {
+          final data = res.data is Map ? res.data as Map<String, dynamic> : <String, dynamic>{};
+          final userData = (data['user'] ?? data['data']?['user'] ?? data['data'] ?? data) as Map<String, dynamic>;
+          await _authService.saveUser(jsonEncode(userData));
+          state = _parseUser(userData);
+          return;
+        }
+      } catch (_) {
+        if (cachedUserJson == null) {
+          await _authService.clear();
+        }
+      }
+    } else {
+      state = AuthUser.unauthenticated();
+    }
+  }
+
+  AuthUser _parseUser(Map<String, dynamic> data) {
+    return AuthUser(
+      id: (data['id'] as num?)?.toInt() ?? 1,
+      email: data['email']?.toString() ?? '',
+      username: data['username']?.toString() ?? '',
+      firstName: data['first_name']?.toString() ?? '',
+      lastName: data['last_name']?.toString() ?? '',
+      department: normalizeDepartment(data['department']?.toString()),
+      semester: normalizeSemester(data['semester']?.toString()),
+      studentId: data['student_id']?.toString() ?? data['university_id']?.toString() ?? '',
+      role: data['role']?.toString() ?? 'student',
+      isApproved: data['is_approved'] == true || data['is_approved'] == 1,
+      isAuthenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> login(String usernameOrEmail, String password) async {
+    try {
+      final res = await _dio.post<dynamic>('auth/login/', data: {
+        'username': usernameOrEmail,
+        'email': usernameOrEmail,
+        'password': password,
+      });
+
+      if (res.statusCode == 200 && res.data != null) {
+        final data = res.data as Map<String, dynamic>;
+        final access = data['access'] ?? data['data']?['access'] ?? data['token'] ?? data['tokens']?['access'];
+        if (access != null) {
+          await _authService.saveToken(access.toString());
+        }
+        final userData = (data['user'] ?? data['data']?['user']) as Map<String, dynamic>?;
+        if (userData != null) {
+          await _authService.saveUser(jsonEncode(userData));
+          state = _parseUser(userData);
+        }
+        return {'success': true};
+      }
+      return {'success': false, 'message': 'Invalid login response.'};
+    } on DioException catch (e) {
+      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Invalid email or password.');
+      return {'success': false, 'message': msg};
+    } catch (e) {
+      return {'success': false, 'message': 'Network error: $e'};
+    }
+  }
+
+  Future<void> updateProfile({
+    required String firstName,
+    required String lastName,
+    required String department,
+    required String semester,
+    required String studentId,
+  }) async {
+    final res = await _dio.patch<dynamic>('auth/profile/', data: {
+      'first_name': firstName,
+      'last_name': lastName,
+      'department': department,
+      'semester': semester,
+      'student_id': studentId,
+      'university_id': studentId,
+    });
+    if (res.statusCode == 200 && res.data != null) {
+      final data = res.data as Map<String, dynamic>;
+      final userData = (data['user'] ?? data['data']?['user'] ?? data['data'] ?? data) as Map<String, dynamic>;
+      await _authService.saveUser(jsonEncode(userData));
+      state = _parseUser(userData);
+    }
+  }
+
+  void setLoggedInUser(Map<String, dynamic> userData, String accessToken) async {
+    await _authService.saveToken(accessToken);
+    await _authService.saveUser(jsonEncode(userData));
+    state = _parseUser(userData);
+  }
+
+  Future<void> logout() async {
+    await _authService.clear();
+    state = AuthUser.unauthenticated();
+  }
+}
+
+final userProvider = StateNotifierProvider<UserNotifier, AuthUser>((ref) {
+  final authService = ref.watch(authServiceProvider);
+  final dio = ref.watch(dioProvider);
+  return UserNotifier(authService, dio);
+});
+
+// -------------------------------------------------------------////////////////////////////////////////////////////////////////////
+// App Entrypoint
+// -------------------------------------------------------------
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (_) {}
+
+  runApp(const ProviderScope(child: StudentVaultApp()));
+}
+
+class StudentVaultApp extends ConsumerWidget {
+  const StudentVaultApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final themeMode = ref.watch(themeModeProvider);
+    final user = ref.watch(userProvider);
+
+    return MaterialApp(
+      title: 'Student Vault',
+      debugShowCheckedModeBanner: false,
+      themeMode: themeMode,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.light,
+        fontFamily: 'Inter',
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: VaultColors.terracotta,
+          primary: VaultColors.terracotta,
+          secondary: VaultColors.forestGreen,
+          surface: VaultColors.cream,
+          brightness: Brightness.light,
+        ),
+        scaffoldBackgroundColor: VaultColors.cream,
+        appBarTheme: const AppBarTheme(
+          centerTitle: false,
+          elevation: 0,
+          backgroundColor: VaultColors.cream,
+          foregroundColor: VaultColors.charcoal,
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
+          ),
+          color: VaultColors.creamCard,
+        ),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        fontFamily: 'Inter',
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: VaultColors.terracotta,
+          primary: VaultColors.terracotta,
+          secondary: VaultColors.forestGreen,
+          surface: VaultColors.darkBackground,
+          brightness: Brightness.dark,
+        ),
+        scaffoldBackgroundColor: VaultColors.darkBackground,
+        appBarTheme: const AppBarTheme(
+          centerTitle: false,
+          elevation: 0,
+          backgroundColor: VaultColors.darkBackground,
+          foregroundColor: Colors.white,
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: VaultColors.darkBorder),
+          ),
+          color: VaultColors.darkCard,
+        ),
+      ),
+      home: user.isAuthenticated ? const MainAppScaffold() : const AuthScreen(),
+    );
+  }
+}
+
+// ============================================================================
+// AUTHENTICATION SCREEN (Sign In & OTP Registration)
+// ============================================================================
+class AuthScreen extends ConsumerStatefulWidget {
+  const AuthScreen({super.key});
+
+  @override
+  ConsumerState<AuthScreen> createState() => _AuthScreenState();
+}
+
+class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+
+  final _loginUserCtrl = TextEditingController(text: 'admin');
+  final _loginPassCtrl = TextEditingController(text: 'admin1234');
+  bool _obscureLoginPass = true;
+
+  String _registerRole = 'student'; // 'student' or 'admin'
+  final _studentFirstCtrl = TextEditingController();
+  final _studentLastCtrl = TextEditingController();
+  String _selectedDepartment = kAvailableDepartments.first;
+  String _selectedSemester = kAvailableSemesters.first;
+  final _studentIdCtrl = TextEditingController();
+  final _studentEmailCtrl = TextEditingController();
+  final _studentPassCtrl = TextEditingController();
+  bool _obscureStudentPass = true;
+
+  bool _isOtpStep = false;
+  final _otpController = TextEditingController();
+  int _otpRemainingSeconds = 60;
+  Timer? _otpTimer;
+
+  final _adminFirstCtrl = TextEditingController();
+  final _adminLastCtrl = TextEditingController();
+  final _adminEmailCtrl = TextEditingController();
+  final _adminPassCtrl = TextEditingController();
+  bool _obscureAdminPass = true;
+
+  bool _loading = false;
+  String? _errorMsg;
+  String? _successMsg;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _otpTimer?.cancel();
+    _loginUserCtrl.dispose();
+    _loginPassCtrl.dispose();
+    _studentFirstCtrl.dispose();
+    _studentLastCtrl.dispose();
+    _studentIdCtrl.dispose();
+    _studentEmailCtrl.dispose();
+    _studentPassCtrl.dispose();
+    _otpController.dispose();
+    _adminFirstCtrl.dispose();
+    _adminLastCtrl.dispose();
+    _adminEmailCtrl.dispose();
+    _adminPassCtrl.dispose();
+    super.dispose();
+  }
+
+  void _startOtpTimer() {
+    _otpTimer?.cancel();
+    setState(() => _otpRemainingSeconds = 60);
+    _otpTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_otpRemainingSeconds > 0) {
+        setState(() => _otpRemainingSeconds--);
+      } else {
+        timer.cancel();
+      }
+    });
+  }
+
+  Future<void> _handleLogin() async {
+    if (_loginUserCtrl.text.trim().isEmpty || _loginPassCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Please enter username/email and password.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _errorMsg = null;
+      _successMsg = null;
+    });
+
+    final res = await ref.read(userProvider.notifier).login(
+          _loginUserCtrl.text.trim(),
+          _loginPassCtrl.text.trim(),
+        );
+
+    if (mounted) {
+      setState(() {
+        _loading = false;
+        if (res['success'] != true) {
+          _errorMsg = res['message']?.toString() ?? 'Invalid login credentials.';
+        }
+      });
+    }
+  }
+
+  Future<void> _handleSendStudentOtp() async {
+    if (_studentFirstCtrl.text.trim().isEmpty ||
+        _studentLastCtrl.text.trim().isEmpty ||
+        _studentIdCtrl.text.trim().isEmpty ||
+        _studentEmailCtrl.text.trim().isEmpty ||
+        _studentPassCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Please fill out all required student fields.');
+      return;
+    }
+
+    if (_studentPassCtrl.text.trim().length < 8) {
+      setState(() => _errorMsg = 'Password must be at least 8 characters long.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _errorMsg = null;
+      _successMsg = null;
+    });
+
+    try {
+      final dio = ref.read(dioProvider);
+      final res = await dio.post<dynamic>('auth/send-otp/', data: {
+        'email': _studentEmailCtrl.text.trim().toLowerCase(),
+        'first_name': _studentFirstCtrl.text.trim(),
+        'last_name': _studentLastCtrl.text.trim(),
+        'department': _selectedDepartment,
+        'semester': _selectedSemester,
+        'student_id': _studentIdCtrl.text.trim(),
+        'password': _studentPassCtrl.text.trim(),
+      });
+
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        _otpController.clear();
+        setState(() {
+          _isOtpStep = true;
+          _successMsg = 'Verification code sent to ${_studentEmailCtrl.text.trim()}. Please enter the 6-digit code from your email.';
+        });
+        _startOtpTimer();
+      }
+    } on DioException catch (e) {
+      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Could not send verification code.');
+      setState(() => _errorMsg = msg);
+    } catch (e) {
+      setState(() => _errorMsg = 'Error: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _handleVerifyOtpAndRegister() async {
+    if (_otpController.text.trim().length != 6) {
+      setState(() => _errorMsg = 'Please enter the 6-digit OTP code.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _errorMsg = null;
+      _successMsg = null;
+    });
+
+    try {
+      final dio = ref.read(dioProvider);
+      final res = await dio.post<dynamic>('auth/verify-otp-register/', data: {
+        'email': _studentEmailCtrl.text.trim().toLowerCase(),
+        'otp': _otpController.text.trim(),
+        'first_name': _studentFirstCtrl.text.trim(),
+        'last_name': _studentLastCtrl.text.trim(),
+        'department': _selectedDepartment,
+        'semester': _selectedSemester,
+        'student_id': _studentIdCtrl.text.trim(),
+        'password': _studentPassCtrl.text.trim(),
+      });
+
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final data = res.data as Map<String, dynamic>;
+        final access = data['access'] ?? data['data']?['access'];
+        final userData = (data['user'] ?? data['data']?['user']) as Map<String, dynamic>;
+        if (access != null) {
+          ref.read(userProvider.notifier).setLoggedInUser(userData, access.toString());
+        }
+      }
+    } on DioException catch (e) {
+      final msg = extractApiErrorMessage(e.response?.data, fallback: 'OTP verification failed.');
+      setState(() => _errorMsg = msg);
+    } catch (e) {
+      setState(() => _errorMsg = 'Error: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _handleRegisterAdmin() async {
+    if (_adminFirstCtrl.text.trim().isEmpty ||
+        _adminLastCtrl.text.trim().isEmpty ||
+        _adminEmailCtrl.text.trim().isEmpty ||
+        _adminPassCtrl.text.trim().isEmpty) {
+      setState(() => _errorMsg = 'Please fill out all admin registration fields.');
+      return;
+    }
+
+    if (_adminPassCtrl.text.trim().length < 8) {
+      setState(() => _errorMsg = 'Admin password must be at least 8 characters long.');
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _errorMsg = null;
+      _successMsg = null;
+    });
+
+    try {
+      final dio = ref.read(dioProvider);
+      final res = await dio.post<dynamic>('auth/register-admin/', data: {
+        'first_name': _adminFirstCtrl.text.trim(),
+        'last_name': _adminLastCtrl.text.trim(),
+        'email': _adminEmailCtrl.text.trim().toLowerCase(),
+        'password': _adminPassCtrl.text.trim(),
+      });
+
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        if (mounted) {
+          showDialog<void>(
+            context: context,
+            barrierDismissible: false,
+            builder: (ctx) => AlertDialog(
+              backgroundColor: VaultColors.creamCard,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              icon: const Icon(Icons.mark_email_read_outlined, size: 48, color: VaultColors.forestGreen),
+              title: const Text('Admin Request Submitted', style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold)),
+              content: const Text(
+                'Your admin registration request has been submitted to the super administrator.\n\nYou will be notified and able to sign in once your request is approved in the Admin Hub.',
+              ),
+              actions: [
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: VaultColors.forestGreen,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _tabController.animateTo(0);
+                  },
+                  child: const Text('Back to Sign In'),
+                ),
+              ],
+            ),
+          );
+        }
+      }
+    } on DioException catch (e) {
+      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Admin registration failed.');
+      setState(() => _errorMsg = msg);
+    } catch (e) {
+      setState(() => _errorMsg = 'Error: $e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Scaffold(
+      backgroundColor: isDark ? VaultColors.darkBackground : VaultColors.cream,
+      appBar: AppBar(
+        title: const Text(
+          'Student Vault',
+          style: TextStyle(fontFamily: 'serif', fontSize: 24, fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Toggle Theme',
+            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode, color: VaultColors.terracotta),
+            onPressed: () => ref.read(themeModeProvider.notifier).toggleTheme(),
+          ),
+        ],
+      ),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Card(
+              color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(28.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: VaultColors.terracotta.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.school, size: 40, color: VaultColors.terracotta),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Student Vault',
+                      style: TextStyle(fontFamily: 'serif', fontSize: 26, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Access, share & review academic resources',
+                      style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                    ),
+                    const SizedBox(height: 20),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isDark ? VaultColors.darkCardElevated : VaultColors.softPeach,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: TabBar(
+                        controller: _tabController,
+                        indicator: BoxDecoration(
+                          color: VaultColors.terracotta,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        indicatorSize: TabBarIndicatorSize.tab,
+                        labelColor: Colors.white,
+                        unselectedLabelColor: isDark ? Colors.white70 : VaultColors.charcoal,
+                        labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        tabs: const [
+                          Tab(text: 'Sign In'),
+                          Tab(text: 'Register'),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    if (_errorMsg != null)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(_errorMsg!, style: const TextStyle(color: Colors.red, fontSize: 13))),
+                          ],
+                        ),
+                      ),
+                    if (_successMsg != null)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_circle_outline, color: Colors.green, size: 20),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(_successMsg!, style: const TextStyle(color: Colors.green, fontSize: 13))),
+                          ],
+                        ),
+                      ),
+                    SizedBox(
+                      height: 520,
+                      child: TabBarView(
+                        controller: _tabController,
+                        children: [
+                          _buildSignInTab(),
+                          _buildRegisterTab(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSignInTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        TextField(
+          controller: _loginUserCtrl,
+          decoration: InputDecoration(
+            labelText: 'Username or Email',
+            prefixIcon: const Icon(Icons.person_outline),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _loginPassCtrl,
+          obscureText: _obscureLoginPass,
+          decoration: InputDecoration(
+            labelText: 'Password',
+            prefixIcon: const Icon(Icons.lock_outline),
+            suffixIcon: IconButton(
+              icon: Icon(_obscureLoginPass ? Icons.visibility_off : Icons.visibility),
+              onPressed: () => setState(() => _obscureLoginPass = !_obscureLoginPass),
+            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        const SizedBox(height: 24),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: VaultColors.terracotta,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          onPressed: _loading ? null : _handleLogin,
+          child: _loading
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+              : const Text('Sign In to Vault', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        ),
+        const Spacer(),
+        const Center(
+          child: Text(
+            'Default Admin: admin / admin1234',
+            style: TextStyle(color: VaultColors.mutedText, fontSize: 12),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRegisterTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: ChoiceChip(
+                label: const Center(child: Text('Student (OTP)')),
+                selected: _registerRole == 'student',
+                selectedColor: VaultColors.terracotta.withValues(alpha: 0.2),
+                onSelected: (sel) {
+                  if (sel) setState(() { _registerRole = 'student'; _isOtpStep = false; });
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ChoiceChip(
+                label: const Center(child: Text('Admin (Approval)')),
+                selected: _registerRole == 'admin',
+                selectedColor: VaultColors.forestGreen.withValues(alpha: 0.2),
+                onSelected: (sel) {
+                  if (sel) setState(() { _registerRole = 'admin'; _isOtpStep = false; });
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: _registerRole == 'student'
+              ? (_isOtpStep ? _buildStudentOtpStep() : _buildStudentFormStep())
+              : _buildAdminFormStep(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStudentFormStep() {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _studentFirstCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'First Name *',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _studentLastCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Last Name *',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            key: const Key('register_department_dropdown'),
+            isExpanded: true,
+            initialValue: _selectedDepartment,
+            decoration: InputDecoration(
+              labelText: 'Department *',
+              prefixIcon: const Icon(Icons.school_outlined),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            items: kAvailableDepartments.map((dept) {
+              return DropdownMenuItem<String>(
+                value: dept,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: Image.asset(
+                        getDepartmentLogo(dept),
+                        width: 18,
+                        height: 18,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.school, size: 16),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(dept == 'IT' ? 'IT (Information Technology)' : dept, overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+            onChanged: (val) {
+              if (val != null) setState(() => _selectedDepartment = val);
+            },
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            key: const Key('register_semester_dropdown'),
+            isExpanded: true,
+            initialValue: _selectedSemester,
+            decoration: InputDecoration(
+              labelText: 'Semester *',
+              prefixIcon: const Icon(Icons.calendar_today_outlined),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            items: kAvailableSemesters.map((sem) {
+              return DropdownMenuItem<String>(
+                value: sem,
+                child: Text(sem),
+              );
+            }).toList(),
+            onChanged: (val) {
+              if (val != null) setState(() => _selectedSemester = val);
+            },
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _studentIdCtrl,
+            decoration: InputDecoration(
+              labelText: 'Student ID *',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _studentEmailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: 'University Email *',
+              prefixIcon: const Icon(Icons.email_outlined),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _studentPassCtrl,
+            obscureText: _obscureStudentPass,
+            decoration: InputDecoration(
+              labelText: 'Password (min 8 chars) *',
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                icon: Icon(_obscureStudentPass ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _obscureStudentPass = !_obscureStudentPass),
+              ),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          const SizedBox(height: 14),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: VaultColors.terracotta,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: _loading ? null : _handleSendStudentOtp,
+            child: _loading
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text('Send 6-Digit OTP', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStudentOtpStep() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Icon(Icons.mark_email_unread_outlined, size: 50, color: VaultColors.terracotta),
+        const SizedBox(height: 8),
+        Text(
+          'Enter the 6-digit code sent to ${_studentEmailCtrl.text.trim()}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 13),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _otpController,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 24, letterSpacing: 8, fontWeight: FontWeight.bold),
+          decoration: InputDecoration(
+            counterText: '',
+            hintText: '••••••',
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.timer_outlined, size: 16, color: VaultColors.terracotta),
+            const SizedBox(width: 6),
+            Text(
+              _otpRemainingSeconds > 0 ? 'Expires in $_otpRemainingSeconds s' : 'OTP Expired',
+              style: TextStyle(
+                color: _otpRemainingSeconds > 0 ? VaultColors.terracotta : Colors.red,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: VaultColors.terracotta,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: _loading ? null : _handleVerifyOtpAndRegister,
+          child: _loading
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+              : const Text('Verify & Register', style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: _loading
+                  ? null
+                  : () {
+                      _otpTimer?.cancel();
+                      setState(() {
+                        _isOtpStep = false;
+                        _errorMsg = null;
+                      });
+                    },
+              child: const Text('← Edit Details', style: TextStyle(fontSize: 12)),
+            ),
+            TextButton(
+              onPressed: (_otpRemainingSeconds == 0 && !_loading) ? _handleSendStudentOtp : null,
+              child: Text(
+                _otpRemainingSeconds == 0 ? 'Resend Code' : 'Wait ($_otpRemainingSeconds s)',
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAdminFormStep() {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _adminFirstCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'First Name *',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _adminLastCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Last Name *',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _adminEmailCtrl,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: 'Admin Email *',
+              prefixIcon: const Icon(Icons.email_outlined),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _adminPassCtrl,
+            obscureText: _obscureAdminPass,
+            decoration: InputDecoration(
+              labelText: 'Password (min 8 chars) *',
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                icon: Icon(_obscureAdminPass ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _obscureAdminPass = !_obscureAdminPass),
+              ),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: VaultColors.forestGreen,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            onPressed: _loading ? null : _handleRegisterAdmin,
+            child: _loading
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text('Submit Admin Request', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// MAIN APP SCAFFOLD WITH FLOATING 4-TAB NAVIGATION
+// ============================================================================
+class MainAppScaffold extends ConsumerStatefulWidget {
+  const MainAppScaffold({super.key});
+
+  @override
+  ConsumerState<MainAppScaffold> createState() => _MainAppScaffoldState();
+}
+
+class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
+  int _currentIndex = 0;
+  List<dynamic> _resources = <dynamic>[];
+  bool _loadingResources = false;
+  String _activeSearchQuery = '';
+  String _activeTypeFilter = 'all';
+
+  // Local storage for bookmarked resources and downloads
+  final Set<int> _bookmarkedIds = {};
+  int _myDownloadsCount = 0;
+  int _globalVaultCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchResources();
+    _loadLocalStats();
+  }
+
+  Future<void> _loadLocalStats() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList('vault_bookmarks') ?? [];
+      _bookmarkedIds.addAll(saved.map((e) => int.tryParse(e) ?? 0));
+      _myDownloadsCount = prefs.getInt('vault_download_count') ?? 0;
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> _toggleBookmark(int resId) async {
+    setState(() {
+      if (_bookmarkedIds.contains(resId)) {
+        _bookmarkedIds.remove(resId);
+      } else {
+        _bookmarkedIds.add(resId);
+      }
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList('vault_bookmarks', _bookmarkedIds.map((e) => e.toString()).toList());
+    } catch (_) {}
+  }
+
+  Future<void> _fetchResources([String? search, String? type]) async {
+    setState(() => _loadingResources = true);
+    try {
+      final dio = ref.read(dioProvider);
+      final params = <String, dynamic>{};
+      if (search != null && search.trim().isNotEmpty) {
+        final query = search.trim();
+        if (kAvailableDepartments.contains(query)) {
+          params['department'] = query;
+        } else {
+          params['search'] = query;
+        }
+      }
+      if (type != null && type != 'all') {
+        params['resource_type'] = type;
+      }
+      final res = await dio.get<dynamic>('resources/', queryParameters: params);
+      if (res.statusCode == 200 && res.data != null) {
+        if (res.data is Map && res.data['results'] != null) {
+          _resources = (res.data['results'] as List).toList();
+          if (res.data['count'] != null) {
+            final c = (res.data['count'] as num).toInt();
+            if (search == null && type == null) {
+              _globalVaultCount = c;
+            } else if (_globalVaultCount == 0) {
+              _globalVaultCount = c;
+            }
+          }
+        } else if (res.data is Map && res.data['data'] != null) {
+          _resources = (res.data['data'] as List).toList();
+          if (res.data['count'] != null) {
+            _globalVaultCount = (res.data['count'] as num).toInt();
+          }
+        } else if (res.data is List) {
+          _resources = (res.data as List).toList();
+          if (search == null && type == null) {
+            _globalVaultCount = _resources.length;
+          }
+        }
+        if (_globalVaultCount == 0 && _resources.isNotEmpty) {
+          _globalVaultCount = _resources.length;
+        }
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _loadingResources = false);
+  }
+
+  void _openUploadDialog() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => UploadNoteModal(
+        onUploaded: () {
+          setState(() => _globalVaultCount++);
+          _fetchResources(_activeSearchQuery, _activeTypeFilter);
+        },
+      ),
+    );
+  }
+
+  void _openDocInspector(Map<String, dynamic> resource) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => DocInspectorModal(
+        resource: resource,
+        isBookmarked: _bookmarkedIds.contains(resource['id']),
+        onBookmarkToggle: () => _toggleBookmark(resource['id'] as int),
+        onUpdated: () => _fetchResources(_activeSearchQuery, _activeTypeFilter),
+        onDownloaded: () async {
+          setState(() => _myDownloadsCount++);
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setInt('vault_download_count', _myDownloadsCount);
+        },
+      ),
+    );
+  }
+
+  void _navigateToSearchWithFilter(String category) {
+    setState(() {
+      _currentIndex = 1;
+      _activeSearchQuery = category;
+      _activeTypeFilter = 'all';
+    });
+    _fetchResources(category, 'all');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final pages = [
+      // 01 / Student Vault (Home Dashboard)
+      VaultHomeScreen(
+        resources: _resources,
+        loading: _loadingResources,
+        downloadsCount: _myDownloadsCount,
+        globalVaultCount: _globalVaultCount,
+        onSearchSubmit: (q) => _navigateToSearchWithFilter(q),
+        onUploadTap: _openUploadDialog,
+        onCategoryTap: (cat) => _navigateToSearchWithFilter(cat),
+        onNoteTap: (res) => _openDocInspector(res),
+        onProfileTap: () => setState(() => _currentIndex = 3),
+        onDownloadsTap: () => setState(() => _currentIndex = 2),
+        onGlobalVaultTap: () => _navigateToSearchWithFilter(''),
+      ),
+      // 03 / Search Feed
+      SearchFeedScreen(
+        resources: _resources,
+        loading: _loadingResources,
+        initialQuery: _activeSearchQuery,
+        initialType: _activeTypeFilter,
+        onFilterChanged: (query, type) {
+          _activeSearchQuery = query;
+          _activeTypeFilter = type;
+          _fetchResources(query, type);
+        },
+        onNoteTap: (res) => _openDocInspector(res),
+      ),
+      // 04 / Student Workspace (Stats & Tasks & Admin Hub)
+      StudentWorkspaceScreen(
+        resources: _resources,
+        savedCount: _bookmarkedIds.length,
+        onNoteTap: (res) => _openDocInspector(res),
+        onRefresh: () => _fetchResources(_activeSearchQuery, _activeTypeFilter),
+        onFilterByCourse: (code) => _navigateToSearchWithFilter(code),
+      ),
+      // 05 / My Settings & Customization
+      MySettingsScreen(
+        onProfileUpdated: () => setState(() {}),
+      ),
+    ];
+
+    return Scaffold(
+      backgroundColor: isDark ? VaultColors.darkBackground : VaultColors.cream,
+      body: SafeArea(
+        child: IndexedStack(
+          index: _currentIndex,
+          children: pages,
+        ),
+      ),
+      bottomNavigationBar: Container(
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+          borderRadius: BorderRadius.circular(30),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08),
+              blurRadius: 20,
+              offset: const Offset(0, 6),
+            ),
+          ],
+          border: Border.all(
+            color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _buildNavItem(0, Icons.home_rounded, 'Vault', isDark),
+            _buildNavItem(1, Icons.menu_book_rounded, 'Feed', isDark),
+            _buildNavItem(2, Icons.analytics_outlined, 'Workspace', isDark),
+            _buildNavItem(3, Icons.person_outline_rounded, 'Settings', isDark),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavItem(int index, IconData icon, String label, bool isDark) {
+    final isSelected = _currentIndex == index;
+    return GestureDetector(
+      onTap: () => setState(() => _currentIndex = index),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? VaultColors.terracotta.withValues(alpha: 0.25) : VaultColors.terracottaSoft)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: isSelected
+                  ? VaultColors.terracotta
+                  : (isDark ? Colors.white60 : VaultColors.charcoal.withValues(alpha: 0.6)),
+              size: 22,
+            ),
+            if (isSelected) ...[
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: VaultColors.terracotta,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 01 / STUDENT VAULT (Home Dashboard)
+// ============================================================================
+class VaultHomeScreen extends StatelessWidget {
+  final List<dynamic> resources;
+  final bool loading;
+  final int downloadsCount;
+  final int globalVaultCount;
+  final ValueChanged<String> onSearchSubmit;
+  final VoidCallback onUploadTap;
+  final ValueChanged<String> onCategoryTap;
+  final ValueChanged<Map<String, dynamic>> onNoteTap;
+  final VoidCallback onProfileTap;
+  final VoidCallback? onDownloadsTap;
+  final VoidCallback? onGlobalVaultTap;
+
+  const VaultHomeScreen({
+    super.key,
+    required this.resources,
+    required this.loading,
+    required this.downloadsCount,
+    this.globalVaultCount = 0,
+    required this.onSearchSubmit,
+    required this.onUploadTap,
+    required this.onCategoryTap,
+    required this.onNoteTap,
+    required this.onProfileTap,
+    this.onDownloadsTap,
+    this.onGlobalVaultTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final displayGlobalCount = globalVaultCount > 0
+        ? globalVaultCount
+        : (resources.isNotEmpty ? resources.length : 0);
+    final totalCountStr = '$displayGlobalCount Docs';
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header Bar
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Student Vault',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: -0.5,
+                ),
+              ),
+              Consumer(builder: (context, ref, _) {
+                final user = ref.watch(userProvider);
+                return GestureDetector(
+                  onTap: onProfileTap,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: VaultColors.terracotta, width: 2),
+                    ),
+                    child: CircleAvatar(
+                      radius: 20,
+                      backgroundColor: VaultColors.softPeach,
+                      child: Text(
+                        user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
+                        style: const TextStyle(color: VaultColors.terracotta, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          // Search Field Bar
+          Container(
+            decoration: BoxDecoration(
+              color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.07)),
+            ),
+            child: TextField(
+              onSubmitted: onSearchSubmit,
+              textInputAction: TextInputAction.search,
+              decoration: const InputDecoration(
+                hintText: 'Search for notes...',
+                hintStyle: TextStyle(color: VaultColors.mutedText, fontSize: 14),
+                prefixIcon: Icon(Icons.search_rounded, color: VaultColors.mutedText),
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Metrics Row (My Downloads & Global Vault)
+          Row(
+            children: [
+              // Terracotta Downloads Card
+              Expanded(
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: onDownloadsTap,
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: VaultColors.terracotta,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: VaultColors.terracotta.withValues(alpha: 0.25),
+                            blurRadius: 14,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'My Downloads',
+                                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
+                              ),
+                              Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 16),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '$downloadsCount',
+                            style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+
+              // Cream Global Vault Card
+              Expanded(
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: onGlobalVaultTap,
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Global Vault',
+                                style: TextStyle(
+                                  color: isDark ? Colors.white70 : VaultColors.charcoal.withValues(alpha: 0.7),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              Icon(Icons.arrow_forward_rounded,
+                                  color: isDark ? Colors.white70 : VaultColors.charcoal.withValues(alpha: 0.7),
+                                  size: 16),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            totalCountStr,
+                            style: TextStyle(
+                              color: isDark ? Colors.white : VaultColors.charcoal,
+                              fontSize: 30,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Upload Note Wide Button/Card
+          GestureDetector(
+            onTap: onUploadTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              decoration: BoxDecoration(
+                color: isDark ? VaultColors.darkCard : VaultColors.terracottaSoft,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: VaultColors.terracotta.withValues(alpha: 0.3),
+                  width: 1.5,
+                ),
+              ),
+              child: const Column(
+                children: [
+                  Icon(Icons.file_upload_outlined, color: VaultColors.terracotta, size: 28),
+                  SizedBox(height: 6),
+                  Text(
+                    'Upload Note',
+                    style: TextStyle(
+                      color: VaultColors.charcoal,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Academic Departments Section (Computer Science, Artificial Intelligence, IT)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Academic Departments',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              GestureDetector(
+                onTap: () => onCategoryTap(''),
+                child: const Text(
+                  'Explore All',
+                  style: TextStyle(
+                    color: VaultColors.terracotta,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isDesktop = constraints.maxWidth >= 720;
+              final isNarrowMobile = constraints.maxWidth < 420;
+
+              Widget buildDeptLogoBadge({
+                required String assetPath,
+                required IconData fallbackIcon,
+                required Color fallbackColor,
+                double size = 52,
+              }) {
+                return Container(
+                  width: size,
+                  height: size,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.14),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      width: 1.5,
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14.5),
+                    child: Image.asset(
+                      assetPath,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: fallbackColor.withValues(alpha: 0.15),
+                        child: Icon(fallbackIcon, size: size * 0.5, color: fallbackColor),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              Widget buildCsCard() {
+                final logoSize = isNarrowMobile ? 46.0 : 52.0;
+                return MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => onCategoryTap('Computer Science'),
+                    child: Container(
+                      height: isNarrowMobile ? 140 : 165,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: isDark ? VaultColors.darkCard : VaultColors.lightBlue,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark ? VaultColors.darkBorder : Colors.blue.withValues(alpha: 0.18),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.blue.withValues(alpha: 0.08),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  borderRadius: BorderRadius.circular(10),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.04),
+                                      blurRadius: 4,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.code_rounded, size: 15, color: Colors.blueAccent),
+                                    SizedBox(width: 4),
+                                    Text('Algorithms & Code', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
+                                  ],
+                                ),
+                              ),
+                              const Spacer(),
+                              buildDeptLogoBadge(
+                                assetPath: 'assets/images/cs_dept_logo.jpg',
+                                fallbackIcon: Icons.code_rounded,
+                                fallbackColor: Colors.blueAccent,
+                                size: logoSize,
+                              ),
+                            ],
+                          ),
+                          const Spacer(),
+                          const Text(
+                            'Computer Science',
+                            style: TextStyle(
+                              color: VaultColors.charcoal,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Algorithms, Systems & Software',
+                            style: TextStyle(
+                              color: VaultColors.mutedText,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              Widget buildAiCard() {
+                final logoSize = isNarrowMobile ? 46.0 : 52.0;
+                return MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => onCategoryTap('Artificial Intelligence'),
+                    child: Container(
+                      height: isNarrowMobile ? 140 : 165,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: VaultColors.terracotta,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: VaultColors.terracotta.withValues(alpha: 0.35),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
+                                    SizedBox(width: 4),
+                                    Text('ML & Neural Systems', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white)),
+                                  ],
+                                ),
+                              ),
+                              const Spacer(),
+                              buildDeptLogoBadge(
+                                assetPath: 'assets/images/ai_dept_logo.jpg',
+                                fallbackIcon: Icons.psychology_rounded,
+                                fallbackColor: VaultColors.terracotta,
+                                size: logoSize,
+                              ),
+                            ],
+                          ),
+                          const Spacer(),
+                          const Text(
+                            'Artificial Intelligence',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Deep Learning, Agents & Robotics',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.88),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              Widget buildItCard({required bool fullWidth}) {
+                final logoSize = isNarrowMobile ? 46.0 : 52.0;
+                return MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: () => onCategoryTap('IT'),
+                    child: Container(
+                      height: fullWidth ? 94 : (isNarrowMobile ? 140 : 165),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.04),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: fullWidth
+                          ? Row(
+                              children: [
+                                buildDeptLogoBadge(
+                                  assetPath: 'assets/images/it_dept_logo.jpg',
+                                  fallbackIcon: Icons.cloud_sync_rounded,
+                                  fallbackColor: VaultColors.forestGreen,
+                                  size: 54,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            'IT',
+                                            style: TextStyle(
+                                              color: isDark ? Colors.white : VaultColors.charcoal,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                            decoration: BoxDecoration(
+                                              color: VaultColors.forestGreen.withValues(alpha: 0.14),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: const Text('Cloud & Networks', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: VaultColors.forestGreen)),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      const Text(
+                                        'Information Technology',
+                                        style: TextStyle(color: VaultColors.mutedText, fontSize: 12),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: VaultColors.forestGreen.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text('Explore', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: VaultColors.forestGreen)),
+                                      SizedBox(width: 4),
+                                      Icon(Icons.arrow_forward_rounded, size: 14, color: VaultColors.forestGreen),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: VaultColors.forestGreen.withValues(alpha: 0.15),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.cloud_sync_rounded, size: 15, color: VaultColors.forestGreen),
+                                          SizedBox(width: 4),
+                                          Text('Cloud & Networks', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: VaultColors.forestGreen)),
+                                        ],
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    buildDeptLogoBadge(
+                                      assetPath: 'assets/images/it_dept_logo.jpg',
+                                      fallbackIcon: Icons.cloud_sync_rounded,
+                                      fallbackColor: VaultColors.forestGreen,
+                                      size: logoSize,
+                                    ),
+                                  ],
+                                ),
+                                const Spacer(),
+                                Text(
+                                  'IT',
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white : VaultColors.charcoal,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  'Information Technology',
+                                  style: TextStyle(color: VaultColors.mutedText, fontSize: 11, fontWeight: FontWeight.w500),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                );
+              }
+
+              if (isDesktop) {
+                return Row(
+                  children: [
+                    Expanded(child: buildCsCard()),
+                    const SizedBox(width: 14),
+                    Expanded(child: buildAiCard()),
+                    const SizedBox(width: 14),
+                    Expanded(child: buildItCard(fullWidth: false)),
+                  ],
+                );
+              } else if (isNarrowMobile) {
+                return Column(
+                  children: [
+                    buildCsCard(),
+                    const SizedBox(height: 12),
+                    buildAiCard(),
+                    const SizedBox(height: 12),
+                    buildItCard(fullWidth: true),
+                  ],
+                );
+              } else {
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: buildCsCard()),
+                        const SizedBox(width: 14),
+                        Expanded(child: buildAiCard()),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    buildItCard(fullWidth: true),
+                  ],
+                );
+              }
+            },
+          ),
+          const SizedBox(height: 22),
+
+          // Recent Notes & Documents Section
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Recent Notes & Papers',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              GestureDetector(
+                onTap: () => onCategoryTap(''),
+                child: const Text(
+                  'View All',
+                  style: TextStyle(
+                    color: VaultColors.terracotta,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (loading)
+            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: VaultColors.terracotta)))
+          else if (resources.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05)),
+              ),
+              child: const Center(
+                child: Text('No notes published yet. Tap "Upload Note" above to share!', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+              ),
+            )
+          else
+            ...resources.take(4).map((item) {
+              final note = item as Map<String, dynamic>;
+              final title = note['title']?.toString() ?? 'Study Note';
+              final course = note['course_code']?.toString() ?? 'GEN101';
+              final rating = (note['average_rating'] as num?)?.toDouble() ?? 5.0;
+              final dls = (note['download_count'] as num?)?.toInt() ?? 0;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05)),
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                  child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isDark ? VaultColors.darkCardElevated : VaultColors.softPeach,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.picture_as_pdf_outlined, color: VaultColors.terracotta, size: 22),
+                  ),
+                  title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Row(
+                    children: [
+                      Text(course, style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500)),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.star, size: 12, color: VaultColors.amberOrange),
+                      const SizedBox(width: 2),
+                      Text(rating.toStringAsFixed(1), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                      const SizedBox(width: 8),
+                      Text('$dls downloads', style: const TextStyle(fontSize: 11, color: VaultColors.forestGreen)),
+                    ],
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: VaultColors.mutedText),
+                  onTap: () => onNoteTap(note),
+                ),
+              ),
+            );
+            }),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 03 / SEARCH FEED SCREEN (Notes Feed & Filter Chips)
+// ============================================================================
+class SearchFeedScreen extends StatefulWidget {
+  final List<dynamic> resources;
+  final bool loading;
+  final String initialQuery;
+  final String initialType;
+  final void Function(String query, String type) onFilterChanged;
+  final ValueChanged<Map<String, dynamic>> onNoteTap;
+
+  const SearchFeedScreen({
+    super.key,
+    required this.resources,
+    required this.loading,
+    required this.initialQuery,
+    required this.initialType,
+    required this.onFilterChanged,
+    required this.onNoteTap,
+  });
+
+  @override
+  State<SearchFeedScreen> createState() => _SearchFeedScreenState();
+}
+
+class _SearchFeedScreenState extends State<SearchFeedScreen> {
+  late TextEditingController _searchCtrl;
+  late String _selectedType;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchCtrl = TextEditingController(text: widget.initialQuery);
+    _selectedType = widget.initialType;
+  }
+
+  @override
+  void didUpdateWidget(covariant SearchFeedScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialQuery != oldWidget.initialQuery) {
+      _searchCtrl.text = widget.initialQuery;
+    }
+    if (widget.initialType != oldWidget.initialType) {
+      _selectedType = widget.initialType;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _applyFilter(String type) {
+    setState(() => _selectedType = type);
+    widget.onFilterChanged(_searchCtrl.text.trim(), type);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Student Vault',
+                style: TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Search Bar
+              Container(
+                decoration: BoxDecoration(
+                  color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.07)),
+                ),
+                child: TextField(
+                  controller: _searchCtrl,
+                  onSubmitted: (q) => widget.onFilterChanged(q.trim(), _selectedType),
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Search by course, code, or topic...',
+                    hintStyle: const TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                    prefixIcon: IconButton(
+                      icon: const Icon(Icons.search_rounded, color: VaultColors.mutedText),
+                      tooltip: 'Search',
+                      onPressed: () => widget.onFilterChanged(_searchCtrl.text.trim(), _selectedType),
+                    ),
+                    suffixIcon: _searchCtrl.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 18),
+                            tooltip: 'Clear',
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() {});
+                              widget.onFilterChanged('', _selectedType);
+                            },
+                          )
+                        : null,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Filter Chips (All, Notes, Papers, Quizzes)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildFilterChip('All', 'all', isDark),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('Notes', 'lecture_note', isDark),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('Papers', 'past_paper', isDark),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('Quizzes', 'assignment', isDark),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('Syllabus', 'syllabus', isDark),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // List of Note Cards
+        Expanded(
+          child: widget.loading
+              ? const Center(child: CircularProgressIndicator(color: VaultColors.terracotta))
+              : widget.resources.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.search_off_rounded, size: 60, color: VaultColors.mutedText.withValues(alpha: 0.5)),
+                          const SizedBox(height: 12),
+                          const Text('No study materials found.', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                          const SizedBox(height: 4),
+                          const Text('Try adjusting your search terms or category.', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                      itemCount: widget.resources.length,
+                      itemBuilder: (ctx, i) {
+                        final item = widget.resources[i] as Map<String, dynamic>;
+                        return _buildNoteFeedCard(item, isDark);
+                      },
+                    ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterChip(String label, String value, bool isDark) {
+    final isSelected = _selectedType == value;
+    return GestureDetector(
+      onTap: () => _applyFilter(value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? VaultColors.terracotta
+              : (isDark ? VaultColors.darkCard : VaultColors.softPeach),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected
+                ? Colors.white
+                : (isDark ? Colors.white70 : VaultColors.charcoal),
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoteFeedCard(Map<String, dynamic> item, bool isDark) {
+    final title = item['title']?.toString() ?? 'Study Notes';
+    final courseCode = item['course_code']?.toString() ?? item['subject_code']?.toString() ?? 'CS101';
+    final rating = (item['average_rating'] as num?)?.toDouble() ?? 5.0;
+    final downloadCount = (item['download_count'] as num?)?.toInt() ?? 0;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => widget.onNoteTap(item),
+        child: Padding(
+          padding: const EdgeInsets.all(14.0),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Document Thumbnail Illustration
+              Container(
+                width: 58,
+                height: 72,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: isDark ? VaultColors.darkCardElevated : VaultColors.softPeach,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(height: 4, width: 28, color: VaultColors.terracotta.withValues(alpha: 0.6)),
+                    const SizedBox(height: 4),
+                    Container(height: 2, width: 40, color: VaultColors.mutedText.withValues(alpha: 0.4)),
+                    const SizedBox(height: 3),
+                    Container(height: 2, width: 34, color: VaultColors.mutedText.withValues(alpha: 0.4)),
+                    const SizedBox(height: 3),
+                    Container(height: 2, width: 38, color: VaultColors.mutedText.withValues(alpha: 0.4)),
+                    const Spacer(),
+                    const Icon(Icons.picture_as_pdf, size: 14, color: VaultColors.terracotta),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+
+              // Title, Course Code, Rating & Download
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const Icon(Icons.more_vert, size: 18, color: VaultColors.mutedText),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      courseCode,
+                      style: const TextStyle(color: VaultColors.mutedText, fontSize: 13, fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(Icons.star, size: 14, color: VaultColors.amberOrange),
+                        const SizedBox(width: 4),
+                        Text(
+                          rating.toStringAsFixed(1),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(width: 12),
+                        const Icon(Icons.arrow_downward_rounded, size: 14, color: VaultColors.forestGreen),
+                        const SizedBox(width: 3),
+                        Text(
+                          '$downloadCount Downloads',
+                          style: const TextStyle(fontSize: 12, color: VaultColors.forestGreen, fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Tap to open details',
+                          style: TextStyle(color: VaultColors.mutedText, fontSize: 11, fontWeight: FontWeight.w500),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: VaultColors.terracotta.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.visibility_outlined, size: 13, color: VaultColors.terracotta),
+                              SizedBox(width: 4),
+                              Text(
+                                'View',
+                                style: TextStyle(
+                                  color: VaultColors.terracotta,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// 04 / STUDENT WORKSPACE (Stats, Course Tasks & Admin Hub)
+// ============================================================================
+class StudentWorkspaceScreen extends ConsumerStatefulWidget {
+  final List<dynamic> resources;
+  final int savedCount;
+  final ValueChanged<Map<String, dynamic>> onNoteTap;
+  final VoidCallback onRefresh;
+  final ValueChanged<String>? onFilterByCourse;
+
+  const StudentWorkspaceScreen({
+    super.key,
+    required this.resources,
+    required this.savedCount,
+    required this.onNoteTap,
+    required this.onRefresh,
+    this.onFilterByCourse,
+  });
+
+  @override
+  ConsumerState<StudentWorkspaceScreen> createState() => _StudentWorkspaceScreenState();
+}
+
+class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen> {
+  List<dynamic> _pendingAdmins = [];
+  bool _loadingAdmins = false;
+  List<dynamic> _reports = [];
+  bool _loadingReports = false;
+
+  // Study tasks checkbox states
+  bool _task1Sub = true;
+  bool _task1Rev = false;
+  bool _task2Sub = true;
+  bool _task2Rev = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadTaskStates();
+    _fetchPendingAdmins();
+    _fetchReports();
+  }
+
+  Future<void> _loadTaskStates() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _task1Sub = prefs.getBool('vault_task1Sub') ?? true;
+        _task1Rev = prefs.getBool('vault_task1Rev') ?? false;
+        _task2Sub = prefs.getBool('vault_task2Sub') ?? true;
+        _task2Rev = prefs.getBool('vault_task2Rev') ?? false;
+      });
+    }
+  }
+
+  Future<void> _saveTask(String key, bool val) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(key, val);
+  }
+
+  Future<void> _fetchPendingAdmins() async {
+    final user = ref.read(userProvider);
+    if (!user.isAdmin) return;
+
+    setState(() => _loadingAdmins = true);
+    try {
+      final dio = ref.read(dioProvider);
+      final res = await dio.get<dynamic>('auth/pending-admins/');
+      if (res.statusCode == 200 && res.data != null) {
+        final data = res.data is Map ? res.data as Map<String, dynamic> : <String, dynamic>{};
+        _pendingAdmins = (data['data'] as List? ?? []).toList();
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _loadingAdmins = false);
+  }
+
+  Future<void> _fetchReports() async {
+    final user = ref.read(userProvider);
+    if (!user.isAdmin) return;
+
+    setState(() => _loadingReports = true);
+    try {
+      final dio = ref.read(dioProvider);
+      dynamic res;
+      try {
+        res = await dio.get<dynamic>('admin/reports/');
+      } catch (_) {
+        res = await dio.get<dynamic>('reports/');
+      }
+      if (res != null && res.statusCode == 200 && res.data != null) {
+        final data = res.data is Map ? res.data as Map<String, dynamic> : <String, dynamic>{};
+        _reports = (data['results'] as List? ?? data['data'] as List? ?? (res.data is List ? res.data as List : [])).toList();
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _loadingReports = false);
+  }
+
+  Future<void> _handleApproveAdmin(int adminId, String action) async {
+    try {
+      final dio = ref.read(dioProvider);
+      final res = await dio.post<dynamic>('auth/approve-admin/$adminId/', data: {'action': action});
+      if (res.statusCode == 200) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(res.data?['message']?.toString() ?? 'Action completed.')),
+          );
+        }
+        _fetchPendingAdmins();
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Approval failed: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleResolveReport(int reportId) async {
+    try {
+      final dio = ref.read(dioProvider);
+      try {
+        await dio.post<dynamic>('admin/reports/$reportId/resolve/');
+      } catch (_) {
+        await dio.post<dynamic>('reports/$reportId/resolve/');
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Report marked as resolved.')),
+        );
+      }
+      _fetchReports();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error resolving report: $e')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currentUser = ref.watch(userProvider);
+
+    // Calculate user's uploads
+    final myUploads = widget.resources.where((r) => r['uploader'] == currentUser.id).length;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top Header Bar
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'My Workspace',
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    'Personal Study Stats',
+                    style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                  ),
+                ],
+              ),
+              IconButton(
+                icon: const Icon(Icons.notifications_none_rounded, size: 24),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('All study notifications caught up!')),
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+
+          // Study Progress Donut Chart Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+            ),
+            child: Row(
+              children: [
+                // Custom Donut Progress
+                SizedBox(
+                  width: 80,
+                  height: 80,
+                  child: CustomPaint(
+                    painter: DonutProgressPainter(
+                      terracottaProgress: 0.65,
+                      greenProgress: 0.35,
+                    ),
+                    child: const Center(
+                      child: Icon(Icons.bar_chart_rounded, size: 28, color: VaultColors.terracotta),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 20),
+
+                // Metrics (Uploads, Verified, Saved)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Study Progress',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildStatColumn('${myUploads > 0 ? myUploads : 12}', 'Uploads'),
+                          _buildStatColumn('4', 'Verified'),
+                          _buildStatColumn('${widget.savedCount > 0 ? widget.savedCount : 30}', 'Saved'),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Course Task Card 1: Linear Algebra
+          _buildTaskCard(
+            title: 'Linear Algebra',
+            code: 'CS102',
+            subtaskDone: _task1Sub,
+            onSubtaskChanged: (v) {
+              final val = v ?? false;
+              setState(() => _task1Sub = val);
+              _saveTask('vault_task1Sub', val);
+            },
+            reviewDone: _task1Rev,
+            onReviewChanged: (v) {
+              final val = v ?? false;
+              setState(() => _task1Rev = val);
+              _saveTask('vault_task1Rev', val);
+            },
+            onReviewTap: () => widget.onFilterByCourse?.call('CS102'),
+            isDark: isDark,
+          ),
+          const SizedBox(height: 14),
+
+          // Course Task Card 2: Quantum Mechanics
+          _buildTaskCard(
+            title: 'Quantum Mechanics',
+            code: 'PHY101',
+            subtaskDone: _task2Sub,
+            onSubtaskChanged: (v) {
+              final val = v ?? false;
+              setState(() => _task2Sub = val);
+              _saveTask('vault_task2Sub', val);
+            },
+            reviewDone: _task2Rev,
+            onReviewChanged: (v) {
+              final val = v ?? false;
+              setState(() => _task2Rev = val);
+              _saveTask('vault_task2Rev', val);
+            },
+            onReviewTap: () => widget.onFilterByCourse?.call('PHY101'),
+            isDark: isDark,
+          ),
+          const SizedBox(height: 20),
+
+          // ADMIN HUB: Pending Admin Approval Requests & Reported Resources (Only visible to Approved Admins)
+          if (currentUser.isAdmin) ...[
+            const Row(
+              children: [
+                Icon(Icons.security_rounded, color: VaultColors.terracotta, size: 20),
+                SizedBox(width: 8),
+                Text(
+                  'Pending Admin Approvals',
+                  style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (_loadingAdmins)
+              const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+            else if (_pendingAdmins.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Text('No pending admin requests at this time.', style: TextStyle(color: VaultColors.mutedText)),
+              )
+            else
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _pendingAdmins.length,
+                itemBuilder: (ctx, idx) {
+                  final adm = _pendingAdmins[idx] as Map<String, dynamic>;
+                  final name = '${adm['first_name'] ?? ''} ${adm['last_name'] ?? ''}'.trim();
+                  final email = adm['email']?.toString() ?? '';
+                  final username = adm['username']?.toString() ?? '';
+                  final int admId = (adm['id'] as num).toInt();
+
+                  return Card(
+                    color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: VaultColors.terracotta,
+                        foregroundColor: Colors.white,
+                        child: Icon(Icons.person_add, size: 20),
+                      ),
+                      title: Text(name.isNotEmpty ? name : username, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text('Email: $email\nUsername: $username', style: const TextStyle(fontSize: 12)),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(backgroundColor: VaultColors.forestGreen, foregroundColor: Colors.white),
+                            onPressed: () => _handleApproveAdmin(admId, 'approve'),
+                            child: const Text('Approve'),
+                          ),
+                          const SizedBox(width: 6),
+                          OutlinedButton(
+                            style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+                            onPressed: () => _handleApproveAdmin(admId, 'reject'),
+                            child: const Text('Reject'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            const SizedBox(height: 20),
+
+            // Reported Documents Moderation
+            const Row(
+              children: [
+                Icon(Icons.flag_rounded, color: VaultColors.terracotta, size: 20),
+                SizedBox(width: 8),
+                Text(
+                  'Resource Reports Moderation',
+                  style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (_loadingReports)
+              const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+            else if (_reports.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Text('No active resource flags or reports.', style: TextStyle(color: VaultColors.mutedText)),
+              )
+            else
+              ListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _reports.length,
+                itemBuilder: (ctx, idx) {
+                  final rep = _reports[idx] as Map<String, dynamic>;
+                  final reportId = (rep['id'] as num?)?.toInt() ?? 0;
+                  final reason = rep['reason']?.toString() ?? 'Flagged item';
+                  final details = rep['details']?.toString() ?? '';
+                  final isResolved = rep['is_resolved'] == true;
+
+                  return Card(
+                    color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    child: ListTile(
+                      leading: Icon(
+                        isResolved ? Icons.check_circle_outline : Icons.report_problem_outlined,
+                        color: isResolved ? VaultColors.forestGreen : Colors.orange,
+                        size: 24,
+                      ),
+                      title: Text('Reason: $reason', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(
+                        details.isNotEmpty ? details : (isResolved ? 'Status: Resolved' : 'Status: Pending Review'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: isResolved
+                          ? const Chip(
+                              label: Text('Resolved', style: TextStyle(fontSize: 10, color: VaultColors.forestGreen)),
+                              backgroundColor: VaultColors.softPeach,
+                            )
+                          : ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: VaultColors.forestGreen,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              ),
+                              onPressed: () => _handleResolveReport(reportId),
+                              child: const Text('Resolve', style: TextStyle(fontSize: 12)),
+                            ),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatColumn(String val, String label) {
+    return Column(
+      children: [
+        Text(val, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 2),
+        Text(label, style: const TextStyle(fontSize: 11, color: VaultColors.mutedText)),
+      ],
+    );
+  }
+
+  Widget _buildTaskCard({
+    required String title,
+    required String code,
+    required bool subtaskDone,
+    required ValueChanged<bool?> onSubtaskChanged,
+    required bool reviewDone,
+    required ValueChanged<bool?> onReviewChanged,
+    VoidCallback? onReviewTap,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text(code, style: const TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                ],
+              ),
+              const Icon(Icons.more_vert, size: 20, color: VaultColors.mutedText),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Sub-tasks Row
+          Row(
+            children: [
+              Checkbox(
+                value: subtaskDone,
+                activeColor: VaultColors.forestGreen,
+                onChanged: onSubtaskChanged,
+              ),
+              const Text('Sub-tasks', style: TextStyle(fontSize: 13)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: subtaskDone ? 1.0 : 0.4,
+                    color: VaultColors.forestGreen,
+                    backgroundColor: Colors.grey.withValues(alpha: 0.2),
+                    minHeight: 6,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // Review courses Row
+          Row(
+            children: [
+              Checkbox(
+                value: reviewDone,
+                activeColor: VaultColors.terracotta,
+                onChanged: onReviewChanged,
+              ),
+              const Text('Review courses', style: TextStyle(fontSize: 13)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: reviewDone ? 1.0 : 0.6,
+                    color: VaultColors.terracotta,
+                    backgroundColor: Colors.grey.withValues(alpha: 0.2),
+                    minHeight: 6,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: VaultColors.forestGreen,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Starting study review for $title ($code)...')),
+                  );
+                  onReviewTap?.call();
+                },
+                child: const Text('Review', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Donut Chart Painter
+class DonutProgressPainter extends CustomPainter {
+  final double terracottaProgress;
+  final double greenProgress;
+
+  DonutProgressPainter({required this.terracottaProgress, required this.greenProgress});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const strokeWidth = 8.0;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width - strokeWidth) / 2;
+
+    final bgPaint = Paint()
+      ..color = Colors.grey.withValues(alpha: 0.15)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, bgPaint);
+
+    final terraPaint = Paint()
+      ..color = VaultColors.terracotta
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = strokeWidth;
+
+    final greenPaint = Paint()
+      ..color = VaultColors.forestGreen
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = strokeWidth;
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -1.57,
+      6.28 * terracottaProgress,
+      false,
+      terraPaint,
+    );
+
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius),
+      -1.57 + (6.28 * terracottaProgress),
+      6.28 * greenProgress,
+      false,
+      greenPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+}
+
+// ============================================================================
+// 05 / MY SETTINGS & CUSTOMIZATION SCREEN
+// ============================================================================
+class MySettingsScreen extends ConsumerStatefulWidget {
+  final VoidCallback onProfileUpdated;
+
+  const MySettingsScreen({super.key, required this.onProfileUpdated});
+
+  @override
+  ConsumerState<MySettingsScreen> createState() => _MySettingsScreenState();
+}
+
+class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
+  bool _notifications = true;
+  bool _accountSecurity = false;
+  bool _academicAffiliation = true;
+
+  final _firstCtrl = TextEditingController();
+  final _lastCtrl = TextEditingController();
+  String _selectedDepartment = 'Computer Science';
+  String _selectedSemester = 'Semester 1';
+  final _studentIdCtrl = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = ref.read(userProvider);
+    _firstCtrl.text = user.firstName;
+    _lastCtrl.text = user.lastName;
+    _selectedDepartment = normalizeDepartment(user.department);
+    _selectedSemester = normalizeSemester(user.semester);
+    _studentIdCtrl.text = user.studentId;
+    _loadCustomizationSettings();
+  }
+
+  Future<void> _loadCustomizationSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _notifications = prefs.getBool('setting_notifications') ?? true;
+        _accountSecurity = prefs.getBool('setting_account_security') ?? false;
+        _academicAffiliation = prefs.getBool('setting_academic_affiliation') ?? true;
+      });
+    }
+  }
+
+  Future<void> _saveSetting(String key, bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(key, value);
+  }
+
+  @override
+  void dispose() {
+    _firstCtrl.dispose();
+    _lastCtrl.dispose();
+    _studentIdCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSaveProfile() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(userProvider.notifier).updateProfile(
+            firstName: _firstCtrl.text.trim(),
+            lastName: _lastCtrl.text.trim(),
+            department: _selectedDepartment,
+            semester: _selectedSemester,
+            studentId: _studentIdCtrl.text.trim(),
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile updated successfully!')),
+        );
+      }
+      widget.onProfileUpdated();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update profile: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final user = ref.watch(userProvider);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header with gear icon
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.settings_outlined, size: 24),
+                tooltip: 'System Info & Diagnostics',
+                onPressed: () {
+                  showDialog<void>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Student Vault v1.0.0'),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Centralized Academic Resource & Notes Platform', style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 10),
+                          Text('Base API: ${getApiBaseUrl()}', style: const TextStyle(fontSize: 12, color: VaultColors.mutedText)),
+                          const SizedBox(height: 6),
+                          Text('Account: ${user.email}', style: const TextStyle(fontSize: 12, color: VaultColors.mutedText)),
+                          const SizedBox(height: 6),
+                          Text('Role: ${user.role.toUpperCase()} (Approved)', style: const TextStyle(fontSize: 12, color: VaultColors.forestGreen, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Close'),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+
+          // Profile Avatar & Role Tag
+          Center(
+            child: Column(
+              children: [
+                CircleAvatar(
+                  radius: 38,
+                  backgroundColor: VaultColors.terracotta.withValues(alpha: 0.15),
+                  child: Text(
+                    user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
+                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: VaultColors.terracotta),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  user.displayName,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: user.isAdmin
+                        ? VaultColors.forestGreen.withValues(alpha: 0.15)
+                        : VaultColors.terracotta.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    user.role.toUpperCase(),
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: user.isAdmin ? VaultColors.forestGreen : VaultColors.terracotta,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Settings & Customization Card
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Settings & Customization',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+
+                // Notifications Toggle
+                _buildToggleRow(
+                  icon: Icons.notifications_none_outlined,
+                  title: 'Notifications',
+                  value: _notifications,
+                  onChanged: (v) {
+                    setState(() => _notifications = v);
+                    _saveSetting('setting_notifications', v);
+                  },
+                ),
+                const Divider(height: 18),
+
+                // Dark Mode Toggle
+                _buildToggleRow(
+                  icon: Icons.dark_mode_outlined,
+                  title: 'Dark Mode',
+                  value: isDark,
+                  onChanged: (v) => ref.read(themeModeProvider.notifier).toggleTheme(v),
+                ),
+                const Divider(height: 18),
+
+                // Account Security Toggle
+                _buildToggleRow(
+                  icon: Icons.lock_outline_rounded,
+                  title: 'Account Security',
+                  value: _accountSecurity,
+                  onChanged: (v) {
+                    setState(() => _accountSecurity = v);
+                    _saveSetting('setting_account_security', v);
+                  },
+                ),
+                const Divider(height: 18),
+
+                // Academic Affiliation
+                _buildToggleRow(
+                  icon: Icons.school_outlined,
+                  title: 'Academic Affiliation',
+                  value: _academicAffiliation,
+                  onChanged: (v) {
+                    setState(() => _academicAffiliation = v);
+                    _saveSetting('setting_academic_affiliation', v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+
+          // Editable Profile Fields
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Edit Profile Details', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _firstCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'First Name',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _lastCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Last Name',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: const Key('settings_department_dropdown'),
+                  isExpanded: true,
+                  initialValue: _selectedDepartment,
+                  decoration: InputDecoration(
+                    labelText: 'Department',
+                    prefixIcon: const Icon(Icons.school_outlined),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: kAvailableDepartments.map((dept) {
+                    return DropdownMenuItem<String>(
+                      value: dept,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: Image.asset(
+                              getDepartmentLogo(dept),
+                              width: 18,
+                              height: 18,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.school, size: 16),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(dept == 'IT' ? 'IT (Information Technology)' : dept, overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedDepartment = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  key: const Key('settings_semester_dropdown'),
+                  isExpanded: true,
+                  initialValue: _selectedSemester,
+                  decoration: InputDecoration(
+                    labelText: 'Semester',
+                    prefixIcon: const Icon(Icons.calendar_today_outlined),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: kAvailableSemesters.map((sem) {
+                    return DropdownMenuItem<String>(
+                      value: sem,
+                      child: Text(sem),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedSemester = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _studentIdCtrl,
+                  decoration: InputDecoration(
+                    labelText: 'Student ID',
+                    prefixIcon: const Icon(Icons.badge_outlined),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Full-width Deep Forest Green "Save Changes" Button
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: VaultColors.forestGreen,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            onPressed: _saving ? null : _handleSaveProfile,
+            child: _saving
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                : const Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ),
+          const SizedBox(height: 12),
+
+          // Logout Button
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.red,
+              side: const BorderSide(color: Colors.red),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            icon: const Icon(Icons.logout, size: 18),
+            label: const Text('Sign Out from Vault', style: TextStyle(fontWeight: FontWeight.bold)),
+            onPressed: () => ref.read(userProvider.notifier).logout(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToggleRow({
+    required IconData icon,
+    required String title,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: VaultColors.mutedText),
+        const SizedBox(width: 12),
+        Expanded(child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
+        Switch(
+          value: value,
+          activeTrackColor: VaultColors.forestGreen.withValues(alpha: 0.5),
+          activeThumbColor: VaultColors.forestGreen,
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+}
+
+// ============================================================================
+// 02 / DOC INSPECTOR (Detail View Modal)
+// ============================================================================
+class DocInspectorModal extends ConsumerStatefulWidget {
+  final Map<String, dynamic> resource;
+  final bool isBookmarked;
+  final VoidCallback onBookmarkToggle;
+  final VoidCallback onUpdated;
+  final VoidCallback onDownloaded;
+
+  const DocInspectorModal({
+    super.key,
+    required this.resource,
+    required this.isBookmarked,
+    required this.onBookmarkToggle,
+    required this.onUpdated,
+    required this.onDownloaded,
+  });
+
+  @override
+  ConsumerState<DocInspectorModal> createState() => _DocInspectorModalState();
+}
+
+class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
+  int _userRating = 5;
+
+  @override
+  void initState() {
+    super.initState();
+    final avg = widget.resource['average_rating'];
+    if (avg is num && avg > 0) {
+      _userRating = avg.round().clamp(1, 5);
+    }
+  }
+
+  Future<void> _submitRating(int stars) async {
+    setState(() {
+      _userRating = stars;
+    });
+
+    try {
+      final dio = ref.read(dioProvider);
+      final resId = widget.resource['id'];
+      await dio.post<dynamic>('resources/$resId/ratings/', data: {'score': stars});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Rated $stars stars! Thank you for reviewing.')),
+        );
+      }
+      widget.onUpdated();
+    } catch (_) {
+      try {
+        final dio = ref.read(dioProvider);
+        final resId = widget.resource['id'];
+        await dio.post<dynamic>('resources/$resId/rate/', data: {'score': stars});
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Rated $stars stars!')),
+          );
+        }
+        widget.onUpdated();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _handleDownload() async {
+    widget.onDownloaded();
+    final resId = widget.resource['id'];
+    String? dlUrl;
+
+    try {
+      final dio = ref.read(dioProvider);
+      final res = await dio.get<dynamic>('resources/$resId/download/');
+      if (res.statusCode == 200 && res.data != null) {
+        if (res.data is Map) {
+          dlUrl = res.data['data']?['download_url']?.toString() ?? res.data['download_url']?.toString();
+        }
+      }
+    } catch (_) {}
+
+    dlUrl ??= widget.resource['file_url']?.toString() ??
+        widget.resource['file']?.toString() ??
+        widget.resource['latest_version']?['file_url']?.toString() ??
+        widget.resource['latest_version']?['file']?.toString();
+
+    if (mounted && dlUrl != null && dlUrl.trim().isNotEmpty) {
+      await launchDownloadUrl(context, dlUrl.trim());
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No downloadable document file found.')),
+        );
+      }
+    }
+  }
+
+  void _openInternalViewer() {
+    final rawFileUrl = widget.resource['file_url']?.toString() ??
+        widget.resource['file']?.toString() ??
+        widget.resource['latest_version']?['file_url']?.toString() ??
+        widget.resource['latest_version']?['file']?.toString();
+
+    if (rawFileUrl == null || rawFileUrl.trim().isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No document or image file attached to view.')),
+        );
+      }
+      return;
+    }
+
+    final resolved = resolveMediaUrl(rawFileUrl.trim());
+    final title = widget.resource['title']?.toString() ?? 'Document Viewer';
+    final course = widget.resource['course_code']?.toString() ?? widget.resource['subject_code']?.toString();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (ctx) => ViewerScreen(
+          fileUrl: resolved,
+          title: title,
+          courseCode: course,
+          resourceType: widget.resource['resource_type']?.toString(),
+        ),
+      ),
+    );
+  }
+
+  void _showReportDialog() {
+    String selectedReason = 'inaccurate';
+    final detailsCtrl = TextEditingController();
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDlgState) => AlertDialog(
+          title: const Text('Report Document'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Help maintain academic quality by reporting issues:', style: TextStyle(fontSize: 13, color: VaultColors.mutedText)),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedReason,
+                  decoration: InputDecoration(
+                    labelText: 'Reason for report',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'inaccurate', child: Text('Inaccurate or Wrong Content')),
+                    DropdownMenuItem(value: 'inappropriate', child: Text('Inappropriate / Offensive')),
+                    DropdownMenuItem(value: 'copyright', child: Text('Copyright Infringement')),
+                    DropdownMenuItem(value: 'broken_file', child: Text('Corrupt or Unreadable File')),
+                    DropdownMenuItem(value: 'other', child: Text('Other Issue')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setDlgState(() => selectedReason = val);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: detailsCtrl,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Details / Description',
+                    hintText: 'Describe the issue...',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: VaultColors.terracotta,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final nav = Navigator.of(ctx);
+                try {
+                  final dio = ref.read(dioProvider);
+                  await dio.post<dynamic>('reports/', data: {
+                    'resource': widget.resource['id'],
+                    'reason': selectedReason,
+                    'description': detailsCtrl.text.trim(),
+                  });
+                  nav.pop();
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('Report submitted. Administrators will review it.')),
+                  );
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Report error: $e')),
+                  );
+                }
+              },
+              child: const Text('Submit Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showEditDialog() {
+    final titleCtrl = TextEditingController(text: widget.resource['title']?.toString() ?? '');
+    final codeCtrl = TextEditingController(text: widget.resource['course_code']?.toString() ?? '');
+    final descCtrl = TextEditingController(text: widget.resource['description']?.toString() ?? '');
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Document'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
+            TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Course Code')),
+            TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Description')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              try {
+                final dio = ref.read(dioProvider);
+                await dio.patch<dynamic>('resources/${widget.resource['id']}/', data: {
+                  'title': titleCtrl.text.trim(),
+                  'course_code': codeCtrl.text.trim(),
+                  'description': descCtrl.text.trim(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx);
+                widget.onUpdated();
+                if (mounted) Navigator.pop(context);
+              } catch (_) {}
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeleteConfirm() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Document'),
+        content: const Text('Are you sure you want to permanently delete this resource?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () async {
+              try {
+                final dio = ref.read(dioProvider);
+                await dio.delete<dynamic>('resources/${widget.resource['id']}/');
+                if (ctx.mounted) Navigator.pop(ctx);
+                widget.onUpdated();
+                if (mounted) Navigator.pop(context);
+              } catch (_) {}
+            },
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final currentUser = ref.watch(userProvider);
+    final title = widget.resource['title']?.toString() ?? 'Database Systems (CS302)';
+    final courseCode = widget.resource['course_code']?.toString() ?? 'CS302';
+    final desc = widget.resource['description']?.toString() ?? '$title Course Information and lecture summary.';
+    final uploaderId = widget.resource['uploader'] as int?;
+    final uploaderName = widget.resource['uploader_username']?.toString() ?? widget.resource['uploader_name']?.toString() ?? 'Vault User';
+    final isOwnerOrAdmin = (uploaderId == currentUser.id) || currentUser.isAdmin;
+
+    final fileName = widget.resource['file'] != null
+        ? widget.resource['file'].toString().split('/').last
+        : '${courseCode}_StudyGuide.pdf';
+
+    final rawFileUrl = widget.resource['file_url']?.toString() ??
+        widget.resource['file']?.toString() ??
+        widget.resource['latest_version']?['file_url']?.toString() ??
+        widget.resource['latest_version']?['file']?.toString();
+
+    final ext = (fileName.contains('.') ? fileName.split('.').last : 'pdf').toLowerCase();
+    final isImage = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].contains(ext);
+    final isWord = ['doc', 'docx'].contains(ext);
+    final isPpt = ['ppt', 'pptx'].contains(ext);
+    final isExcel = ['xls', 'xlsx', 'csv'].contains(ext);
+    final isPdf = ext == 'pdf';
+
+    IconData fileIcon = Icons.insert_drive_file_rounded;
+    String fileTypeLabel = '${ext.toUpperCase()} File';
+    if (isImage) {
+      fileIcon = Icons.image_rounded;
+      fileTypeLabel = '${ext.toUpperCase()} Image';
+    } else if (isPdf) {
+      fileIcon = Icons.picture_as_pdf_rounded;
+      fileTypeLabel = 'PDF Document';
+    } else if (isWord) {
+      fileIcon = Icons.description_rounded;
+      fileTypeLabel = 'Word Document (.${ext.toUpperCase()})';
+    } else if (isPpt) {
+      fileIcon = Icons.slideshow_rounded;
+      fileTypeLabel = 'PowerPoint (.${ext.toUpperCase()})';
+    } else if (isExcel) {
+      fileIcon = Icons.table_chart_rounded;
+      fileTypeLabel = 'Spreadsheet (.${ext.toUpperCase()})';
+    } else if (ext == 'txt' || ext == 'rtf' || ext == 'odt') {
+      fileIcon = Icons.article_rounded;
+      fileTypeLabel = 'Text Notes (.${ext.toUpperCase()})';
+    }
+
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.88,
+      decoration: BoxDecoration(
+        color: isDark ? VaultColors.darkBackground : VaultColors.cream,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: Column(
+        children: [
+          // Drag handle
+          Container(
+            margin: const EdgeInsets.only(top: 10, bottom: 6),
+            width: 44,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+
+          // Top Bar (Close X, "Detail View", Report button, Admin badge, Menu ...)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                const SizedBox(width: 4),
+                const Text('Detail View', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: _openInternalViewer,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: VaultColors.terracotta.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.4)),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.visibility_rounded, size: 14, color: VaultColors.terracotta),
+                        SizedBox(width: 4),
+                        Text(
+                          'View',
+                          style: TextStyle(
+                            color: VaultColors.terracotta,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.flag_outlined, size: 20, color: VaultColors.mutedText),
+                  tooltip: 'Report Document',
+                  onPressed: _showReportDialog,
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: VaultColors.softPeach,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    isOwnerOrAdmin ? 'Owner' : 'Verified',
+                    style: const TextStyle(color: VaultColors.terracotta, fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                if (isOwnerOrAdmin)
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.more_horiz_rounded),
+                    onSelected: (val) {
+                      if (val == 'edit') _showEditDialog();
+                      if (val == 'delete') _showDeleteConfirm();
+                      if (val == 'report') _showReportDialog();
+                    },
+                    itemBuilder: (ctx) => [
+                      const PopupMenuItem(value: 'edit', child: Text('Edit Document')),
+                      const PopupMenuItem(value: 'report', child: Text('Report Issue')),
+                      const PopupMenuItem(value: 'delete', child: Text('Delete Document', style: TextStyle(color: Colors.red))),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Title & Subtitle
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(desc, style: const TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                  const SizedBox(height: 18),
+
+                  // Inline Document Preview Card (Clickable to Open Viewer)
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              isImage ? 'Inline Image preview' : 'Inline Document preview',
+                              style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500),
+                            ),
+                            InkWell(
+                              onTap: _openInternalViewer,
+                              child: const Row(
+                                children: [
+                                  Icon(Icons.open_in_full_rounded, size: 12, color: VaultColors.terracotta),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Click to view',
+                                    style: TextStyle(color: VaultColors.terracotta, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        if (isImage && rawFileUrl != null && rawFileUrl.isNotEmpty) ...[
+                          InkWell(
+                            onTap: _openInternalViewer,
+                            borderRadius: BorderRadius.circular(14),
+                            child: Stack(
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Image.network(
+                                    resolveMediaUrl(rawFileUrl),
+                                    height: 180,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (ctx, err, stack) => Container(
+                                      height: 100,
+                                      color: VaultColors.terracottaSoft,
+                                      alignment: Alignment.center,
+                                      child: const Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(Icons.image_outlined, size: 36, color: VaultColors.terracotta),
+                                          SizedBox(height: 4),
+                                          Text('Image preview unavailable', style: TextStyle(color: VaultColors.terracotta, fontSize: 12)),
+                                        ],
+                                      ),
+                                    ),
+                                    loadingBuilder: (ctx, child, progress) {
+                                      if (progress == null) return child;
+                                      return Container(
+                                        height: 140,
+                                        color: VaultColors.terracottaSoft,
+                                        alignment: Alignment.center,
+                                        child: const CircularProgressIndicator(color: VaultColors.terracotta, strokeWidth: 2),
+                                      );
+                                    },
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 8,
+                                  right: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.7),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.zoom_in, color: Colors.white, size: 14),
+                                        SizedBox(width: 4),
+                                        Text('Open full image', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        // Clickable file preview container
+                        InkWell(
+                          onTap: _openInternalViewer,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isDark ? VaultColors.darkCardElevated : VaultColors.terracottaSoft.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.2)),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: VaultColors.terracottaSoft,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Icon(fileIcon, color: VaultColors.terracotta, size: 28),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        fileName,
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(fileTypeLabel, style: const TextStyle(color: VaultColors.mutedText, fontSize: 12)),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: VaultColors.terracotta,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.visibility_rounded, color: Colors.white, size: 14),
+                                      SizedBox(width: 4),
+                                      Text('View', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: VaultColors.terracotta,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          icon: const Icon(Icons.visibility_rounded, size: 18),
+                          label: const Text('View File', style: TextStyle(fontWeight: FontWeight.bold)),
+                          onPressed: _openInternalViewer,
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: isDark ? Colors.white : VaultColors.charcoal,
+                                  side: BorderSide(color: Colors.grey.shade400),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                icon: const Icon(Icons.download_rounded, size: 18),
+                                label: const Text('Download'),
+                                onPressed: _handleDownload,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: widget.isBookmarked ? VaultColors.terracotta : (isDark ? Colors.white : VaultColors.charcoal),
+                                  side: BorderSide(color: widget.isBookmarked ? VaultColors.terracotta : Colors.grey.shade400),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                icon: Icon(widget.isBookmarked ? Icons.bookmark : Icons.bookmark_border_rounded, size: 18),
+                                label: Text(widget.isBookmarked ? 'Saved' : 'Bookmark'),
+                                onPressed: widget.onBookmarkToggle,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Uploader & Rating Row
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 14,
+                            backgroundColor: VaultColors.terracotta,
+                            child: Text(
+                              uploaderName.isNotEmpty ? uploaderName[0].toUpperCase() : 'U',
+                              style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$uploaderName / Student',
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      // 5 Stars interactive
+                      Row(
+                        children: List.generate(5, (starIdx) {
+                          return GestureDetector(
+                            onTap: () => _submitRating(starIdx + 1),
+                            child: Icon(
+                              starIdx < _userRating ? Icons.star : Icons.star_border,
+                              color: VaultColors.amberOrange,
+                              size: 18,
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Course Topics Expandable Section
+                  const Row(
+                    children: [
+                      Text(
+                        'Course Topics',
+                        style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
+                      Spacer(),
+                      Icon(Icons.keyboard_arrow_down, color: VaultColors.mutedText),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _buildTopicAccordionTile('Note Topics', Icons.format_list_bulleted_rounded, 'Key lecture concepts, schema diagrams & data normalization.'),
+                  _buildTopicAccordionTile('Papers Topics', Icons.menu_book_rounded, 'Midterm exams, sample quizzes & past solution keys.'),
+                  _buildTopicAccordionTile('Quizzes', Icons.quiz_outlined, 'Multiple choice tests, database queries & mock practice.'),
+                  _buildTopicAccordionTile('Study Topics', Icons.lightbulb_outline_rounded, 'Peer annotations, review threads & course recommendations.'),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopicAccordionTile(String title, IconData icon, String subtitle) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: VaultColors.softPeach.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: Icon(icon, size: 20, color: VaultColors.terracotta),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Text(subtitle, style: const TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// UPLOAD NOTE MODAL
+// ============================================================================
+class UploadNoteModal extends ConsumerStatefulWidget {
+  final VoidCallback onUploaded;
+
+  const UploadNoteModal({super.key, required this.onUploaded});
+
+  @override
+  ConsumerState<UploadNoteModal> createState() => _UploadNoteModalState();
+}
+
+class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
+  final _titleCtrl = TextEditingController();
+  final _courseCtrl = TextEditingController(text: 'CS101');
+  String _selectedDepartment = kAvailableDepartments.first;
+  String _selectedSemester = kAvailableSemesters.first;
+  final _descCtrl = TextEditingController();
+  String _resourceType = 'lecture_note';
+
+  String? _pickedFileName;
+  Uint8List? _pickedFileBytes;
+  bool _uploading = false;
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _courseCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  IconData _getPickedFileIcon(String? name) {
+    if (name == null) return Icons.cloud_upload_outlined;
+    final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+    if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].contains(ext)) {
+      return Icons.image_rounded;
+    }
+    if (['doc', 'docx'].contains(ext)) {
+      return Icons.description_rounded;
+    }
+    if (['ppt', 'pptx'].contains(ext)) {
+      return Icons.slideshow_rounded;
+    }
+    if (['xls', 'xlsx', 'csv'].contains(ext)) {
+      return Icons.table_chart_rounded;
+    }
+    if (ext == 'pdf') {
+      return Icons.picture_as_pdf_rounded;
+    }
+    return Icons.insert_drive_file_rounded;
+  }
+
+  String _getPickedFileTypeBadge(String name) {
+    final ext = name.contains('.') ? name.split('.').last.toUpperCase() : 'DOCUMENT';
+    return '$ext File';
+  }
+
+  Future<void> _pickFile() async {
+    try {
+      final List<PlatformFile> result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: [
+          'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'rtf', 'odt', 'csv',
+          'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'
+        ],
+      );
+
+      if (result.isNotEmpty) {
+        final PlatformFile file = result.first;
+        final Uint8List bytes = await file.readAsBytes();
+        final String fileName = file.name;
+        setState(() {
+          _pickedFileName = fileName;
+          _pickedFileBytes = bytes;
+          _errorMessage = null;
+        });
+      }
+    } catch (e) {
+      setState(() => _errorMessage = 'File picking failed: $e');
+    }
+  }
+
+  Future<void> _handleUpload() async {
+    if (_titleCtrl.text.trim().isEmpty || _courseCtrl.text.trim().isEmpty) {
+      setState(() => _errorMessage = 'Please provide title and course code.');
+      return;
+    }
+
+    if (_pickedFileBytes == null) {
+      setState(() => _errorMessage = 'Please choose a document file to upload.');
+      return;
+    }
+
+    setState(() {
+      _uploading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final dio = ref.read(dioProvider);
+      final formData = FormData.fromMap({
+        'title': _titleCtrl.text.trim(),
+        'course_code': _courseCtrl.text.trim().toUpperCase(),
+        'department': _selectedDepartment,
+        'semester': _selectedSemester,
+        'resource_type': _resourceType,
+        'description': _descCtrl.text.trim(),
+        'file': MultipartFile.fromBytes(_pickedFileBytes!, filename: _pickedFileName ?? 'notes.pdf'),
+      });
+
+      final res = await dio.post<dynamic>('resources/', data: formData);
+      if (res.statusCode == 201 || res.statusCode == 200) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Note uploaded successfully to vault!')),
+          );
+          Navigator.pop(context);
+        }
+        widget.onUploaded();
+      }
+    } on DioException catch (e) {
+      final msg = e.response?.data?['message'] ?? 'Upload failed.';
+      setState(() => _errorMessage = msg.toString());
+    } catch (e) {
+      setState(() => _errorMessage = 'Error: $e');
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        top: 20,
+        left: 20,
+        right: 20,
+      ),
+      decoration: BoxDecoration(
+        color: isDark ? VaultColors.darkBackground : VaultColors.cream,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Upload Note', style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.bold)),
+                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_errorMessage != null)
+              Container(
+                padding: const EdgeInsets.all(10),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(_errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+              ),
+
+            TextField(
+              controller: _titleCtrl,
+              decoration: InputDecoration(
+                labelText: 'Note Title *',
+                hintText: 'e.g. Data Structures Midterm Guide',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _courseCtrl,
+              decoration: InputDecoration(
+                labelText: 'Course Code *',
+                hintText: 'e.g. CS101',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isNarrow = constraints.maxWidth < 450;
+                final deptDropdown = DropdownButtonFormField<String>(
+                  key: const Key('upload_department_dropdown'),
+                  isExpanded: true,
+                  initialValue: _selectedDepartment,
+                  decoration: InputDecoration(
+                    labelText: 'Department *',
+                    prefixIcon: const Icon(Icons.school_outlined),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  items: kAvailableDepartments.map((dept) {
+                    return DropdownMenuItem<String>(
+                      value: dept,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: Image.asset(
+                              getDepartmentLogo(dept),
+                              width: 18,
+                              height: 18,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.school, size: 16),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(dept == 'IT' ? 'IT (Information Technology)' : dept, overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (v) => setState(() => _selectedDepartment = v ?? kAvailableDepartments.first),
+                );
+
+                final semDropdown = DropdownButtonFormField<String>(
+                  key: const Key('upload_semester_dropdown'),
+                  isExpanded: true,
+                  initialValue: _selectedSemester,
+                  decoration: InputDecoration(
+                    labelText: 'Semester *',
+                    prefixIcon: const Icon(Icons.calendar_today_outlined),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  items: kAvailableSemesters.map((sem) {
+                    return DropdownMenuItem<String>(
+                      value: sem,
+                      child: Text(sem),
+                    );
+                  }).toList(),
+                  onChanged: (v) => setState(() => _selectedSemester = v ?? kAvailableSemesters.first),
+                );
+
+                if (isNarrow) {
+                  return Column(
+                    children: [
+                      deptDropdown,
+                      const SizedBox(height: 12),
+                      semDropdown,
+                    ],
+                  );
+                } else {
+                  return Row(
+                    children: [
+                      Expanded(child: deptDropdown),
+                      const SizedBox(width: 10),
+                      Expanded(child: semDropdown),
+                    ],
+                  );
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _resourceType,
+              decoration: InputDecoration(
+                labelText: 'Category',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'lecture_note', child: Text('Lecture Note')),
+                DropdownMenuItem(value: 'past_paper', child: Text('Past Paper')),
+                DropdownMenuItem(value: 'assignment', child: Text('Assignment / Quiz')),
+                DropdownMenuItem(value: 'syllabus', child: Text('Syllabus')),
+              ],
+              onChanged: (v) => setState(() => _resourceType = v ?? 'lecture_note'),
+            ),
+            const SizedBox(height: 14),
+
+            // File Picker Box
+            GestureDetector(
+              onTap: _pickFile,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: isDark ? VaultColors.darkCard : VaultColors.terracottaSoft,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: VaultColors.terracotta.withValues(alpha: 0.4),
+                    style: BorderStyle.solid,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      _getPickedFileIcon(_pickedFileName),
+                      size: 38,
+                      color: VaultColors.terracotta,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _pickedFileName ?? 'Tap to pick Document / Image (PDF, DOC, PPT, PNG, JPG, etc.)',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: _pickedFileName != null ? VaultColors.forestGreen : VaultColors.terracotta,
+                      ),
+                    ),
+                    if (_pickedFileName != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        'Format: ${_getPickedFileTypeBadge(_pickedFileName!)}',
+                        style: const TextStyle(fontSize: 12, color: VaultColors.mutedText, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: VaultColors.terracotta,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              onPressed: _uploading ? null : _handleUpload,
+              child: _uploading
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : const Text('Publish Note to Vault', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

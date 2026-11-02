@@ -1,0 +1,1 @@
+# backend/ratings/__init__.py

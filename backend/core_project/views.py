@@ -1,0 +1,57 @@
+from django.contrib.auth import get_user_model
+from rest_framework import permissions, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from resources.models import Course, Resource
+from reports.models import Report, ReportStatus
+from reports.serializers import ReportSerializer
+
+User = get_user_model()
+
+
+class AdminStatsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        total_users = User.objects.count()
+        total_resources = Resource.objects.count()
+        pending_reports = Report.objects.filter(status=ReportStatus.PENDING).count()
+        total_categories = Course.objects.count()
+
+        return Response({
+            "total_users": total_users,
+            "total_resources": total_resources,
+            "pending_reports": pending_reports,
+            "total_categories": total_categories,
+        }, status=status.HTTP_200_OK)
+
+
+class AdminReportsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, *args, **kwargs):
+        reports = Report.objects.filter(status=ReportStatus.PENDING).order_by('-created_at')
+        serializer = ReportSerializer(reports, many=True, context={'request': request})
+        return Response({
+            "results": serializer.data,
+            "data": serializer.data,
+            "count": reports.count(),
+        }, status=status.HTTP_200_OK)
+
+
+class AdminReportResolveView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk, *args, **kwargs):
+        try:
+            report = Report.objects.get(pk=pk)
+            report.is_resolved = True
+            report.status = ReportStatus.RESOLVED
+            report.save()
+            return Response({
+                "success": True,
+                "message": "Report marked as resolved.",
+                "data": ReportSerializer(report).data
+            }, status=status.HTTP_200_OK)
+        except Report.DoesNotExist:
+            return Response({"detail": "Report not found."}, status=status.HTTP_404_NOT_FOUND)

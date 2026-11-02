@@ -1,0 +1,367 @@
+import hashlib
+import os
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import filters, generics, permissions, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .models import Course, Resource, ResourceVersion
+from .serializers import (
+    CourseSerializer,
+    ResourceSerializer,
+    ResourceVersionSerializer,
+    UploadResourceSerializer,
+    ResourceVersionUploadSerializer,
+)
+from ratings.models import Rating
+from ratings.serializers import RatingSerializer
+from reports.models import Report
+from reports.serializers import ReportSerializer
+
+
+def calculate_file_hash(file_obj):
+    sha256 = hashlib.sha256()
+    if hasattr(file_obj, 'seek'):
+        file_obj.seek(0)
+    for chunk in file_obj.chunks():
+        sha256.update(chunk)
+    if hasattr(file_obj, 'seek'):
+        file_obj.seek(0)
+    return sha256.hexdigest()
+
+
+class IsOwnerOrAdmin(permissions.BasePermission):
+    def has_object_permission(self, request, view, obj):
+        if request.user.is_staff or request.user.is_superuser or getattr(request.user, 'role', '') == 'admin':
+            return True
+        if hasattr(obj, "uploader"):
+            return obj.uploader == request.user
+        if hasattr(obj, "resource"):
+            return obj.resource.uploader == request.user
+        return False
+
+
+class CourseViewSet(viewsets.ModelViewSet):
+    queryset = Course.objects.all().order_by('code')
+    serializer_class = CourseSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    filter_backends = [filters.SearchFilter]
+    search_fields = ['name', 'code', 'department']
+
+
+class ResourceViewSet(viewsets.ModelViewSet):
+    queryset = Resource.objects.all().order_by("-created_at")
+    serializer_class = ResourceSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    filter_backends = [
+        DjangoFilterBackend,
+        filters.SearchFilter,
+        filters.OrderingFilter,
+    ]
+    filterset_fields = ["course", "semester", "resource_type", "uploader", "department"]
+    search_fields = ["title", "description", "course_code", "course__code", "course__name", "department"]
+    ordering_fields = ["created_at", "download_count", "average_rating"]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def get_permissions(self):
+        if self.action in ['update', 'partial_update', 'destroy']:
+            return [permissions.IsAuthenticated(), IsOwnerOrAdmin()]
+        return super().get_permissions()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        course_param = self.request.query_params.get('course')
+        if course_param:
+            qs = qs.filter(course_code__iexact=course_param) | qs.filter(course__code__iexact=course_param)
+        dept_param = self.request.query_params.get('department')
+        if dept_param:
+            if dept_param.strip().lower() in ['it', 'information technology']:
+                qs = qs.filter(department__in=['IT', 'Information Technology'])
+            else:
+                qs = qs.filter(department__iexact=dept_param.strip())
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        upload_serializer = UploadResourceSerializer(data=request.data)
+        if not upload_serializer.is_valid():
+            return Response(
+                {
+                    "success": False,
+                    "message": "Validation failed.",
+                    "errors": upload_serializer.errors,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        validated_data = upload_serializer.validated_data
+        file_obj = validated_data["file"]
+        file_hash = calculate_file_hash(file_obj)
+        force_upload = validated_data.get("force_upload", False) or (
+            request.data.get("force_upload", "false").lower() == "true"
+        )
+
+        existing_version = ResourceVersion.objects.filter(file_hash=file_hash).first()
+        if existing_version and not force_upload:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Duplicate file detected.",
+                    "errors": {
+                        "file": ["This exact file has already been uploaded."]
+                    },
+                    "existing_resource": existing_version.resource.id,
+                    "duplicate_resource_id": existing_version.resource.id,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        # Find or create Course
+        course_code = validated_data.get("course_code") or validated_data.get("course") or "GEN101"
+        course_obj = Course.objects.filter(code__iexact=course_code).first()
+        if not course_obj:
+            course_obj = Course.objects.create(code=course_code.upper(), name=f"Course {course_code.upper()}")
+
+        parent_resource_id = validated_data.get("parent_resource_id")
+        changelog = validated_data.get("changelog") or validated_data.get("change_log") or "Initial upload"
+
+        try:
+            with transaction.atomic():
+                if parent_resource_id:
+                    resource = get_object_or_404(Resource, id=parent_resource_id)
+                    resource.title = validated_data.get("title", resource.title)
+                    resource.description = validated_data.get("description", resource.description)
+                    resource.course = course_obj
+                    resource.course_code = course_obj.code
+                    resource.department = validated_data.get("department", resource.department)
+                    resource.semester = validated_data.get("semester", resource.semester)
+                    resource.resource_type = validated_data.get("resource_type", resource.resource_type)
+                    resource.save()
+                else:
+                    resource = Resource.objects.create(
+                        title=validated_data["title"],
+                        description=validated_data.get("description", ""),
+                        course=course_obj,
+                        course_code=course_obj.code,
+                        subject_code=course_obj.code,
+                        department=validated_data.get("department", "Computer Science"),
+                        semester=validated_data.get("semester", "Semester 1"),
+                        resource_type=validated_data.get("resource_type", "lecture_note"),
+                        uploader=request.user,
+                        file_hash=file_hash,
+                    )
+
+                latest_v = resource.versions.order_by("-version_number").first()
+                next_v = (latest_v.version_number + 1) if latest_v else 1
+
+                ext = os.path.splitext(file_obj.name)[1].lower().replace('.', '')
+                ResourceVersion.objects.create(
+                    resource=resource,
+                    file=file_obj,
+                    version_number=next_v,
+                    changelog=changelog,
+                    file_hash=file_hash,
+                    file_size=file_obj.size,
+                    file_type=ext,
+                    uploaded_by=request.user,
+                    is_latest=True,
+                )
+
+            serializer = ResourceSerializer(resource, context={"request": request})
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+        except Exception as e:
+            return Response(
+                {
+                    "success": False,
+                    "message": "An error occurred during upload.",
+                    "errors": {"detail": [str(e)]},
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+    @action(detail=True, methods=['get', 'post'], url_path='versions')
+    def versions(self, request, pk=None):
+        resource = self.get_object()
+        if request.method == 'GET':
+            versions_qs = resource.versions.all().order_by('-version_number')
+            serializer = ResourceVersionSerializer(versions_qs, many=True, context={'request': request})
+            return Response(serializer.data)
+
+        # POST new version
+        upload_serializer = ResourceVersionUploadSerializer(data=request.data)
+        if not upload_serializer.is_valid():
+            return Response(upload_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        file_obj = upload_serializer.validated_data['file']
+        changelog = (
+            upload_serializer.validated_data.get('changelog') or
+            upload_serializer.validated_data.get('change_log') or
+            'Version update'
+        )
+        file_hash = calculate_file_hash(file_obj)
+
+        latest_v = resource.versions.order_by("-version_number").first()
+        next_v = (latest_v.version_number + 1) if latest_v else 1
+        ext = os.path.splitext(file_obj.name)[1].lower().replace('.', '')
+
+        new_version = ResourceVersion.objects.create(
+            resource=resource,
+            file=file_obj,
+            version_number=next_v,
+            changelog=changelog,
+            file_hash=file_hash,
+            file_size=file_obj.size,
+            file_type=ext,
+            uploaded_by=request.user if request.user.is_authenticated else None,
+            is_latest=True,
+        )
+
+        res_serializer = ResourceSerializer(resource, context={'request': request})
+        return Response(res_serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get', 'post'], url_path='ratings')
+    def ratings(self, request, pk=None):
+        resource = self.get_object()
+        if request.method == 'GET':
+            ratings_qs = resource.ratings.all().order_by('-created_at')
+            serializer = RatingSerializer(ratings_qs, many=True, context={'request': request})
+            return Response(serializer.data)
+
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
+
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        data['resource'] = resource.id
+        serializer = RatingSerializer(data=data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+
+        score = serializer.validated_data.get('score')
+        comment = serializer.validated_data.get('comment', '')
+
+        rating, created = Rating.objects.update_or_create(
+            resource=resource,
+            user=request.user,
+            defaults={'score': score, 'comment': comment}
+        )
+        resource.update_average_rating()
+        out_serializer = RatingSerializer(rating, context={'request': request})
+        return Response(out_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get', 'post'], url_path='rate')
+    def rate(self, request, pk=None):
+        return self.ratings(request, pk=pk)
+
+    @action(detail=True, methods=['post'], url_path='reports')
+    def reports(self, request, pk=None):
+        resource = self.get_object()
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
+
+        reason = request.data.get('reason', 'other')
+        details = request.data.get('details') or request.data.get('description', '')
+
+        report = Report.objects.create(
+            resource=resource,
+            user=request.user,
+            reason=reason,
+            description=details,
+            details=details,
+        )
+        serializer = ReportSerializer(report, context={'request': request})
+        return Response({
+            "success": True,
+            "message": "Report submitted successfully.",
+            "data": serializer.data
+        }, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['get'], url_path='download')
+    def download(self, request, pk=None):
+        resource = self.get_object()
+        latest = resource.versions.order_by('-version_number').first()
+        if not latest or not latest.file:
+            return Response({"detail": "No file found for this resource."}, status=status.HTTP_404_NOT_FOUND)
+
+        resource.download_count += 1
+        resource.save(update_fields=['download_count'])
+
+        file_url = request.build_absolute_uri(latest.file.url)
+        return Response({
+            "success": True,
+            "message": "Download link generated successfully.",
+            "data": {"download_url": file_url, "file_name": latest.file.name}
+        })
+
+
+class ResourceVersionViewSet(viewsets.ModelViewSet):
+    queryset = ResourceVersion.objects.all().order_by("-created_at")
+    serializer_class = ResourceVersionSerializer
+    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+
+
+# Standalone class views for compatibility with existing imports
+ResourceListView = ResourceViewSet
+ResourceDetailView = ResourceViewSet
+ResourceVersionListView = ResourceVersionViewSet
+
+
+class ResourceDownloadView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk, *args, **kwargs):
+        version = get_object_or_404(ResourceVersion, pk=pk)
+        resource = version.resource
+        resource.download_count += 1
+        resource.save(update_fields=["download_count"])
+
+        file_url = request.build_absolute_uri(version.file.url)
+        return Response({
+            "success": True,
+            "message": "Download link generated successfully.",
+            "data": {"download_url": file_url, "file_name": version.file.name},
+        })
+
+
+class RatingCreateUpdateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, resource_id, *args, **kwargs):
+        resource = get_object_or_404(Resource, pk=resource_id)
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        data['resource'] = resource.id
+        serializer = RatingSerializer(data=data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+
+        score = serializer.validated_data["score"]
+        comment = serializer.validated_data.get("comment", "")
+
+        rating, created = Rating.objects.update_or_create(
+            resource=resource,
+            user=request.user,
+            defaults={"score": score, "comment": comment},
+        )
+        resource.update_average_rating()
+        output_serializer = RatingSerializer(rating, context={'request': request})
+        return Response(output_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class ReportCreateView(generics.CreateAPIView):
+    queryset = Report.objects.all()
+    serializer_class = ReportSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(user=request.user)
+        return Response(
+            {
+                "success": True,
+                "message": "Report submitted successfully. Admin will review it.",
+                "data": serializer.data,
+            },
+            status=status.HTTP_201_CREATED,
+        )

@@ -1,0 +1,81 @@
+# -----------------------------------------------------------------------------
+# Student-Content-Hub Git Ignore Configuration
+# -----------------------------------------------------------------------------
+
+# Flutter / Dart Build & Tool Artifacts
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+
+# Android Local & Generated Files
+android/**/gradle-wrapper.jar
+android/.gradle/
+android/captures/
+android/gradlew
+android/gradlew.bat
+android/local.properties
+android/**/GeneratedPluginRegistrant.java
+
+# iOS / macOS Ephemeral & Generated Files
+ios/Flutter/Generated.xcconfig
+ios/Flutter/app.framework
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Pods/
+ios/.symlinks/
+ios/profile
+ios/Debug
+ios/Release
+macos/Flutter/ephemeral
+
+# Web Ephemeral
+web/build/
+
+# Python / Django Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.sqlite3
+db.sqlite3
+/backend/db.sqlite3
+/backend/media/
+/media/
+
+# Virtual Environments
+/backend/env/
+/backend/venv/
+/backend/.venv/
+env/
+venv/
+.venv/
+
+# Secrets & Environment Files (Never commit real credentials)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# IDEs & Editor Configuration
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.fleet/
+
+# Logs, Archives & Temporary OS Files
+*.log
+flutter_*.log
+*.zip
+backend.zip
+*.tar.gz
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

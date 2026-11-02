@@ -1,0 +1,171 @@
+from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+from rest_framework import status
+from resources.models import Course, Resource, ResourceVersion
+
+User = get_user_model()
+
+
+class ResourceTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = User.objects.create_user(
+            username='prof_test',
+            email='prof@university.edu',
+            password='password123',
+            role='student',
+            department='Computer Science',
+            semester='Semester 1'
+        )
+        self.client.force_authenticate(user=self.user)
+
+        self.cs_course = Course.objects.create(code='CS101', name='Computer Science 101', department='Computer Science')
+        self.ai_course = Course.objects.create(code='AI201', name='AI & Neural Nets', department='Artificial Intelligence')
+        self.it_course = Course.objects.create(code='IT301', name='Cloud Architecture', department='IT')
+
+        self.r_cs = Resource.objects.create(
+            title='CS Intro Notes',
+            course=self.cs_course,
+            course_code='CS101',
+            department='Computer Science',
+            semester='Semester 1',
+            uploader=self.user
+        )
+        self.r_ai = Resource.objects.create(
+            title='AI Guide',
+            course=self.ai_course,
+            course_code='AI201',
+            department='Artificial Intelligence',
+            semester='Semester 3',
+            uploader=self.user
+        )
+        self.r_it = Resource.objects.create(
+            title='IT Cloud Systems',
+            course=self.it_course,
+            course_code='IT301',
+            department='IT',
+            semester='Semester 5',
+            uploader=self.user
+        )
+
+    def test_01_department_filtering(self):
+        res_cs = self.client.get('/api/resources/?department=Computer Science')
+        self.assertEqual(res_cs.status_code, status.HTTP_200_OK)
+        results_cs = res_cs.data.get('results', res_cs.data)
+        self.assertTrue(any(r['title'] == 'CS Intro Notes' for r in results_cs))
+
+        res_ai = self.client.get('/api/resources/?department=Artificial Intelligence')
+        self.assertEqual(res_ai.status_code, status.HTTP_200_OK)
+        results_ai = res_ai.data.get('results', res_ai.data)
+        self.assertTrue(any(r['title'] == 'AI Guide' for r in results_ai))
+
+        res_it = self.client.get('/api/resources/?department=IT')
+        self.assertEqual(res_it.status_code, status.HTTP_200_OK)
+        results_it = res_it.data.get('results', res_it.data)
+        self.assertTrue(any(r['title'] == 'IT Cloud Systems' for r in results_it))
+
+    def test_02_semester_and_search_filtering(self):
+        # Filter by semester
+        res_sem = self.client.get('/api/resources/?semester=Semester 3')
+        self.assertEqual(res_sem.status_code, status.HTTP_200_OK)
+        results_sem = res_sem.data.get('results', res_sem.data)
+        self.assertTrue(any(r['title'] == 'AI Guide' for r in results_sem))
+
+        # Search query
+        res_search = self.client.get('/api/resources/?search=Neural')
+        self.assertEqual(res_search.status_code, status.HTTP_200_OK)
+
+    def test_03_upload_resource_with_department_and_semester(self):
+        dummy_file = SimpleUploadedFile("sample_notes.pdf", b"%PDF-1.4 unique content 1", content_type="application/pdf")
+        payload = {
+            'title': 'Operating Systems Midterm Review',
+            'course_code': 'CS301',
+            'department': 'Computer Science',
+            'semester': 'Semester 4',
+            'resource_type': 'lecture_note',
+            'file': dummy_file
+        }
+        res = self.client.post('/api/resources/', payload, format='multipart')
+        self.assertIn(res.status_code, [status.HTTP_201_CREATED, status.HTTP_200_OK])
+        created = Resource.objects.filter(title='Operating Systems Midterm Review').first()
+        self.assertIsNotNone(created)
+        self.assertEqual(created.department, 'Computer Science')
+        self.assertEqual(created.semester, 'Semester 4')
+
+    def test_04_upload_multiple_document_and_image_types(self):
+        # 1. DOCX
+        docx_file = SimpleUploadedFile("assignment.docx", b"PK fake docx binary data", content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        res_docx = self.client.post('/api/resources/', {
+            'title': 'AI Assignment 1 Docx',
+            'course_code': 'AI201',
+            'department': 'Artificial Intelligence',
+            'semester': 'Semester 2',
+            'resource_type': 'assignment',
+            'file': docx_file,
+        }, format='multipart')
+        self.assertIn(res_docx.status_code, [status.HTTP_201_CREATED, status.HTTP_200_OK])
+
+        # 2. PPTX
+        pptx_file = SimpleUploadedFile("slides.pptx", b"PK fake pptx binary data", content_type="application/vnd.openxmlformats-officedocument.presentationml.presentation")
+        res_pptx = self.client.post('/api/resources/', {
+            'title': 'IT Cloud Architecture Slides',
+            'course_code': 'IT301',
+            'department': 'IT',
+            'semester': 'Semester 3',
+            'resource_type': 'lecture_note',
+            'file': pptx_file,
+        }, format='multipart')
+        self.assertIn(res_pptx.status_code, [status.HTTP_201_CREATED, status.HTTP_200_OK])
+
+        # 3. Image (PNG)
+        png_file = SimpleUploadedFile("diagram.png", b"\x89PNG\r\n\x1a\n fake png data", content_type="image/png")
+        res_png = self.client.post('/api/resources/', {
+            'title': 'Database ER Diagram',
+            'course_code': 'CS202',
+            'department': 'Computer Science',
+            'semester': 'Semester 2',
+            'resource_type': 'lecture_note',
+            'file': png_file,
+        }, format='multipart')
+        self.assertIn(res_png.status_code, [status.HTTP_201_CREATED, status.HTTP_200_OK])
+
+    def test_05_sha256_deduplication_detection(self):
+        identical_content = b"%PDF-1.4 Identical binary content for duplicate check 12345"
+        file1 = SimpleUploadedFile("first_upload.pdf", identical_content, content_type="application/pdf")
+        res1 = self.client.post('/api/resources/', {
+            'title': 'Original Notes',
+            'course_code': 'CS101',
+            'department': 'Computer Science',
+            'semester': 'Semester 1',
+            'file': file1,
+        }, format='multipart')
+        self.assertIn(res1.status_code, [status.HTTP_201_CREATED, status.HTTP_200_OK])
+
+        # Upload exact same file again without force_upload -> Should return 409 Conflict
+        file2 = SimpleUploadedFile("duplicate_upload.pdf", identical_content, content_type="application/pdf")
+        res2 = self.client.post('/api/resources/', {
+            'title': 'Duplicate Notes Attempt',
+            'course_code': 'CS101',
+            'department': 'Computer Science',
+            'semester': 'Semester 1',
+            'file': file2,
+        }, format='multipart')
+        self.assertEqual(res2.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(res2.data['success'])
+        self.assertIn("Duplicate", res2.data['message'])
+
+    def test_06_courses_endpoint(self):
+        res = self.client.get('/api/courses/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(len(res.data) >= 3)
+
+        # Create new course
+        post_res = self.client.post('/api/courses/', {
+            'code': 'MATH101',
+            'name': 'Linear Algebra',
+            'department': 'Computer Science'
+        }, format='json')
+        self.assertEqual(post_res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(Course.objects.filter(code='MATH101').exists())
