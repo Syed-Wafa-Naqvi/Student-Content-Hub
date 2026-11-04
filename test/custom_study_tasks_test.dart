@@ -69,9 +69,9 @@ void main() {
     await tester.enterText(nameField, 'Prepare OS Scheduling');
     await tester.pump();
 
-    // 3. Search note by name
-    final searchField = find.widgetWithText(TextField, 'Type to filter notes...');
-    await tester.enterText(searchField, 'Operating');
+    // 3. Search note by typing a single character ('O') - auto real-time filter
+    final searchField = find.widgetWithText(TextField, 'Type to filter notes in real-time (e.g. A, Math)...');
+    await tester.enterText(searchField, 'O');
     await tester.pump();
 
     // 4. Tap "Create Task" button in dialog

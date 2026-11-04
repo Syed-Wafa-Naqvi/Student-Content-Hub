@@ -2971,41 +2971,21 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
         final decoded = jsonDecode(raw) as List;
         if (mounted) {
           setState(() {
-            _studyTasks = decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+            // Remove any legacy starter tasks so workspace is purely user-driven
+            _studyTasks = decoded
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .where((t) => t['id'] != 'task_starter_1' && t['id'] != 'task_starter_2')
+                .toList();
           });
           return;
         }
       } catch (_) {}
     }
 
-    // Default starter tasks if student has none yet (respects legacy preference if present)
-    final legacyWorking = prefs.getBool('vault_task1Sub') ?? true;
     if (mounted) {
       setState(() {
-        _studyTasks = [
-          {
-            'id': 'task_starter_1',
-            'title': 'Linear Algebra',
-            'note_id': null,
-            'note_title': 'Linear Algebra Module',
-            'course_code': 'CS102',
-            'is_working': legacyWorking,
-            'is_completed': false,
-            'created_at': DateTime.now().toIso8601String(),
-          },
-          {
-            'id': 'task_starter_2',
-            'title': 'Quantum Mechanics',
-            'note_id': null,
-            'note_title': 'Quantum Mechanics PHY101',
-            'course_code': 'PHY101',
-            'is_working': false,
-            'is_completed': false,
-            'created_at': DateTime.now().toIso8601String(),
-          },
-        ];
+        _studyTasks = [];
       });
-      _persistStudyTasks();
     }
   }
 
@@ -3068,11 +3048,38 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     final searchController = TextEditingController();
     Map<String, dynamic>? selectedNote;
 
-    final allNotes = widget.resources.whereType<Map<String, dynamic>>().toList();
+    List<Map<String, dynamic>> allNotes = widget.resources
+        .whereType<Map<dynamic, dynamic>>()
+        .map((r) => Map<String, dynamic>.from(r))
+        .toList();
+
+    // Fallback: If widget.resources has not yet loaded or is empty, fetch all global notes via API
+    if (allNotes.isEmpty) {
+      try {
+        final dio = ref.read(dioProvider);
+        final res = await dio.get<dynamic>('resources/');
+        if (res.statusCode == 200 && res.data != null) {
+          List<dynamic> fetched = [];
+          if (res.data is Map && res.data['results'] is List) {
+            fetched = res.data['results'] as List;
+          } else if (res.data is Map && res.data['data'] is List) {
+            fetched = res.data['data'] as List;
+          } else if (res.data is List) {
+            fetched = res.data as List;
+          }
+          allNotes = fetched
+              .whereType<Map<dynamic, dynamic>>()
+              .map((r) => Map<String, dynamic>.from(r))
+              .toList();
+        }
+      } catch (_) {}
+    }
+
     if (allNotes.isNotEmpty) {
       selectedNote = allNotes.first;
     }
 
+    if (!context.mounted) return;
     await showDialog<void>(
       context: context,
       builder: (dlgContext) {
@@ -3130,7 +3137,7 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                         controller: searchController,
                         onChanged: (_) => setDlgState(() {}),
                         decoration: InputDecoration(
-                          hintText: 'Type to filter notes...',
+                          hintText: 'Type to filter notes in real-time (e.g. A, Math)...',
                           prefixIcon: const Icon(Icons.search, size: 20),
                           suffixIcon: searchController.text.isNotEmpty
                               ? IconButton(
@@ -3165,7 +3172,7 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                           child: Text(
                             allNotes.isEmpty
                                 ? 'No uploaded notes found. You can still create a general study task.'
-                                : 'No matching notes found for search query.',
+                                : 'No matching notes found for "${searchController.text}".',
                             style: const TextStyle(color: VaultColors.mutedText, fontSize: 13),
                           ),
                         )
@@ -4001,16 +4008,21 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   );
                   final noteId = task['note_id'];
                   if (noteId != null) {
-                    final found = widget.resources.firstWhere(
-                      (r) => r is Map && r['id'] == noteId,
-                      orElse: () => null,
-                    );
-                    if (found != null && found is Map<String, dynamic>) {
+                    Map<String, dynamic>? found;
+                    for (final r in widget.resources) {
+                      if (r is Map && r['id'] == noteId) {
+                        found = Map<String, dynamic>.from(r);
+                        break;
+                      }
+                    }
+                    if (found != null) {
                       widget.onNoteTap(found);
                       return;
                     }
                   }
-                  widget.onFilterByCourse?.call(code);
+                  if (code.isNotEmpty) {
+                    widget.onFilterByCourse?.call(code);
+                  }
                 },
                 child: const Text('Review', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),

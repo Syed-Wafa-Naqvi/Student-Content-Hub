@@ -218,6 +218,7 @@ void main() {
     addTearDown(() => tester.view.resetPhysicalSize());
 
     String? reviewedCourse;
+    Map<String, dynamic>? tappedNote;
 
     await tester.pumpWidget(
       ProviderScope(
@@ -226,7 +227,7 @@ void main() {
             body: StudentWorkspaceScreen(
               resources: dummyResources,
               savedCount: 7,
-              onNoteTap: (_) {},
+              onNoteTap: (n) => tappedNote = n,
               onRefresh: () {},
               onFilterByCourse: (code) => reviewedCourse = code,
             ),
@@ -239,17 +240,29 @@ void main() {
     expect(find.text('My Workspace'), findsOneWidget);
     expect(find.text('Personal Study Stats'), findsOneWidget);
     expect(find.text('My Downloaded Notes'), findsOneWidget);
+    expect(find.text('Course Study Tasks'), findsOneWidget);
+    expect(find.text('New Task'), findsOneWidget);
+
+    // Create a new custom study task
+    await tester.tap(find.text('New Task'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextField, 'e.g. Chapter 4 Practice Problems'), 'Linear Algebra');
+    await tester.pump();
+
+    await tester.tap(find.text('Create Task'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Linear Algebra'), findsOneWidget);
-    expect(find.text('Quantum Mechanics'), findsOneWidget);
 
     // Find and tap "Review" button on course task
     final reviewButtons = find.widgetWithText(ElevatedButton, 'Review');
     expect(reviewButtons, findsWidgets);
     await tester.tap(reviewButtons.first);
     await tester.pump();
-    expect(reviewedCourse, 'CS102');
+    expect(tappedNote != null || reviewedCourse != null, isTrue);
 
-    // Toggle subtasks checkbox
+    // Toggle working checkbox
     final checkboxes = find.byType(Checkbox);
     expect(checkboxes, findsWidgets);
     await tester.tap(checkboxes.first);
