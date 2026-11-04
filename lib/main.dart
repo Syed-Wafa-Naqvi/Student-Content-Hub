@@ -165,10 +165,34 @@ Future<void> launchDownloadUrl(BuildContext context, String rawUrl) async {
 // -------------------------------------------------------------
 // API Error Extraction Helper
 // -------------------------------------------------------------
-String extractApiErrorMessage(dynamic data, {String fallback = 'An error occurred.'}) {
-  if (data == null) return fallback;
+String extractApiErrorMessage(dynamic rawData, {String fallback = 'An error occurred.'}) {
+  if (rawData == null) return fallback;
+
+  dynamic data = rawData;
+  if (data is String) {
+    try {
+      final decoded = jsonDecode(data);
+      if (decoded != null) {
+        data = decoded;
+      }
+    } catch (_) {}
+  }
+
+  if (data is String) {
+    final str = data.trim();
+    return str.isNotEmpty ? str : fallback;
+  }
+
+  const genericMessages = {
+    'validation error in registration details.',
+    'validation error in admin registration details.',
+    'validation failed.',
+    'validation error.',
+    'bad request',
+  };
+
   if (data is Map) {
-    // 1. Check field-specific errors first (email, password, student_id, non_field_errors, otp, etc.)
+    // 1. Check nested 'errors' container (standard DRF wrapper)
     final errors = data['errors'];
     if (errors is Map) {
       for (final entry in errors.entries) {
@@ -186,29 +210,55 @@ String extractApiErrorMessage(dynamic data, {String fallback = 'An error occurre
       return errors.trim();
     }
 
-    // 2. Check message if it is not generic
+    // 2. Check top-level common field validation errors directly in data
+    for (final key in [
+      'email',
+      'password',
+      'student_id',
+      'username',
+      'first_name',
+      'last_name',
+      'department',
+      'semester',
+      'otp',
+      'code',
+      'file',
+      'title',
+      'non_field_errors',
+    ]) {
+      final val = data[key];
+      if (val is List && val.isNotEmpty) {
+        final text = val.first.toString().trim();
+        if (text.isNotEmpty) return text;
+      } else if (val is String && val.trim().isNotEmpty) {
+        return val.trim();
+      }
+    }
+
+    // 3. Check 'message' if it is not one of the generic placeholders
     final msg = data['message']?.toString().trim();
-    if (msg != null &&
-        msg.isNotEmpty &&
-        msg != 'Validation error in registration details.' &&
-        msg != 'Validation error in admin registration details.' &&
-        msg != 'Validation failed.' &&
-        msg != 'Validation error.') {
+    if (msg != null && msg.isNotEmpty && !genericMessages.contains(msg.toLowerCase())) {
       return msg;
     }
 
-    // 3. Check detail or error keys
+    // 4. Check 'detail' or 'error' keys
     final detail = data['detail']?.toString().trim();
-    if (detail != null && detail.isNotEmpty) return detail;
+    if (detail != null && detail.isNotEmpty && !genericMessages.contains(detail.toLowerCase())) {
+      return detail;
+    }
 
     final error = data['error']?.toString().trim();
-    if (error != null && error.isNotEmpty) return error;
+    if (error != null && error.isNotEmpty && !genericMessages.contains(error.toLowerCase())) {
+      return error;
+    }
 
-    // 4. Return message if nothing else
+    // 5. Fallback to message or detail even if generic if nothing more specific
     if (msg != null && msg.isNotEmpty) return msg;
-  } else if (data is String && data.trim().isNotEmpty) {
-    return data.trim();
+    if (detail != null && detail.isNotEmpty) return detail;
+  } else if (data is List && data.isNotEmpty) {
+    return data.first.toString().trim();
   }
+
   return fallback;
 }
 
