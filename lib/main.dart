@@ -3048,7 +3048,7 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     final searchController = TextEditingController();
     Map<String, dynamic>? selectedNote;
 
-    // 1. Gather all notes from widget.resources
+    // 1. Gather all notes created by users from the feed (widget.resources)
     List<Map<String, dynamic>> allNotes = [];
     for (final item in widget.resources) {
       if (item is Map) {
@@ -3056,7 +3056,7 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       }
     }
 
-    // 2. Fallback: If widget.resources has not yet loaded or is empty, fetch all global notes via API
+    // 2. If widget.resources has not yet loaded into state, fetch all feed notes directly via API
     if (allNotes.isEmpty) {
       try {
         final dio = ref.read(dioProvider);
@@ -3079,18 +3079,6 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       } catch (_) {}
     }
 
-    // 3. Fallback academic subjects if still empty so the dropdown is ALWAYS populated
-    if (allNotes.isEmpty) {
-      allNotes = [
-        {'id': null, 'title': 'Introduction to Computer Science & Python', 'course_code': 'CS101'},
-        {'id': null, 'title': 'Data Structures & Algorithms Cheat Sheet', 'course_code': 'CS201'},
-        {'id': null, 'title': 'Deep Learning & Neural Network Architectures', 'course_code': 'AI301'},
-        {'id': null, 'title': 'Cloud Computing Architecture & Docker Guide', 'course_code': 'IT201'},
-        {'id': null, 'title': 'Linear Algebra Matrix Transformations', 'course_code': 'MATH101'},
-        {'id': null, 'title': 'Discrete Mathematics & Graph Theory', 'course_code': 'MATH201'},
-      ];
-    }
-
     if (allNotes.isNotEmpty) {
       selectedNote = allNotes.first;
     }
@@ -3106,22 +3094,13 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               if (searchQuery.isEmpty) return true;
               final t = (note['title']?.toString() ?? '').toLowerCase();
               final c = (note['course_code']?.toString() ?? note['subject_code']?.toString() ?? '').toLowerCase();
-              return t.contains(searchQuery) || c.contains(searchQuery);
+              final u = (note['uploader_name']?.toString() ?? '').toLowerCase();
+              return t.contains(searchQuery) || c.contains(searchQuery) || u.contains(searchQuery);
             }).toList();
 
-            final displayNotes = filteredNotes.isNotEmpty
-                ? filteredNotes
-                : [
-                    {
-                      'id': null,
-                      'title': 'Custom: "${searchController.text.trim()}"',
-                      'course_code': 'STUDY',
-                    }
-                  ];
-
-            final currentNote = (selectedNote != null && displayNotes.contains(selectedNote))
+            final currentNote = (selectedNote != null && filteredNotes.contains(selectedNote))
                 ? selectedNote
-                : displayNotes.first;
+                : (filteredNotes.isNotEmpty ? filteredNotes.first : null);
 
             return AlertDialog(
               backgroundColor: isDark ? VaultColors.darkCard : VaultColors.creamCard,
@@ -3197,11 +3176,18 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                           child: DropdownButton<Map<String, dynamic>>(
                             isExpanded: true,
                             value: currentNote,
+                            hint: Text(
+                              allNotes.isEmpty
+                                  ? 'No notes available in feed yet'
+                                  : 'No notes match "${searchController.text}"',
+                              style: const TextStyle(fontSize: 13, color: VaultColors.mutedText),
+                            ),
                             icon: const Icon(Icons.keyboard_arrow_down_rounded, color: VaultColors.terracotta),
                             dropdownColor: isDark ? VaultColors.darkCard : Colors.white,
-                            items: displayNotes.map((note) {
+                            items: filteredNotes.map((note) {
                               final title = note['title']?.toString() ?? 'Untitled Note';
                               final code = note['course_code']?.toString() ?? note['subject_code']?.toString() ?? 'GEN101';
+                              final uploader = note['uploader_name']?.toString();
                               return DropdownMenuItem<Map<String, dynamic>>(
                                 value: note,
                                 child: Row(
@@ -3230,12 +3216,21 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                                       ),
                                     ),
+                                    if (uploader != null && uploader.isNotEmpty) ...[
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'by @$uploader',
+                                        style: const TextStyle(fontSize: 11, color: VaultColors.mutedText),
+                                      ),
+                                    ],
                                   ],
                                 ),
                               );
                             }).toList(),
                             onChanged: (val) {
-                              setDlgState(() => selectedNote = val);
+                              if (val != null) {
+                                setDlgState(() => selectedNote = val);
+                              }
                             },
                           ),
                         ),
@@ -3264,10 +3259,17 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                       return;
                     }
 
+                    if (currentNote == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please select an uploaded note from the feed.')),
+                      );
+                      return;
+                    }
+
                     final chosenNote = currentNote;
-                    final noteTitle = chosenNote?['title']?.toString() ?? 'General Study';
-                    final courseCode = chosenNote?['course_code']?.toString() ?? chosenNote?['subject_code']?.toString() ?? 'STUDY';
-                    final noteId = (chosenNote?['id'] as num?)?.toInt();
+                    final noteTitle = chosenNote['title']?.toString() ?? 'Feed Note';
+                    final courseCode = chosenNote['course_code']?.toString() ?? chosenNote['subject_code']?.toString() ?? 'GEN101';
+                    final noteId = (chosenNote['id'] as num?)?.toInt();
 
                     final newTask = {
                       'id': 'task_${DateTime.now().millisecondsSinceEpoch}',
