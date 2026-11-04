@@ -1,6 +1,8 @@
 import hashlib
+import logging
 import os
 from django.db import transaction
+from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, generics, permissions, status, viewsets
@@ -21,6 +23,9 @@ from ratings.models import Rating
 from ratings.serializers import RatingSerializer
 from reports.models import Report
 from reports.serializers import ReportSerializer
+from core_project.permissions import IsAdminOrReadOnly
+
+logger = logging.getLogger(__name__)
 
 
 def calculate_file_hash(file_obj):
@@ -48,13 +53,18 @@ class IsOwnerOrAdmin(permissions.BasePermission):
 class CourseViewSet(viewsets.ModelViewSet):
     queryset = Course.objects.all().order_by('code')
     serializer_class = CourseSerializer
-    permission_classes = [permissions.IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAdminOrReadOnly]
     filter_backends = [filters.SearchFilter]
     search_fields = ['name', 'code', 'department']
 
 
 class ResourceViewSet(viewsets.ModelViewSet):
-    queryset = Resource.objects.all().order_by("-created_at")
+    queryset = (
+        Resource.objects.all()
+        .select_related('course', 'uploader')
+        .prefetch_related('versions')
+        .order_by("-created_at")
+    )
     serializer_class = ResourceSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
     filter_backends = [
@@ -68,7 +78,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_permissions(self):
-        if self.action in ['update', 'partial_update', 'destroy']:
+        if self.action in ['update', 'partial_update', 'destroy', 'versions']:
             return [permissions.IsAuthenticated(), IsOwnerOrAdmin()]
         return super().get_permissions()
 
@@ -132,6 +142,8 @@ class ResourceViewSet(viewsets.ModelViewSet):
             with transaction.atomic():
                 if parent_resource_id:
                     resource = get_object_or_404(Resource, id=parent_resource_id)
+                    if not IsOwnerOrAdmin().has_object_permission(request, self, resource):
+                        self.permission_denied(request, message="You do not have permission to modify this resource.")
                     resource.title = validated_data.get("title", resource.title)
                     resource.description = validated_data.get("description", resource.description)
                     resource.course = course_obj
@@ -173,12 +185,15 @@ class ResourceViewSet(viewsets.ModelViewSet):
             serializer = ResourceSerializer(resource, context={"request": request})
             return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+        except permissions.exceptions.PermissionDenied:
+            raise
         except Exception as e:
+            logger.exception("Error processing resource upload: %s", e)
             return Response(
                 {
                     "success": False,
-                    "message": "An error occurred during upload.",
-                    "errors": {"detail": [str(e)]},
+                    "message": "An error occurred during upload. Please try again.",
+                    "errors": {"detail": ["File upload could not be completed."]},
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
@@ -191,7 +206,10 @@ class ResourceViewSet(viewsets.ModelViewSet):
             serializer = ResourceVersionSerializer(versions_qs, many=True, context={'request': request})
             return Response(serializer.data)
 
-        # POST new version
+        # POST new version: ensure only owner or admin can upload versions to this resource
+        if not IsOwnerOrAdmin().has_object_permission(request, self, resource):
+            self.permission_denied(request, message="You do not have permission to add versions to this resource.")
+
         upload_serializer = ResourceVersionUploadSerializer(data=request.data)
         if not upload_serializer.is_valid():
             return Response(upload_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -247,7 +265,9 @@ class ResourceViewSet(viewsets.ModelViewSet):
             user=request.user,
             defaults={'score': score, 'comment': comment}
         )
-        resource.update_average_rating()
+        # Rating.save() automatically recalculates resource.update_average_rating()
+        out_serializer = RatingSerializer(rating, context={'request': request})
+        return Response(out_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
         out_serializer = RatingSerializer(rating, context={'request': request})
         return Response(out_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
@@ -285,8 +305,8 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if not latest or not latest.file:
             return Response({"detail": "No file found for this resource."}, status=status.HTTP_404_NOT_FOUND)
 
-        resource.download_count += 1
-        resource.save(update_fields=['download_count'])
+        Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
+        resource.refresh_from_db(fields=['download_count'])
 
         file_url = request.build_absolute_uri(latest.file.url)
         return Response({
@@ -296,7 +316,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
         })
 
 
-class ResourceVersionViewSet(viewsets.ModelViewSet):
+class ResourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = ResourceVersion.objects.all().order_by("-created_at")
     serializer_class = ResourceVersionSerializer
     permission_classes = [permissions.IsAuthenticatedOrReadOnly]
@@ -314,8 +334,8 @@ class ResourceDownloadView(APIView):
     def get(self, request, pk, *args, **kwargs):
         version = get_object_or_404(ResourceVersion, pk=pk)
         resource = version.resource
-        resource.download_count += 1
-        resource.save(update_fields=["download_count"])
+        Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
+        resource.refresh_from_db(fields=['download_count'])
 
         file_url = request.build_absolute_uri(version.file.url)
         return Response({
@@ -343,7 +363,6 @@ class RatingCreateUpdateView(APIView):
             user=request.user,
             defaults={"score": score, "comment": comment},
         )
-        resource.update_average_rating()
         output_serializer = RatingSerializer(rating, context={'request': request})
         return Response(output_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 

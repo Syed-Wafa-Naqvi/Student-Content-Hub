@@ -303,17 +303,26 @@ final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((r
 // -------------------------------------------------------------
 class AuthService {
   static const _tokenKey = 'jwt_access_token';
+  static const _refreshTokenKey = 'jwt_refresh_token';
   static const _userKey = 'user_data';
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
-  Future<void> saveToken(String token) async {
+  Future<void> saveTokens({required String access, String? refresh}) async {
     try {
-      await _secureStorage.write(key: _tokenKey, value: token);
+      await _secureStorage.write(key: _tokenKey, value: access);
+      if (refresh != null && refresh.isNotEmpty) {
+        await _secureStorage.write(key: _refreshTokenKey, value: refresh);
+      }
     } catch (_) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, token);
+      await prefs.setString(_tokenKey, access);
+      if (refresh != null && refresh.isNotEmpty) {
+        await prefs.setString(_refreshTokenKey, refresh);
+      }
     }
   }
+
+  Future<void> saveToken(String token) async => saveTokens(access: token);
 
   Future<String?> getToken() async {
     try {
@@ -322,6 +331,15 @@ class AuthService {
     } catch (_) {}
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_tokenKey);
+  }
+
+  Future<String?> getRefreshToken() async {
+    try {
+      final val = await _secureStorage.read(key: _refreshTokenKey);
+      if (val != null) return val;
+    } catch (_) {}
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_refreshTokenKey);
   }
 
   Future<void> saveUser(String userJson) async {
@@ -343,10 +361,12 @@ class AuthService {
   Future<void> clear() async {
     try {
       await _secureStorage.delete(key: _tokenKey);
+      await _secureStorage.delete(key: _refreshTokenKey);
       await _secureStorage.delete(key: _userKey);
     } catch (_) {}
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
+    await prefs.remove(_refreshTokenKey);
     await prefs.remove(_userKey);
   }
 }
@@ -378,6 +398,43 @@ final dioProvider = Provider<Dio>((ref) {
       },
       onError: (DioException e, handler) async {
         if (e.response?.statusCode == 401) {
+          final path = e.requestOptions.path;
+          // Avoid loop on authentication endpoints
+          if (!path.contains('auth/login') &&
+              !path.contains('auth/token/refresh') &&
+              !path.contains('auth/send-otp') &&
+              !path.contains('auth/verify-otp-register')) {
+            final refreshToken = await authService.getRefreshToken();
+            if (refreshToken != null && refreshToken.isNotEmpty) {
+              try {
+                final refreshDio = Dio(BaseOptions(baseUrl: getApiBaseUrl()));
+                final refreshRes = await refreshDio.post<dynamic>(
+                  'auth/token/refresh/',
+                  data: {'refresh': refreshToken},
+                );
+
+                if (refreshRes.statusCode == 200 && refreshRes.data is Map) {
+                  final refreshData = refreshRes.data as Map<String, dynamic>;
+                  final newAccess = refreshData['access']?.toString();
+                  final newRefresh = refreshData['refresh']?.toString();
+
+                  if (newAccess != null && newAccess.isNotEmpty) {
+                    await authService.saveTokens(
+                      access: newAccess,
+                      refresh: newRefresh ?? refreshToken,
+                    );
+
+                    final reqOptions = e.requestOptions;
+                    reqOptions.headers['Authorization'] = 'Bearer $newAccess';
+                    final retryResponse = await dio.fetch<dynamic>(reqOptions);
+                    return handler.resolve(retryResponse);
+                  }
+                }
+              } catch (_) {
+                // Token refresh failed; fall through to clearing storage
+              }
+            }
+          }
           await authService.clear();
         }
         return handler.next(e);
@@ -504,8 +561,12 @@ class UserNotifier extends StateNotifier<AuthUser> {
       if (res.statusCode == 200 && res.data != null) {
         final data = res.data as Map<String, dynamic>;
         final access = data['access'] ?? data['data']?['access'] ?? data['token'] ?? data['tokens']?['access'];
+        final refresh = data['refresh'] ?? data['data']?['refresh'] ?? data['tokens']?['refresh'];
         if (access != null) {
-          await _authService.saveToken(access.toString());
+          await _authService.saveTokens(
+            access: access.toString(),
+            refresh: refresh?.toString(),
+          );
         }
         final userData = (data['user'] ?? data['data']?['user']) as Map<String, dynamic>?;
         if (userData != null) {
@@ -546,8 +607,8 @@ class UserNotifier extends StateNotifier<AuthUser> {
     }
   }
 
-  void setLoggedInUser(Map<String, dynamic> userData, String accessToken) async {
-    await _authService.saveToken(accessToken);
+  void setLoggedInUser(Map<String, dynamic> userData, String accessToken, [String? refreshToken]) async {
+    await _authService.saveTokens(access: accessToken, refresh: refreshToken);
     await _authService.saveUser(jsonEncode(userData));
     state = _parseUser(userData);
   }
@@ -869,10 +930,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
 
       if (res.statusCode == 200 || res.statusCode == 201) {
         final data = res.data as Map<String, dynamic>;
-        final access = data['access'] ?? data['data']?['access'];
+        final access = data['access'] ?? data['data']?['access'] ?? data['tokens']?['access'];
+        final refresh = data['refresh'] ?? data['data']?['refresh'] ?? data['tokens']?['refresh'];
         final userData = (data['user'] ?? data['data']?['user']) as Map<String, dynamic>;
         if (access != null) {
-          ref.read(userProvider.notifier).setLoggedInUser(userData, access.toString());
+          ref.read(userProvider.notifier).setLoggedInUser(
+            userData,
+            access.toString(),
+            refresh?.toString(),
+          );
         }
       }
     } on DioException catch (e) {

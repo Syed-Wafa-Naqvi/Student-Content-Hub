@@ -215,9 +215,9 @@ def send_otp_view(request):
     data = {
         "email": email,
         "email_sent": email_sent,
-        # dev_otp allows testing even if local SMTP is blocked by ISP
-        "dev_otp": otp_code,
     }
+    if settings.DEBUG:
+        data["dev_otp"] = otp_code
 
     return format_response(
         success=True,
@@ -233,64 +233,69 @@ def verify_otp_and_register_view(request):
     """
     Step 2 of Student Registration:
     Verifies the 6-digit OTP and creates the Student account.
+    Validates strictly with VerifyOTPAndRegisterSerializer.
     """
-    email = (request.data.get("email") or "").strip().lower()
-    otp = request.data.get("otp") or request.data.get("otp_code")
-    first_name = (request.data.get("first_name") or "").strip()
-    last_name = (request.data.get("last_name") or "").strip()
-    department = (request.data.get("department") or "Computer Science").strip()
-    semester = (request.data.get("semester") or "Semester 1").strip()
-    student_id = (request.data.get("student_id") or request.data.get("university_id") or request.data.get("username") or "S1001").strip()
-    password = request.data.get("password")
-
-    if not email or not password:
+    serializer = VerifyOTPAndRegisterSerializer(data=request.data)
+    if not serializer.is_valid():
         return format_response(
             success=False,
-            message="Email and password are required.",
-            errors={"email": ["Email and password are required."]},
+            message="Validation error in registration details.",
+            errors=serializer.errors,
             status_code=status.HTTP_400_BAD_REQUEST
         )
 
-    if User.objects.filter(email__iexact=email).exists():
+    validated = serializer.validated_data
+    email = validated["email"].strip().lower()
+    otp_str = validated["otp"].strip()
+    first_name = validated["first_name"].strip()
+    last_name = validated["last_name"].strip()
+    department = validated.get("department", "Computer Science").strip()
+    semester = validated.get("semester", "Semester 1").strip()
+    student_id = validated["student_id"].strip()
+    password = validated["password"]
+
+    # Unconditional OTP Verification & Brute-force protection
+    otp_record = OTPVerification.objects.filter(email=email, is_verified=False).order_by("-created_at").first()
+
+    if not otp_record:
         return format_response(
             success=False,
-            message="An account with this email already exists.",
-            errors={"email": ["An account with this email already exists."]},
+            message="No active verification code found for this email. Please request a new code.",
+            errors={"otp": ["Code not found or already verified."]},
             status_code=status.HTTP_400_BAD_REQUEST
         )
 
-    # If OTP is provided, verify it
-    if otp:
-        otp_str = str(otp).strip()
-        otp_record = OTPVerification.objects.filter(email=email, is_verified=False).order_by("-created_at").first()
+    if otp_record.is_expired():
+        return format_response(
+            success=False,
+            message="Verification code has expired. Please request a new code.",
+            errors={"otp": ["Code expired."]},
+            status_code=status.HTTP_400_BAD_REQUEST
+        )
 
-        if not otp_record:
-            return format_response(
-                success=False,
-                message="No active verification code found for this email. Please request a new code.",
-                errors={"otp": ["Code not found or already verified."]},
-                status_code=status.HTTP_400_BAD_REQUEST
-            )
+    if otp_record.attempts >= 5:
+        otp_record.delete()
+        return format_response(
+            success=False,
+            message="Too many incorrect attempts. This verification code has been invalidated. Please request a new one.",
+            errors={"otp": ["Maximum attempts exceeded."]},
+            status_code=status.HTTP_400_BAD_REQUEST
+        )
 
-        if otp_record.is_expired():
-            return format_response(
-                success=False,
-                message="Verification code has expired. Please request a new code.",
-                errors={"otp": ["Code expired."]},
-                status_code=status.HTTP_400_BAD_REQUEST
-            )
+    if otp_record.otp != otp_str:
+        otp_record.attempts += 1
+        otp_record.save(update_fields=["attempts"])
+        remaining = 5 - otp_record.attempts
+        return format_response(
+            success=False,
+            message=f"Incorrect verification code. {remaining} attempt(s) remaining.",
+            errors={"otp": ["Incorrect code."]},
+            status_code=status.HTTP_400_BAD_REQUEST
+        )
 
-        if otp_record.otp != otp_str:
-            return format_response(
-                success=False,
-                message="Incorrect verification code. Please check and try again.",
-                errors={"otp": ["Incorrect code."]},
-                status_code=status.HTTP_400_BAD_REQUEST
-            )
-
-        # Mark OTP as verified
-        otp_record.is_verified = True
-        otp_record.save()
+    # Mark OTP as verified
+    otp_record.is_verified = True
+    otp_record.save()
 
     # Generate a unique username automatically from email
     base_username = email.split('@')[0]

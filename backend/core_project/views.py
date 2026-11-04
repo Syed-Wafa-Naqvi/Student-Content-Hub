@@ -5,12 +5,13 @@ from rest_framework.views import APIView
 from resources.models import Course, Resource
 from reports.models import Report, ReportStatus
 from reports.serializers import ReportSerializer
+from core_project.permissions import IsPlatformAdmin
 
 User = get_user_model()
 
 
 class AdminStatsView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
     def get(self, request, *args, **kwargs):
         total_users = User.objects.count()
@@ -27,7 +28,7 @@ class AdminStatsView(APIView):
 
 
 class AdminReportsView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
     def get(self, request, *args, **kwargs):
         reports = Report.objects.filter(status=ReportStatus.PENDING).order_by('-created_at')
@@ -40,7 +41,7 @@ class AdminReportsView(APIView):
 
 
 class AdminReportResolveView(APIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
     def post(self, request, pk, *args, **kwargs):
         try:

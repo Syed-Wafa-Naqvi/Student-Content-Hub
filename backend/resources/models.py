@@ -41,7 +41,7 @@ class Resource(models.Model):
 
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True, default='')
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='resources')
+    course = models.ForeignKey(Course, on_delete=models.PROTECT, related_name='resources')
     course_code = models.CharField(max_length=50, blank=True, default='')
     subject_code = models.CharField(max_length=50, blank=True, default='')
     department = models.CharField(max_length=100, blank=True, default='Computer Science')

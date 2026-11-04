@@ -73,6 +73,7 @@ class OTPVerification(models.Model):
     """
     email = models.EmailField(db_index=True)
     otp = models.CharField(max_length=6)
+    attempts = models.PositiveSmallIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     is_verified = models.BooleanField(default=False)
 

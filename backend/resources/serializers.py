@@ -131,12 +131,21 @@ class ResourceSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
 
+    def _get_latest_version_obj(self, obj):
+        if not hasattr(obj, '_cached_latest_version'):
+            if hasattr(obj, '_prefetched_objects_cache') and 'versions' in obj._prefetched_objects_cache:
+                versions = list(obj.versions.all())
+                obj._cached_latest_version = max(versions, key=lambda v: v.version_number) if versions else None
+            else:
+                obj._cached_latest_version = obj.versions.order_by('-version_number').first()
+        return obj._cached_latest_version
+
     def get_file(self, obj):
-        latest = obj.versions.order_by('-version_number').first()
+        latest = self._get_latest_version_obj(obj)
         return latest.file.url if (latest and latest.file) else None
 
     def get_file_url(self, obj):
-        latest = obj.versions.order_by('-version_number').first()
+        latest = self._get_latest_version_obj(obj)
         if latest and latest.file:
             request = self.context.get('request')
             if request:
@@ -145,7 +154,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         return None
 
     def get_latest_version(self, obj):
-        latest = obj.versions.order_by('-version_number').first()
+        latest = self._get_latest_version_obj(obj)
         if latest:
             return ResourceVersionSerializer(latest, context=self.context).data
         return None

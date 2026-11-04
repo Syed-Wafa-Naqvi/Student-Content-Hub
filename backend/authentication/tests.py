@@ -1,4 +1,4 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 from rest_framework import status
@@ -40,6 +40,7 @@ class AuthenticationTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertFalse(res.data['success'])
 
+    @override_settings(DEBUG=True)
     def test_03_student_send_otp_flow(self):
         res = self.client.post('/api/auth/send-otp/', {
             'first_name': 'New',
@@ -60,6 +61,21 @@ class AuthenticationTests(TestCase):
         self.assertIsNotNone(otp_rec)
         self.assertEqual(otp_rec.otp, dev_otp)
 
+    @override_settings(DEBUG=False)
+    def test_03b_student_send_otp_no_dev_otp_in_production(self):
+        res = self.client.post('/api/auth/send-otp/', {
+            'first_name': 'Prod',
+            'last_name': 'Student',
+            'department': 'Computer Science',
+            'semester': 'Semester 1',
+            'student_id': 'PROD123',
+            'email': 'prodstudent@university.edu',
+            'password': 'SecurePassword123'
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        dev_otp = res.data.get('dev_otp') or res.data.get('data', {}).get('dev_otp')
+        self.assertIsNone(dev_otp)
+
     def test_04_student_verify_otp_and_register_success(self):
         # 1. Send OTP
         otp_res = self.client.post('/api/auth/send-otp/', {
@@ -72,14 +88,16 @@ class AuthenticationTests(TestCase):
             'password': 'SecurePassword123'
         }, format='json')
         self.assertEqual(otp_res.status_code, status.HTTP_200_OK)
-        otp = otp_res.data.get('dev_otp') or otp_res.data.get('data', {}).get('dev_otp')
+        otp_rec = OTPVerification.objects.filter(email='student1@university.edu').first()
+        self.assertIsNotNone(otp_rec)
+        otp = otp_rec.otp
 
         # 2. Register with OTP
         reg_res = self.client.post('/api/auth/verify-otp-register/', {
             'email': 'student1@university.edu',
             'otp': otp,
             'password': 'SecurePassword123',
-            'password_confirm': 'SecurePassword123',
+            'student_id': 'AI9988',
             'first_name': 'Jane',
             'last_name': 'Doe',
             'department': 'Artificial Intelligence',
@@ -93,6 +111,19 @@ class AuthenticationTests(TestCase):
         self.assertEqual(user.role, 'student')
         self.assertEqual(user.department, 'Artificial Intelligence')
         self.assertEqual(user.semester, 'Semester 3')
+
+    def test_04b_skip_otp_or_weak_password_rejected(self):
+        # Attempt to register without OTP
+        no_otp_res = self.client.post('/api/auth/verify-otp-register/', {
+            'email': 'hacker@university.edu',
+            'password': '1',
+            'student_id': 'HACK1',
+            'first_name': 'Bad',
+            'last_name': 'Actor',
+            'department': 'Computer Science'
+        }, format='json')
+        self.assertEqual(no_otp_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(User.objects.filter(email='hacker@university.edu').exists())
 
     def test_05_student_verify_otp_invalid_code(self):
         # Send OTP

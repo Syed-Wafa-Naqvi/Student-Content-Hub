@@ -4,15 +4,7 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from .models import Report, ReportStatus
 from .serializers import ReportSerializer
-
-
-class IsPlatformAdmin(permissions.BasePermission):
-    def has_permission(self, request, view):
-        user = request.user
-        return bool(user and user.is_authenticated and (user.is_staff or getattr(user, 'role', '') == 'admin' or user.is_superuser))
-
-    def has_object_permission(self, request, view, obj):
-        return self.has_permission(request, view)
+from core_project.permissions import IsPlatformAdmin
 
 
 class IsAdminOrOwner(permissions.BasePermission):

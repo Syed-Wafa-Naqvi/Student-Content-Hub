@@ -93,12 +93,25 @@ class VerifyOTPAndRegisterSerializer(serializers.Serializer):
     department = serializers.CharField(max_length=100, required=True)
     semester = serializers.CharField(max_length=50, required=False, default='Semester 1')
     student_id = serializers.CharField(max_length=50, required=True)
-    password = serializers.CharField(write_only=True, required=True)
+    password = serializers.CharField(write_only=True, required=True, min_length=8)
+
+    def validate_email(self, value):
+        normalized = value.strip().lower()
+        if User.objects.filter(email__iexact=normalized).exists():
+            raise serializers.ValidationError("An account with this email already exists.")
+        return normalized
+
+    def validate_password(self, value):
+        if len(value) < 8:
+            raise serializers.ValidationError("Password must be at least 8 characters long.")
+        if not re.search(r'[A-Za-z]', value) or not re.search(r'[0-9]', value):
+            raise serializers.ValidationError("Password must contain both letters and numbers.")
+        return value
 
     def validate(self, attrs):
         code = attrs.get('otp') or attrs.get('otp_code')
-        if not code:
-            raise serializers.ValidationError({"otp": "OTP code is required."})
+        if not code or not str(code).strip():
+            raise serializers.ValidationError({"otp": ["OTP verification code is required."]})
         attrs['otp'] = str(code).strip()
         return attrs
 

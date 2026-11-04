@@ -19,6 +19,16 @@ class ResourceTests(TestCase):
             department='Computer Science',
             semester='Semester 1'
         )
+        self.admin = User.objects.create_user(
+            username='admin_test',
+            email='admin_test@university.edu',
+            password='password123',
+            role='admin',
+            is_approved=True,
+            is_staff=True,
+            department='Computer Science',
+            semester='Semester 1'
+        )
         self.client.force_authenticate(user=self.user)
 
         self.cs_course = Course.objects.create(code='CS101', name='Computer Science 101', department='Computer Science')
@@ -161,11 +171,55 @@ class ResourceTests(TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertTrue(len(res.data) >= 3)
 
-        # Create new course
-        post_res = self.client.post('/api/courses/', {
+        # Student cannot create or delete courses (Admin only)
+        student_post_res = self.client.post('/api/courses/', {
             'code': 'MATH101',
             'name': 'Linear Algebra',
             'department': 'Computer Science'
         }, format='json')
-        self.assertEqual(post_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(student_post_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin can create courses
+        self.client.force_authenticate(user=self.admin)
+        admin_post_res = self.client.post('/api/courses/', {
+            'code': 'MATH101',
+            'name': 'Linear Algebra',
+            'department': 'Computer Science'
+        }, format='json')
+        self.assertEqual(admin_post_res.status_code, status.HTTP_201_CREATED)
         self.assertTrue(Course.objects.filter(code='MATH101').exists())
+
+    def test_07_resource_ownership_protection(self):
+        # Create another student
+        other_user = User.objects.create_user(
+            username='other_student',
+            email='other@university.edu',
+            password='password123',
+            role='student'
+        )
+        self.client.force_authenticate(user=other_user)
+
+        # 1. other_user cannot overwrite self.r_cs with parent_resource_id
+        file_obj = SimpleUploadedFile("override.pdf", b"new content", content_type="application/pdf")
+        overwrite_res = self.client.post('/api/resources/', {
+            'title': 'Hacked Title',
+            'course': 'CS101',
+            'course_code': 'CS101',
+            'department': 'Computer Science',
+            'semester': 'Semester 1',
+            'parent_resource_id': self.r_cs.id,
+            'file': file_obj,
+        }, format='multipart')
+        self.assertEqual(overwrite_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. other_user cannot post version to self.r_cs
+        file_obj2 = SimpleUploadedFile("new_version.pdf", b"another version", content_type="application/pdf")
+        version_res = self.client.post(f'/api/resources/{self.r_cs.id}/versions/', {
+            'file': file_obj2,
+            'changelog': 'Illegal version update'
+        }, format='multipart')
+        self.assertEqual(version_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 3. ResourceVersionViewSet is ReadOnly (DELETE is not allowed 405)
+        del_res = self.client.delete(f'/api/resources/versions/1/')
+        self.assertEqual(del_res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
