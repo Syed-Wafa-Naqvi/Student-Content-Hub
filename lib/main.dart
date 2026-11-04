@@ -2952,11 +2952,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
   List<dynamic> _reports = [];
   bool _loadingReports = false;
 
-  // Study tasks checkbox states
-  bool _task1Sub = true;
-  bool _task1Rev = false;
-  bool _task2Sub = true;
-  bool _task2Rev = false;
+  // Custom Study Tasks
+  List<Map<String, dynamic>> _studyTasks = [];
 
   @override
   void initState() {
@@ -2968,19 +2965,299 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
 
   Future<void> _loadTaskStates() async {
     final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('vault_custom_study_tasks');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List;
+        if (mounted) {
+          setState(() {
+            _studyTasks = decoded.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+          });
+          return;
+        }
+      } catch (_) {}
+    }
+
+    // Default starter tasks if student has none yet (respects legacy preference if present)
+    final legacyWorking = prefs.getBool('vault_task1Sub') ?? true;
     if (mounted) {
       setState(() {
-        _task1Sub = prefs.getBool('vault_task1Sub') ?? true;
-        _task1Rev = prefs.getBool('vault_task1Rev') ?? false;
-        _task2Sub = prefs.getBool('vault_task2Sub') ?? true;
-        _task2Rev = prefs.getBool('vault_task2Rev') ?? false;
+        _studyTasks = [
+          {
+            'id': 'task_starter_1',
+            'title': 'Linear Algebra',
+            'note_id': null,
+            'note_title': 'Linear Algebra Module',
+            'course_code': 'CS102',
+            'is_working': legacyWorking,
+            'is_completed': false,
+            'created_at': DateTime.now().toIso8601String(),
+          },
+          {
+            'id': 'task_starter_2',
+            'title': 'Quantum Mechanics',
+            'note_id': null,
+            'note_title': 'Quantum Mechanics PHY101',
+            'course_code': 'PHY101',
+            'is_working': false,
+            'is_completed': false,
+            'created_at': DateTime.now().toIso8601String(),
+          },
+        ];
       });
+      _persistStudyTasks();
     }
   }
 
-  Future<void> _saveTask(String key, bool val) async {
+  Future<void> _persistStudyTasks() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(key, val);
+    await prefs.setString('vault_custom_study_tasks', jsonEncode(_studyTasks));
+  }
+
+  void _toggleTaskWorking(String id, bool? val) {
+    final isWorking = val ?? false;
+    setState(() {
+      final idx = _studyTasks.indexWhere((t) => t['id'] == id);
+      if (idx != -1) {
+        _studyTasks[idx]['is_working'] = isWorking;
+      }
+    });
+    _persistStudyTasks();
+  }
+
+  void _completeTask(String id) {
+    String completedTitle = '';
+    setState(() {
+      final idx = _studyTasks.indexWhere((t) => t['id'] == id);
+      if (idx != -1) {
+        _studyTasks[idx]['is_completed'] = true;
+        _studyTasks[idx]['is_working'] = true;
+        _studyTasks[idx]['completed_at'] = DateTime.now().toIso8601String();
+        completedTitle = _studyTasks[idx]['title']?.toString() ?? 'Task';
+      }
+    });
+    _persistStudyTasks();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Task "$completedTitle" completed and moved to Tasks History!'),
+          backgroundColor: VaultColors.forestGreen,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _deleteTask(String id) {
+    setState(() {
+      _studyTasks.removeWhere((t) => t['id'] == id);
+    });
+    _persistStudyTasks();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Study task deleted.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showCreateTaskDialog(BuildContext context, bool isDark) async {
+    final nameController = TextEditingController();
+    final searchController = TextEditingController();
+    Map<String, dynamic>? selectedNote;
+
+    final allNotes = widget.resources.whereType<Map<String, dynamic>>().toList();
+    if (allNotes.isNotEmpty) {
+      selectedNote = allNotes.first;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dlgContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDlgState) {
+            final searchQuery = searchController.text.trim().toLowerCase();
+            final filteredNotes = allNotes.where((note) {
+              if (searchQuery.isEmpty) return true;
+              final t = (note['title']?.toString() ?? '').toLowerCase();
+              final c = (note['course_code']?.toString() ?? note['subject_code']?.toString() ?? '').toLowerCase();
+              return t.contains(searchQuery) || c.contains(searchQuery);
+            }).toList();
+
+            final currentNote = (selectedNote != null && filteredNotes.contains(selectedNote))
+                ? selectedNote
+                : (filteredNotes.isNotEmpty ? filteredNotes.first : null);
+
+            return AlertDialog(
+              backgroundColor: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(Icons.add_task_rounded, color: VaultColors.terracotta, size: 24),
+                  SizedBox(width: 8),
+                  Text('Create Study Task', style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold)),
+                ],
+              ),
+              content: SizedBox(
+                width: 440,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Task Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: nameController,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                          hintText: 'e.g. Chapter 4 Practice Problems',
+                          filled: true,
+                          fillColor: isDark ? VaultColors.darkBackground : Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: isDark ? VaultColors.darkBorder : Colors.black12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Search Note by Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: searchController,
+                        onChanged: (_) => setDlgState(() {}),
+                        decoration: InputDecoration(
+                          hintText: 'Type to filter notes...',
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          suffixIcon: searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    searchController.clear();
+                                    setDlgState(() {});
+                                  },
+                                )
+                              : null,
+                          filled: true,
+                          fillColor: isDark ? VaultColors.darkBackground : Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: isDark ? VaultColors.darkBorder : Colors.black12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      const Text('Select Associated Note', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      const SizedBox(height: 6),
+                      if (filteredNotes.isEmpty)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isDark ? VaultColors.darkBackground : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
+                          ),
+                          child: Text(
+                            allNotes.isEmpty
+                                ? 'No uploaded notes found. You can still create a general study task.'
+                                : 'No matching notes found for search query.',
+                            style: const TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                          ),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: isDark ? VaultColors.darkBackground : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
+                          ),
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<Map<String, dynamic>>(
+                              isExpanded: true,
+                              value: currentNote,
+                              items: filteredNotes.map((note) {
+                                final title = note['title']?.toString() ?? 'Untitled Note';
+                                final code = note['course_code']?.toString() ?? note['subject_code']?.toString() ?? 'GEN101';
+                                return DropdownMenuItem<Map<String, dynamic>>(
+                                  value: note,
+                                  child: Text(
+                                    '[$code] $title',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: (val) {
+                                setDlgState(() => selectedNote = val);
+                              },
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dlgContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: VaultColors.forestGreen,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () {
+                    final taskTitle = nameController.text.trim();
+                    if (taskTitle.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please enter a task name.')),
+                      );
+                      return;
+                    }
+
+                    final chosenNote = currentNote;
+                    final noteTitle = chosenNote?['title']?.toString() ?? 'General Study';
+                    final courseCode = chosenNote?['course_code']?.toString() ?? chosenNote?['subject_code']?.toString() ?? 'STUDY';
+                    final noteId = (chosenNote?['id'] as num?)?.toInt();
+
+                    final newTask = {
+                      'id': 'task_${DateTime.now().millisecondsSinceEpoch}',
+                      'title': taskTitle,
+                      'note_id': noteId,
+                      'note_title': noteTitle,
+                      'course_code': courseCode,
+                      'is_working': false,
+                      'is_completed': false,
+                      'created_at': DateTime.now().toIso8601String(),
+                    };
+
+                    setState(() {
+                      _studyTasks.insert(0, newTask);
+                    });
+                    _persistStudyTasks();
+                    Navigator.of(dlgContext).pop();
+
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Created task "$taskTitle"')),
+                    );
+                  },
+                  child: const Text('Create Task'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _fetchPendingAdmins() async {
@@ -3077,6 +3354,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       final id = (r['id'] as num?)?.toInt();
       return id != null && widget.downloadedIds.contains(id);
     }).toList();
+
+    final activeTasks = _studyTasks.where((t) => t['is_completed'] != true).toList();
+    final completedTasks = _studyTasks.where((t) => t['is_completed'] == true).toList();
 
     final totalStats = myUploads + widget.downloadedCount + widget.savedCount;
     final uploadProgress = totalStats > 0 ? (myUploads / totalStats).clamp(0.1, 0.9) : 0.6;
@@ -3250,58 +3530,98 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
           // -------------------------------------------------------------
           // Course Study Tasks Section
           // -------------------------------------------------------------
-          const Row(
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(Icons.checklist_rounded, color: VaultColors.terracotta, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'Course Study Tasks',
-                style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+              const Row(
+                children: [
+                  Icon(Icons.checklist_rounded, color: VaultColors.terracotta, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Course Study Tasks',
+                    style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: VaultColors.terracotta,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: () => _showCreateTaskDialog(context, isDark),
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('New Task', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
           const SizedBox(height: 10),
 
-          // Course Task Card 1: Linear Algebra
-          _buildTaskCard(
-            title: 'Linear Algebra',
-            code: 'CS102',
-            subtaskDone: _task1Sub,
-            onSubtaskChanged: (v) {
-              final val = v ?? false;
-              setState(() => _task1Sub = val);
-              _saveTask('vault_task1Sub', val);
-            },
-            reviewDone: _task1Rev,
-            onReviewChanged: (v) {
-              final val = v ?? false;
-              setState(() => _task1Rev = val);
-              _saveTask('vault_task1Rev', val);
-            },
-            onReviewTap: () => widget.onFilterByCourse?.call('CS102'),
-            isDark: isDark,
-          ),
-          const SizedBox(height: 14),
+          if (activeTasks.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.assignment_outlined, color: VaultColors.mutedText.withValues(alpha: 0.6), size: 28),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'No active study tasks. Tap "+ New Task" to plan your next study session!',
+                      style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...activeTasks.map((task) => _buildTaskCard(task, isDark)),
+          const SizedBox(height: 22),
 
-          // Course Task Card 2: Quantum Mechanics
-          _buildTaskCard(
-            title: 'Quantum Mechanics',
-            code: 'PHY101',
-            subtaskDone: _task2Sub,
-            onSubtaskChanged: (v) {
-              final val = v ?? false;
-              setState(() => _task2Sub = val);
-              _saveTask('vault_task2Sub', val);
-            },
-            reviewDone: _task2Rev,
-            onReviewChanged: (v) {
-              final val = v ?? false;
-              setState(() => _task2Rev = val);
-              _saveTask('vault_task2Rev', val);
-            },
-            onReviewTap: () => widget.onFilterByCourse?.call('PHY101'),
-            isDark: isDark,
+          // -------------------------------------------------------------
+          // Tasks History Section
+          // -------------------------------------------------------------
+          Row(
+            children: [
+              const Icon(Icons.history_rounded, color: VaultColors.forestGreen, size: 20),
+              const SizedBox(width: 8),
+              const Text(
+                'Tasks History',
+                style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: VaultColors.forestGreen.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${completedTasks.length}',
+                  style: const TextStyle(color: VaultColors.forestGreen, fontSize: 11, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
           ),
+          const SizedBox(height: 10),
+
+          if (completedTasks.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: const Text('Completed study tasks will appear here.', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+            )
+          else
+            ...completedTasks.map((task) => _buildTaskCard(task, isDark)),
           const SizedBox(height: 20),
 
           // ADMIN HUB: Pending Admin Approval Requests & Reported Resources (Only visible to Approved Admins)
@@ -3520,83 +3840,150 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     );
   }
 
-  Widget _buildTaskCard({
-    required String title,
-    required String code,
-    required bool subtaskDone,
-    required ValueChanged<bool?> onSubtaskChanged,
-    required bool reviewDone,
-    required ValueChanged<bool?> onReviewChanged,
-    VoidCallback? onReviewTap,
-    required bool isDark,
-  }) {
+  Widget _buildTaskCard(Map<String, dynamic> task, bool isDark) {
+    final id = task['id']?.toString() ?? '';
+    final title = task['title']?.toString() ?? 'Study Task';
+    final code = task['course_code']?.toString() ?? '';
+    final noteTitle = task['note_title']?.toString() ?? '';
+    final isWorking = task['is_working'] == true;
+    final isCompleted = task['is_completed'] == true;
+
     return Container(
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isCompleted
+              ? VaultColors.forestGreen.withValues(alpha: 0.35)
+              : (isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text(code, style: const TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              decoration: isCompleted ? TextDecoration.lineThrough : null,
+                            ),
+                          ),
+                        ),
+                        if (isCompleted) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: VaultColors.forestGreen.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'Done',
+                              style: TextStyle(
+                                color: VaultColors.forestGreen,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      code.isNotEmpty && noteTitle.isNotEmpty && noteTitle != title
+                          ? '$code • $noteTitle'
+                          : (code.isNotEmpty ? code : noteTitle),
+                      style: const TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_vert, size: 20, color: VaultColors.mutedText),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                onSelected: (val) {
+                  if (val == 'complete') {
+                    _completeTask(id);
+                  } else if (val == 'delete') {
+                    _deleteTask(id);
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  if (!isCompleted)
+                    const PopupMenuItem<String>(
+                      value: 'complete',
+                      child: Row(
+                        children: [
+                          Icon(Icons.check_circle_outline, color: VaultColors.forestGreen, size: 18),
+                          SizedBox(width: 10),
+                          Text('Task Completed', style: TextStyle(fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    ),
+                  const PopupMenuItem<String>(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                        SizedBox(width: 10),
+                        Text('Delete Task', style: TextStyle(color: Colors.red)),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              const Icon(Icons.more_vert, size: 20, color: VaultColors.mutedText),
             ],
           ),
           const SizedBox(height: 12),
 
-          // Sub-tasks Row
+          // Progress line & Working / Completed Checkbox
           Row(
             children: [
               Checkbox(
-                value: subtaskDone,
-                activeColor: VaultColors.forestGreen,
-                onChanged: onSubtaskChanged,
+                value: isCompleted ? true : isWorking,
+                activeColor: isCompleted ? VaultColors.forestGreen : VaultColors.terracotta,
+                onChanged: isCompleted
+                    ? null
+                    : (val) => _toggleTaskWorking(id, val),
               ),
-              const Text('Sub-tasks', style: TextStyle(fontSize: 13)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: subtaskDone ? 1.0 : 0.4,
-                    color: VaultColors.forestGreen,
-                    backgroundColor: Colors.grey.withValues(alpha: 0.2),
-                    minHeight: 6,
-                  ),
+              Text(
+                isCompleted ? 'Completed' : 'Working',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isCompleted
+                      ? VaultColors.forestGreen
+                      : (isWorking ? VaultColors.terracotta : null),
                 ),
               ),
-            ],
-          ),
-
-          // Review courses Row
-          Row(
-            children: [
-              Checkbox(
-                value: reviewDone,
-                activeColor: VaultColors.terracotta,
-                onChanged: onReviewChanged,
-              ),
-              const Text('Review courses', style: TextStyle(fontSize: 13)),
               const SizedBox(width: 12),
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
-                    value: reviewDone ? 1.0 : 0.6,
-                    color: VaultColors.terracotta,
-                    backgroundColor: Colors.grey.withValues(alpha: 0.2),
-                    minHeight: 6,
+                    value: isCompleted ? 1.0 : (isWorking ? 1.0 : 0.0),
+                    color: isCompleted
+                        ? VaultColors.forestGreen
+                        : (isWorking ? VaultColors.terracotta : Colors.transparent),
+                    backgroundColor: isDark
+                        ? Colors.white12
+                        : Colors.black.withValues(alpha: 0.08),
+                    minHeight: 7,
                   ),
                 ),
               ),
@@ -3612,7 +3999,18 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Starting study review for $title ($code)...')),
                   );
-                  onReviewTap?.call();
+                  final noteId = task['note_id'];
+                  if (noteId != null) {
+                    final found = widget.resources.firstWhere(
+                      (r) => r is Map && r['id'] == noteId,
+                      orElse: () => null,
+                    );
+                    if (found != null && found is Map<String, dynamic>) {
+                      widget.onNoteTap(found);
+                      return;
+                    }
+                  }
+                  widget.onFilterByCourse?.call(code);
                 },
                 child: const Text('Review', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
