@@ -238,6 +238,7 @@ void main() {
 
     expect(find.text('My Workspace'), findsOneWidget);
     expect(find.text('Personal Study Stats'), findsOneWidget);
+    expect(find.text('My Downloaded Notes'), findsOneWidget);
     expect(find.text('Linear Algebra'), findsOneWidget);
     expect(find.text('Quantum Mechanics'), findsOneWidget);
 

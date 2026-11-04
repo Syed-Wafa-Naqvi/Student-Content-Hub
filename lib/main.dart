@@ -1567,6 +1567,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
 
   // Local storage for bookmarked resources and downloads
   final Set<int> _bookmarkedIds = {};
+  final Set<int> _downloadedIds = {};
   int _myDownloadsCount = 0;
   int _globalVaultCount = 0;
 
@@ -1581,8 +1582,13 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getStringList('vault_bookmarks') ?? [];
-      _bookmarkedIds.addAll(saved.map((e) => int.tryParse(e) ?? 0));
-      _myDownloadsCount = prefs.getInt('vault_download_count') ?? 0;
+      _bookmarkedIds.addAll(saved.map((e) => int.tryParse(e) ?? 0).where((e) => e != 0));
+
+      final downloaded = prefs.getStringList('vault_downloaded_ids') ?? [];
+      _downloadedIds.addAll(downloaded.map((e) => int.tryParse(e) ?? 0).where((e) => e != 0));
+      _myDownloadsCount = _downloadedIds.isNotEmpty
+          ? _downloadedIds.length
+          : (prefs.getInt('vault_download_count') ?? 0);
       if (mounted) setState(() {});
     } catch (_) {}
   }
@@ -1673,7 +1679,16 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         onBookmarkToggle: () => _toggleBookmark(resource['id'] as int),
         onUpdated: () => _fetchResources(_activeSearchQuery, _activeTypeFilter),
         onDownloaded: () async {
-          setState(() => _myDownloadsCount++);
+          final resId = (resource['id'] as num?)?.toInt();
+          if (resId != null) {
+            _downloadedIds.add(resId);
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setStringList(
+              'vault_downloaded_ids',
+              _downloadedIds.map((e) => e.toString()).toList(),
+            );
+          }
+          setState(() => _myDownloadsCount = _downloadedIds.isNotEmpty ? _downloadedIds.length : (_myDownloadsCount + 1));
           final prefs = await SharedPreferences.getInstance();
           await prefs.setInt('vault_download_count', _myDownloadsCount);
         },
@@ -1726,9 +1741,12 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       StudentWorkspaceScreen(
         resources: _resources,
         savedCount: _bookmarkedIds.length,
+        downloadedCount: _myDownloadsCount,
+        downloadedIds: _downloadedIds,
         onNoteTap: (res) => _openDocInspector(res),
         onRefresh: () => _fetchResources(_activeSearchQuery, _activeTypeFilter),
         onFilterByCourse: (code) => _navigateToSearchWithFilter(code),
+        onBrowseVault: () => setState(() => _currentIndex = 1),
       ),
       // 05 / My Settings & Customization
       MySettingsScreen(
@@ -2905,17 +2923,23 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
 class StudentWorkspaceScreen extends ConsumerStatefulWidget {
   final List<dynamic> resources;
   final int savedCount;
+  final int downloadedCount;
+  final Set<int> downloadedIds;
   final ValueChanged<Map<String, dynamic>> onNoteTap;
   final VoidCallback onRefresh;
   final ValueChanged<String>? onFilterByCourse;
+  final VoidCallback? onBrowseVault;
 
   const StudentWorkspaceScreen({
     super.key,
     required this.resources,
     required this.savedCount,
+    this.downloadedCount = 0,
+    this.downloadedIds = const {},
     required this.onNoteTap,
     required this.onRefresh,
     this.onFilterByCourse,
+    this.onBrowseVault,
   });
 
   @override
@@ -3048,6 +3072,16 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     // Calculate user's uploads
     final myUploads = widget.resources.where((r) => r['uploader'] == currentUser.id).length;
 
+    // Calculate user's downloaded notes
+    final downloadedNotes = widget.resources.where((r) {
+      final id = (r['id'] as num?)?.toInt();
+      return id != null && widget.downloadedIds.contains(id);
+    }).toList();
+
+    final totalStats = myUploads + widget.downloadedCount + widget.savedCount;
+    final uploadProgress = totalStats > 0 ? (myUploads / totalStats).clamp(0.1, 0.9) : 0.6;
+    final downloadProgress = totalStats > 0 ? (widget.downloadedCount / totalStats).clamp(0.1, 0.9) : 0.4;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       child: Column(
@@ -3102,8 +3136,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   height: 80,
                   child: CustomPaint(
                     painter: DonutProgressPainter(
-                      terracottaProgress: 0.65,
-                      greenProgress: 0.35,
+                      terracottaProgress: uploadProgress,
+                      greenProgress: downloadProgress,
                     ),
                     child: const Center(
                       child: Icon(Icons.bar_chart_rounded, size: 28, color: VaultColors.terracotta),
@@ -3112,7 +3146,7 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 ),
                 const SizedBox(width: 20),
 
-                // Metrics (Uploads, Verified, Saved)
+                // Metrics (Uploads, Downloads, Saved)
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -3125,9 +3159,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _buildStatColumn('${myUploads > 0 ? myUploads : 12}', 'Uploads'),
-                          _buildStatColumn('4', 'Verified'),
-                          _buildStatColumn('${widget.savedCount > 0 ? widget.savedCount : 30}', 'Saved'),
+                          _buildStatColumn('$myUploads', 'Uploads'),
+                          _buildStatColumn('${widget.downloadedCount}', 'Downloads'),
+                          _buildStatColumn('${widget.savedCount}', 'Saved'),
                         ],
                       ),
                     ],
@@ -3136,7 +3170,97 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
+
+          // -------------------------------------------------------------
+          // My Downloaded Notes Section
+          // -------------------------------------------------------------
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.download_done_rounded, color: VaultColors.forestGreen, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'My Downloaded Notes',
+                    style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              if (downloadedNotes.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: VaultColors.forestGreen.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '${downloadedNotes.length} offline',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: VaultColors.forestGreen),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+
+          if (downloadedNotes.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              decoration: BoxDecoration(
+                color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              ),
+              child: Column(
+                children: [
+                  Icon(Icons.file_download_outlined, size: 38, color: VaultColors.mutedText.withValues(alpha: 0.7)),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'No downloaded notes yet',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Lecture notes, past papers, and study guides you download from the vault will appear here for quick offline access.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: VaultColors.terracotta,
+                      side: const BorderSide(color: VaultColors.terracotta),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    ),
+                    icon: const Icon(Icons.search_rounded, size: 16),
+                    label: const Text('Browse Notes in Vault', style: TextStyle(fontWeight: FontWeight.bold)),
+                    onPressed: () => widget.onBrowseVault != null
+                        ? widget.onBrowseVault!()
+                        : widget.onFilterByCourse?.call(''),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...downloadedNotes.map((note) => _buildDownloadedNoteCard(note as Map<String, dynamic>, isDark)),
+          const SizedBox(height: 22),
+
+          // -------------------------------------------------------------
+          // Course Study Tasks Section
+          // -------------------------------------------------------------
+          const Row(
+            children: [
+              Icon(Icons.checklist_rounded, color: VaultColors.terracotta, size: 20),
+              SizedBox(width: 8),
+              Text(
+                'Course Study Tasks',
+                style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
 
           // Course Task Card 1: Linear Algebra
           _buildTaskCard(
@@ -3317,6 +3441,70 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 },
               ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDownloadedNoteCard(Map<String, dynamic> note, bool isDark) {
+    final title = note['title']?.toString() ?? 'Study Note';
+    final courseCode = note['course_code']?.toString() ?? note['subject_code']?.toString() ?? 'GEN101';
+    final type = note['resource_type']?.toString().replaceAll('_', ' ').toUpperCase() ?? 'NOTE';
+    final fileName = note['file']?.toString().split('/').last ?? 'Document.pdf';
+    final ext = (fileName.contains('.') ? fileName.split('.').last : 'pdf').toUpperCase();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            decoration: BoxDecoration(
+              color: VaultColors.terracotta.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              ext,
+              style: const TextStyle(color: VaultColors.terracotta, fontWeight: FontWeight.bold, fontSize: 11),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$courseCode • $type',
+                  style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: VaultColors.forestGreen,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: const Icon(Icons.visibility_outlined, size: 14),
+            label: const Text('Open', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            onPressed: () => widget.onNoteTap(note),
+          ),
         ],
       ),
     );
