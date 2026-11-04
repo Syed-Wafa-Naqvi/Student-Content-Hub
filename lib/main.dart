@@ -2632,6 +2632,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
   Widget _buildNoteFeedCard(Map<String, dynamic> item, bool isDark) {
     final title = item['title']?.toString() ?? 'Study Notes';
     final courseCode = item['course_code']?.toString() ?? item['subject_code']?.toString() ?? 'CS101';
+    final uploaderName = item['uploader_name']?.toString() ?? item['uploader_username']?.toString() ?? 'Student';
     final rating = (item['average_rating'] as num?)?.toDouble() ?? 5.0;
     final downloadCount = (item['download_count'] as num?)?.toInt() ?? 0;
 
@@ -2697,9 +2698,23 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                       ],
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      courseCode,
-                      style: const TextStyle(color: VaultColors.mutedText, fontSize: 13, fontWeight: FontWeight.w500),
+                    Row(
+                      children: [
+                        Text(
+                          courseCode,
+                          style: const TextStyle(color: VaultColors.mutedText, fontSize: 13, fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text('•', style: TextStyle(color: VaultColors.mutedText, fontSize: 12)),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'by @$uploaderName',
+                            style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                     Row(
