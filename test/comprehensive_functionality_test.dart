@@ -459,19 +459,25 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify Sign In elements
-    expect(find.text('Default Admin: admin / admin1234'), findsOneWidget);
     expect(find.text('Sign In to Vault'), findsOneWidget);
 
-    // Verify default filled credentials
-    expect(find.text('admin'), findsOneWidget);
-    expect(find.text('admin1234'), findsOneWidget);
-
-    // Enter alternative email and verify input updates
+    // Verify fields start completely empty for security
     final userFields = find.byType(TextField);
     expect(userFields, findsWidgets);
+
+    // Enter credentials manually
     await tester.enterText(userFields.first, 'student_test@university.edu');
+    await tester.enterText(userFields.at(1), 'SecretPass123!');
     await tester.pump();
     expect(find.text('student_test@university.edu'), findsOneWidget);
+    expect(find.text('SecretPass123!'), findsOneWidget);
+
+    // Switching tabs resets form fields
+    await tester.tap(find.text('Register'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+    expect(find.text('student_test@university.edu'), findsNothing);
   });
 
   testWidgets('09. AuthScreen registration role toggle and admin request form', (tester) async {

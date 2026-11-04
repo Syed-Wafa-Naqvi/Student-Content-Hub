@@ -660,8 +660,8 @@ class AuthScreen extends ConsumerStatefulWidget {
 class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  final _loginUserCtrl = TextEditingController(text: 'admin');
-  final _loginPassCtrl = TextEditingController(text: 'admin1234');
+  final _loginUserCtrl = TextEditingController();
+  final _loginPassCtrl = TextEditingController();
   bool _obscureLoginPass = true;
 
   String _registerRole = 'student'; // 'student' or 'admin'
@@ -693,10 +693,48 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(_handleTabChange);
+  }
+
+  void _handleTabChange() {
+    if (_tabController.indexIsChanging) {
+      setState(() {
+        _errorMsg = null;
+        _successMsg = null;
+      });
+      if (_tabController.index == 0) {
+        // Switched from Register to Sign In: reset unsubmitted registration state
+        _resetRegisterForm();
+      } else {
+        // Switched from Sign In to Register: reset login form
+        _resetLoginForm();
+      }
+    }
+  }
+
+  void _resetLoginForm() {
+    _loginUserCtrl.clear();
+    _loginPassCtrl.clear();
+  }
+
+  void _resetRegisterForm() {
+    _studentFirstCtrl.clear();
+    _studentLastCtrl.clear();
+    _studentIdCtrl.clear();
+    _studentEmailCtrl.clear();
+    _studentPassCtrl.clear();
+    _otpController.clear();
+    _adminFirstCtrl.clear();
+    _adminLastCtrl.clear();
+    _adminEmailCtrl.clear();
+    _adminPassCtrl.clear();
+    _otpTimer?.cancel();
+    _isOtpStep = false;
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_handleTabChange);
     _tabController.dispose();
     _otpTimer?.cancel();
     _loginUserCtrl.dispose();
@@ -1087,13 +1125,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
               : const Text('Sign In to Vault', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         ),
-        const Spacer(),
-        const Center(
-          child: Text(
-            'Default Admin: admin / admin1234',
-            style: TextStyle(color: VaultColors.mutedText, fontSize: 12),
-          ),
-        ),
       ],
     );
   }
@@ -1110,7 +1141,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                 selected: _registerRole == 'student',
                 selectedColor: VaultColors.terracotta.withValues(alpha: 0.2),
                 onSelected: (sel) {
-                  if (sel) setState(() { _registerRole = 'student'; _isOtpStep = false; });
+                  if (sel) {
+                    setState(() {
+                      _registerRole = 'student';
+                      _isOtpStep = false;
+                      _errorMsg = null;
+                      _successMsg = null;
+                      _adminFirstCtrl.clear();
+                      _adminLastCtrl.clear();
+                      _adminEmailCtrl.clear();
+                      _adminPassCtrl.clear();
+                    });
+                  }
                 },
               ),
             ),
@@ -1121,7 +1163,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                 selected: _registerRole == 'admin',
                 selectedColor: VaultColors.forestGreen.withValues(alpha: 0.2),
                 onSelected: (sel) {
-                  if (sel) setState(() { _registerRole = 'admin'; _isOtpStep = false; });
+                  if (sel) {
+                    setState(() {
+                      _registerRole = 'admin';
+                      _isOtpStep = false;
+                      _errorMsg = null;
+                      _successMsg = null;
+                      _studentFirstCtrl.clear();
+                      _studentLastCtrl.clear();
+                      _studentIdCtrl.clear();
+                      _studentEmailCtrl.clear();
+                      _studentPassCtrl.clear();
+                      _otpController.clear();
+                      _otpTimer?.cancel();
+                    });
+                  }
                 },
               ),
             ),
