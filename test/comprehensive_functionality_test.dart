@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:academia_sync/main.dart';
+import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
 
 class MockDioAdapter implements HttpClientAdapter {
   @override
@@ -577,6 +578,93 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Vault'), findsOneWidget);
     expect(find.byType(VaultHomeScreen), findsOneWidget);
+  });
+
+  testWidgets('11. DocInspectorModal without file prevents fake download & shows 0-star unrated state', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    bool downloadedCalled = false;
+    final resourceWithoutFile = {
+      'id': 205,
+      'title': 'Metadata Only Syllabus',
+      'course_code': 'CS401',
+      'average_rating': 0.0,
+      'uploader': 1,
+    };
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(createMockDio()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: DocInspectorModal(
+              resource: resourceWithoutFile,
+              isBookmarked: false,
+              onBookmarkToggle: () {},
+              onUpdated: () {},
+              onDownloaded: () => downloadedCalled = true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('No file attached'), findsOneWidget);
+    expect(find.text('CS401 • Metadata only'), findsOneWidget);
+    expect(find.byIcon(Icons.star), findsNothing);
+    expect(find.byIcon(Icons.star_border), findsNWidgets(5));
+
+    await tester.tap(find.text('Download'));
+    await tester.pumpAndSettle();
+    expect(downloadedCalled, isFalse);
+  });
+
+  testWidgets('12. UploadNoteModal exposes optional Description field', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: UploadNoteModal(onUploaded: () {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Description (Optional)'), findsOneWidget);
+  });
+
+  testWidgets('13. ViewerScreen renders honest Office card without fake slides/tables', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: ViewerScreen(
+            fileUrl: 'http://127.0.0.1:8000/media/lectures/week1_slides.pptx',
+            title: 'Week 1 Neural Nets',
+            courseCode: 'AI301',
+            dio: createMockDio(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Week 1 Neural Nets'), findsNWidgets(2));
+    expect(find.text('Open / Download Slides'), findsOneWidget);
+    expect(find.textContaining('Slide 1 of 8'), findsNothing);
+    expect(find.text('Unit 1 Overview'), findsNothing);
   });
 }
 

@@ -70,7 +70,7 @@ class ResourceVersionSerializer(serializers.ModelSerializer):
 
 class ResourceSerializer(serializers.ModelSerializer):
     course_name = serializers.CharField(source='course.name', read_only=True)
-    course_code = serializers.CharField(source='course.code', read_only=True)
+    course_code = serializers.CharField(required=False, allow_blank=False, max_length=50)
     uploader_name = serializers.CharField(source='uploader.username', read_only=True)
     uploader_id = serializers.PrimaryKeyRelatedField(source='uploader', read_only=True)
     uploader = serializers.PrimaryKeyRelatedField(read_only=True)
@@ -113,7 +113,6 @@ class ResourceSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'course_name',
-            'course_code',
             'uploader',
             'uploader_id',
             'uploader_name',
@@ -130,6 +129,35 @@ class ResourceSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+
+    def update(self, instance, validated_data):
+        raw_course_code = validated_data.pop('course_code', None)
+        new_course = validated_data.get('course')
+
+        if raw_course_code is not None:
+            normalized_code = raw_course_code.strip().upper()
+            if normalized_code:
+                course_obj = Course.objects.filter(code__iexact=normalized_code).first()
+                if not course_obj:
+                    course_obj = Course.objects.create(
+                        code=normalized_code,
+                        name=f"Course {normalized_code}",
+                        department=validated_data.get('department', instance.department or ''),
+                    )
+                validated_data['course'] = course_obj
+                validated_data['course_code'] = course_obj.code
+                validated_data['subject_code'] = course_obj.code
+        elif new_course is not None:
+            validated_data['course_code'] = new_course.code
+            validated_data['subject_code'] = new_course.code
+
+        return super().update(instance, validated_data)
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        if instance.course_id and instance.course:
+            ret['course_code'] = instance.course.code
+        return ret
 
     def _get_latest_version_obj(self, obj):
         if not hasattr(obj, '_cached_latest_version'):

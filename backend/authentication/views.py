@@ -8,8 +8,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from core_project.permissions import is_platform_admin
 
 from .models import OTPVerification
 from .serializers import (
@@ -143,7 +145,15 @@ def models_q(identifier):
 
 class CustomTokenRefreshView(TokenRefreshView):
     def post(self, request, *args, **kwargs):
-        response = super().post(request, *args, **kwargs)
+        try:
+            response = super().post(request, *args, **kwargs)
+        except (TokenError, InvalidToken) as exc:
+            return format_response(
+                success=False,
+                message="Token refresh failed or token is expired/invalid.",
+                errors={"detail": str(exc)},
+                status_code=status.HTTP_401_UNAUTHORIZED,
+            )
         if response.status_code == status.HTTP_200_OK:
             return format_response(
                 success=True,
@@ -431,7 +441,7 @@ def list_pending_admins_view(request):
     """
     Only approved admins can view pending admin requests.
     """
-    if not (request.user.role == User.Role.ADMIN or request.user.is_superuser or request.user.is_staff):
+    if not is_platform_admin(request.user):
         return format_response(
             success=False,
             message="Only administrators can view admin registration requests.",
@@ -455,7 +465,7 @@ def approve_admin_view(request, pk):
     """
     Approves or rejects a pending admin account.
     """
-    if not (request.user.role == User.Role.ADMIN or request.user.is_superuser or request.user.is_staff):
+    if not is_platform_admin(request.user):
         return format_response(
             success=False,
             message="Only administrators can approve admin registration requests.",
@@ -504,6 +514,12 @@ def approve_admin_view(request, pk):
         )
 
     elif action == "reject":
+        if target_user.is_approved or target_user.is_superuser:
+            return format_response(
+                success=False,
+                message="Cannot reject an already-approved administrator or superuser.",
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
         user_email = target_user.email
         target_user.delete()
         return format_response(

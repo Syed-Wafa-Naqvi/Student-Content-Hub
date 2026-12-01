@@ -33,7 +33,7 @@ class _ImageViewerWidgetState extends ConsumerState<ImageViewerWidget> {
     if (_transformationController.value != Matrix4.identity()) {
       _transformationController.value = Matrix4.identity();
     } else {
-      final position = _doubleTapDetails!.localPosition;
+      final position = _doubleTapDetails?.localPosition ?? Offset.zero;
       // Zoom in to 2.5x at the tapped position
       _transformationController.value = Matrix4.identity()
         ..translateByDouble(-position.dx * 1.5, -position.dy * 1.5, 0.0, 1.0)

@@ -223,3 +223,62 @@ class ResourceTests(TestCase):
         # 3. ResourceVersionViewSet is ReadOnly (DELETE is not allowed 405)
         del_res = self.client.delete(f'/api/resources/versions/1/')
         self.assertEqual(del_res.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+    def test_08_course_and_department_filtering_and_course_code_patch(self):
+        # Create resource stored with 'Information Technology'
+        it_legacy = Resource.objects.create(
+            title='Legacy IT Resource',
+            course=self.it_course,
+            course_code='IT301',
+            department='Information Technology',
+            semester='Semester 6',
+            uploader=self.user,
+        )
+
+        # Filter by course code string
+        res_code = self.client.get('/api/resources/?course=CS101')
+        self.assertEqual(res_code.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(r['title'] == 'CS Intro Notes' for r in res_code.data['results']))
+
+        # Filter by integer course ID
+        res_id = self.client.get(f'/api/resources/?course={self.ai_course.id}')
+        self.assertEqual(res_id.status_code, status.HTTP_200_OK)
+        self.assertTrue(any(r['title'] == 'AI Guide' for r in res_id.data['results']))
+
+        # Filter by department=IT should match both 'IT' and 'Information Technology'
+        res_it = self.client.get('/api/resources/?department=IT')
+        self.assertEqual(res_it.status_code, status.HTTP_200_OK)
+        titles = [r['title'] for r in res_it.data['results']]
+        self.assertIn('IT Cloud Systems', titles)
+        self.assertIn('Legacy IT Resource', titles)
+
+        # Owner can update course_code via PATCH
+        patch_res = self.client.patch(f'/api/resources/{it_legacy.id}/', {
+            'title': 'Updated IT Resource',
+            'course_code': 'CS101',
+        }, format='json')
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        it_legacy.refresh_from_db()
+        self.assertEqual(it_legacy.title, 'Updated IT Resource')
+        self.assertEqual(it_legacy.course_code, 'CS101')
+        self.assertEqual(it_legacy.course_id, self.cs_course.id)
+
+    def test_09_non_owner_can_get_versions_and_invalid_report_rejected(self):
+        other_user = User.objects.create_user(
+            username='viewer_student',
+            email='viewer@university.edu',
+            password='password123',
+            role='student',
+        )
+        self.client.force_authenticate(user=other_user)
+
+        # GET version history should succeed for non-owners
+        ver_get = self.client.get(f'/api/resources/{self.r_cs.id}/versions/')
+        self.assertEqual(ver_get.status_code, status.HTTP_200_OK)
+
+        # Invalid report reason should be rejected with 400
+        bad_report = self.client.post(f'/api/resources/{self.r_cs.id}/reports/', {
+            'reason': 'not_a_valid_reason',
+            'description': 'Test',
+        }, format='json')
+        self.assertEqual(bad_report.status_code, status.HTTP_400_BAD_REQUEST)

@@ -1,17 +1,25 @@
 from rest_framework import permissions
 
 
+def is_platform_admin(user) -> bool:
+    """
+    Returns True if user is an active, approved platform administrator or superuser.
+    """
+    return bool(
+        user
+        and user.is_authenticated
+        and user.is_active
+        and (user.is_superuser or (getattr(user, 'role', '') == 'admin' and getattr(user, 'is_approved', False)))
+    )
+
+
 class IsPlatformAdmin(permissions.BasePermission):
     """
     Allows access only to active platform administrators or superusers.
     Students and unapproved accounts are denied.
     """
     def has_permission(self, request, view):
-        u = request.user
-        return bool(
-            u and u.is_authenticated and u.is_active and
-            (u.is_superuser or (getattr(u, 'role', '') == 'admin' and getattr(u, 'is_approved', False)))
-        )
+        return is_platform_admin(request.user)
 
     def has_object_permission(self, request, view, obj):
         return self.has_permission(request, view)
@@ -25,17 +33,9 @@ class IsAdminOrReadOnly(permissions.BasePermission):
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
             return True
-        u = request.user
-        return bool(
-            u and u.is_authenticated and u.is_active and
-            (u.is_superuser or (getattr(u, 'role', '') == 'admin' and getattr(u, 'is_approved', False)))
-        )
+        return is_platform_admin(request.user)
 
     def has_object_permission(self, request, view, obj):
         if request.method in permissions.SAFE_METHODS:
             return True
-        u = request.user
-        return bool(
-            u and u.is_authenticated and u.is_active and
-            (u.is_superuser or (getattr(u, 'role', '') == 'admin' and getattr(u, 'is_approved', False)))
-        )
+        return is_platform_admin(request.user)

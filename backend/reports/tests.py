@@ -107,3 +107,14 @@ class ReportTests(TestCase):
         self.assertEqual(admin_resolve_res.status_code, status.HTTP_200_OK)
         pending_rep.refresh_from_db()
         self.assertTrue(pending_rep.is_resolved)
+
+    def test_05_broken_file_report_reason_supported(self):
+        self.client.force_authenticate(user=self.student)
+        res = self.client.post('/api/reports/', {
+            'resource': self.resource.id,
+            'reason': ReportReason.BROKEN_FILE,
+            'description': 'PDF fails to open.',
+        }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(res.data['success'])
+        self.assertEqual(res.data['data']['reason'], 'broken_file')

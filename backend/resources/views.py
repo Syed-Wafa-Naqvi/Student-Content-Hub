@@ -2,7 +2,7 @@ import hashlib
 import logging
 import os
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, generics, permissions, status, viewsets
@@ -23,7 +23,7 @@ from ratings.models import Rating
 from ratings.serializers import RatingSerializer
 from reports.models import Report
 from reports.serializers import ReportSerializer
-from core_project.permissions import IsAdminOrReadOnly
+from core_project.permissions import IsAdminOrReadOnly, is_platform_admin
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ def calculate_file_hash(file_obj):
 
 class IsOwnerOrAdmin(permissions.BasePermission):
     def has_object_permission(self, request, view, obj):
-        if request.user.is_staff or request.user.is_superuser or getattr(request.user, 'role', '') == 'admin':
+        if is_platform_admin(request.user):
             return True
         if hasattr(obj, "uploader"):
             return obj.uploader == request.user
@@ -72,13 +72,15 @@ class ResourceViewSet(viewsets.ModelViewSet):
         filters.SearchFilter,
         filters.OrderingFilter,
     ]
-    filterset_fields = ["course", "semester", "resource_type", "uploader", "department"]
+    filterset_fields = ["semester", "resource_type", "uploader"]
     search_fields = ["title", "description", "course_code", "course__code", "course__name", "department"]
     ordering_fields = ["created_at", "download_count", "average_rating"]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_permissions(self):
-        if self.action in ['update', 'partial_update', 'destroy', 'versions']:
+        if self.action in ['update', 'partial_update', 'destroy']:
+            return [permissions.IsAuthenticated(), IsOwnerOrAdmin()]
+        if self.action == 'versions' and self.request.method == 'POST':
             return [permissions.IsAuthenticated(), IsOwnerOrAdmin()]
         return super().get_permissions()
 
@@ -86,13 +88,18 @@ class ResourceViewSet(viewsets.ModelViewSet):
         qs = super().get_queryset()
         course_param = self.request.query_params.get('course')
         if course_param:
-            qs = qs.filter(course_code__iexact=course_param) | qs.filter(course__code__iexact=course_param)
+            course_clean = course_param.strip()
+            course_q = Q(course_code__iexact=course_clean) | Q(course__code__iexact=course_clean)
+            if course_clean.isdigit():
+                course_q |= Q(course_id=int(course_clean))
+            qs = qs.filter(course_q)
         dept_param = self.request.query_params.get('department')
         if dept_param:
-            if dept_param.strip().lower() in ['it', 'information technology']:
-                qs = qs.filter(department__in=['IT', 'Information Technology'])
+            dept_clean = dept_param.strip()
+            if dept_clean.lower() in ['it', 'information technology']:
+                qs = qs.filter(Q(department__iexact='IT') | Q(department__iexact='Information Technology'))
             else:
-                qs = qs.filter(department__iexact=dept_param.strip())
+                qs = qs.filter(department__iexact=dept_clean)
         return qs
 
     def create(self, request, *args, **kwargs):
@@ -110,8 +117,9 @@ class ResourceViewSet(viewsets.ModelViewSet):
         validated_data = upload_serializer.validated_data
         file_obj = validated_data["file"]
         file_hash = calculate_file_hash(file_obj)
-        force_upload = validated_data.get("force_upload", False) or (
-            request.data.get("force_upload", "false").lower() == "true"
+        raw_force = request.data.get("force_upload", False)
+        force_upload = bool(validated_data.get("force_upload", False)) or (
+            isinstance(raw_force, str) and raw_force.strip().lower() == "true"
         )
 
         existing_version = ResourceVersion.objects.filter(file_hash=file_hash).first()
@@ -268,8 +276,6 @@ class ResourceViewSet(viewsets.ModelViewSet):
         # Rating.save() automatically recalculates resource.update_average_rating()
         out_serializer = RatingSerializer(rating, context={'request': request})
         return Response(out_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
-        out_serializer = RatingSerializer(rating, context={'request': request})
-        return Response(out_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @action(detail=True, methods=['get', 'post'], url_path='rate')
     def rate(self, request, pk=None):
@@ -281,17 +287,21 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if not request.user.is_authenticated:
             return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
 
-        reason = request.data.get('reason', 'other')
-        details = request.data.get('details') or request.data.get('description', '')
-
-        report = Report.objects.create(
-            resource=resource,
-            user=request.user,
-            reason=reason,
-            description=details,
-            details=details,
-        )
-        serializer = ReportSerializer(report, context={'request': request})
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        data['resource'] = resource.id
+        if 'reason' not in data or not data.get('reason'):
+            data['reason'] = 'other'
+        serializer = ReportSerializer(data=data, context={'request': request})
+        if not serializer.is_valid():
+            return Response(
+                {
+                    "success": False,
+                    "message": "Validation failed.",
+                    "errors": serializer.errors,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer.save(user=request.user)
         return Response({
             "success": True,
             "message": "Report submitted successfully.",

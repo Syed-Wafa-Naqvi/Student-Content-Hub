@@ -264,3 +264,33 @@ class AuthenticationTests(TestCase):
         self.assertEqual(good_res.status_code, status.HTTP_200_OK)
         user.refresh_from_db()
         self.assertTrue(user.check_password('NewPassword123!'))
+
+    def test_10_invalid_refresh_token_and_admin_guard(self):
+        # Invalid refresh token returns formatted 401
+        refresh_res = self.client.post('/api/auth/token/refresh/', {'refresh': 'invalid-token'}, format='json')
+        self.assertEqual(refresh_res.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertFalse(refresh_res.data['success'])
+
+        # Unapproved admin cannot list or approve pending admins even if forced
+        unapproved = User.objects.create_user(
+            username='unapproved_admin',
+            email='unapproved@example.com',
+            password='AdminPassword123!',
+            role='admin',
+            is_approved=False,
+            is_active=True,
+        )
+        self.client.force_authenticate(user=unapproved)
+        self.assertEqual(self.client.get('/api/auth/pending-admins/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            self.client.post(f'/api/auth/approve-admin/{self.admin.id}/', {'action': 'reject'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Approved admin cannot reject/delete an already-approved admin/superuser
+        self.client.force_authenticate(user=self.admin)
+        self.assertEqual(
+            self.client.post(f'/api/auth/approve-admin/{self.admin.id}/', {'action': 'reject'}, format='json').status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertTrue(User.objects.filter(pk=self.admin.id).exists())

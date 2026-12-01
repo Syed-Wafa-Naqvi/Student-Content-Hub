@@ -7,6 +7,7 @@ class ReportReason(models.TextChoices):
     INAPPROPRIATE = 'inappropriate', 'Inappropriate Content'
     COPYRIGHT = 'copyright', 'Copyright Violation'
     SPAM = 'spam', 'Spam or Misleading'
+    BROKEN_FILE = 'broken_file', 'Corrupt or Unreadable File'
     OTHER = 'other', 'Other'
 
 

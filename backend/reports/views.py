@@ -4,12 +4,12 @@ from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from .models import Report, ReportStatus
 from .serializers import ReportSerializer
-from core_project.permissions import IsPlatformAdmin
+from core_project.permissions import IsPlatformAdmin, is_platform_admin
 
 
 class IsAdminOrOwner(permissions.BasePermission):
     def has_object_permission(self, request, view, obj):
-        if request.user and (request.user.is_staff or getattr(request.user, 'role', '') == 'admin' or request.user.is_superuser):
+        if is_platform_admin(request.user):
             return True
         return obj.user == request.user
 
@@ -17,13 +17,13 @@ class IsAdminOrOwner(permissions.BasePermission):
 class ReportViewSet(viewsets.ModelViewSet):
     queryset = Report.objects.all().order_by('-created_at')
     serializer_class = ReportSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsAdminOrOwner]
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['reason', 'resource', 'status', 'is_resolved']
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff or getattr(user, 'role', '') == 'admin':
+        if is_platform_admin(user):
             return Report.objects.all().order_by('-created_at')
         return Report.objects.filter(user=user).order_by('-created_at')
 
@@ -73,7 +73,7 @@ class ReportListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         user = self.request.user
-        if user.is_staff or getattr(user, 'role', '') == 'admin':
+        if is_platform_admin(user):
             return Report.objects.all().order_by('-created_at')
         return Report.objects.filter(user=user).order_by('-created_at')
 

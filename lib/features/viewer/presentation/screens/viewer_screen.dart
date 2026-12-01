@@ -9,6 +9,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
   final String title;
   final String? resourceType;
   final String? courseCode;
+  final Dio? dio;
 
   const ViewerScreen({
     super.key,
@@ -16,6 +17,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
     required this.title,
     this.resourceType,
     this.courseCode,
+    this.dio,
   });
 
   @override
@@ -26,6 +28,8 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   late PdfViewerController _pdfViewerController;
   final TextEditingController _pageController = TextEditingController();
   final TransformationController _imageTransformController = TransformationController();
+  final CancelToken _cancelToken = CancelToken();
+  Dio? _ownedDio;
 
   bool _isLoading = true;
   bool _hasError = false;
@@ -38,9 +42,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   String? _textContent;
   double _textFontSize = 14.0;
 
-  // Slide deck mode for PowerPoint
-  int _currentSlide = 1;
-  final int _totalSlides = 8;
+  // Real file size metadata from HTTP HEAD (for binary Office docs)
+  String? _officeFileSizeLabel;
+
+  Dio _getDio() {
+    if (widget.dio != null) return widget.dio!;
+    _ownedDio ??= Dio();
+    return _ownedDio!;
+  }
 
   @override
   void initState() {
@@ -51,11 +60,32 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       _loadTextFile();
     } else {
       _isLoading = false;
+      if (_isWord(widget.fileUrl) || _isPpt(widget.fileUrl) || _isExcel(widget.fileUrl)) {
+        _probeOfficeFileMetadata();
+      }
     }
+  }
+
+  Future<void> _probeOfficeFileMetadata() async {
+    try {
+      final res = await _getDio().head<dynamic>(widget.fileUrl, cancelToken: _cancelToken);
+      final lenHeader = res.headers.value('content-length');
+      final bytes = int.tryParse(lenHeader ?? '');
+      if (bytes != null && bytes > 0 && mounted) {
+        final kb = bytes / 1024;
+        setState(() {
+          _officeFileSizeLabel = kb >= 1024
+              ? '${(kb / 1024).toStringAsFixed(2)} MB'
+              : '${kb.toStringAsFixed(1)} KB';
+        });
+      }
+    } catch (_) {}
   }
 
   @override
   void dispose() {
+    _cancelToken.cancel();
+    _ownedDio?.close(force: true);
     _pdfViewerController.dispose();
     _pageController.dispose();
     _imageTransformController.dispose();
@@ -110,9 +140,9 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     });
 
     try {
-      final dio = Dio();
-      final res = await dio.get<dynamic>(
+      final res = await _getDio().get<dynamic>(
         widget.fileUrl,
+        cancelToken: _cancelToken,
         options: Options(responseType: ResponseType.plain),
       );
       if (mounted) {
@@ -265,18 +295,21 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 widget.fileUrl,
                 controller: _pdfViewerController,
                 onDocumentLoaded: (PdfDocumentLoadedDetails details) {
+                  if (!mounted) return;
                   setState(() {
                     _isLoading = false;
                     _totalPages = details.document.pages.count;
                   });
                 },
                 onPageChanged: (PdfPageChangedDetails details) {
+                  if (!mounted) return;
                   setState(() {
                     _pageNumber = details.newPageNumber;
                     _pageController.text = _pageNumber.toString();
                   });
                 },
                 onDocumentLoadFailed: (PdfDocumentLoadFailedDetails details) {
+                  if (!mounted) return;
                   setState(() {
                     _isLoading = false;
                     _hasError = true;
@@ -512,67 +545,28 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 
   // ==========================================================================
-  // WORD DOCUMENT (.doc, .docx) INTERNAL READER
+  // OFFICE DOCUMENTS (.doc, .docx, .ppt, .pptx, .xls, .xlsx) HONEST VIEWER
   // ==========================================================================
-  Widget _buildWordDocViewer(bool isDark) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Document Header Banner
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E2633) : Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(Icons.description_rounded, color: Colors.blue.shade700, size: 36),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.title,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Microsoft Word Document (.docx / .doc)',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-
-          // Simulated Page 1 (Document Reading View)
-          Container(
+  Widget _buildOfficeDocumentCard({
+    required bool isDark,
+    required IconData icon,
+    required Color accentColor,
+    required String formatLabel,
+    required String appSuggestion,
+    required String actionLabel,
+  }) {
+    final fileName = Uri.tryParse(widget.fileUrl)?.pathSegments.lastOrNull ?? widget.fileUrl.split('/').last;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF1E2633) : Colors.white,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: accentColor.withValues(alpha: 0.3)),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.05),
@@ -582,273 +576,108 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               ],
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      widget.courseCode ?? 'ACADEMIC COURSE',
-                      style: TextStyle(
-                        fontSize: 11,
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue.shade700,
-                      ),
-                    ),
-                    const Text('Page 1 of 1', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Icon(icon, color: accentColor, size: 44),
                 ),
-                const Divider(height: 20),
+                const SizedBox(height: 16),
+                if (widget.courseCode != null && widget.courseCode!.isNotEmpty)
+                  Text(
+                    widget.courseCode!,
+                    style: TextStyle(
+                      fontSize: 11,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
+                  ),
+                const SizedBox(height: 6),
                 Text(
                   widget.title,
-                  style: const TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.bold),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontFamily: 'serif', fontSize: 20, fontWeight: FontWeight.bold),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 6),
                 Text(
-                  'This Word document has been indexed and made available in the Student Vault. You can review the document directly or open it in Microsoft Office / Google Docs using the link below.',
-                  style: TextStyle(fontSize: 14, height: 1.6, color: isDark ? Colors.white70 : Colors.black87),
+                  _officeFileSizeLabel != null ? '$formatLabel • $_officeFileSizeLabel' : formatLabel,
+                  style: TextStyle(fontSize: 13, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 16),
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.blue.withValues(alpha: 0.08),
+                    color: accentColor.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.info_outline, color: Colors.blue.shade700, size: 20),
+                      Icon(Icons.info_outline, color: accentColor, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'File URL: ${widget.fileUrl.split('/').last}',
-                          style: TextStyle(fontSize: 12, color: Colors.blue.shade700, fontWeight: FontWeight.w500),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          'File: $fileName\nBinary Office formats cannot be rendered directly inside the app. Open or download to view in $appSuggestion.',
+                          style: TextStyle(fontSize: 12, height: 1.4, color: isDark ? Colors.white70 : Colors.black87),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 24),
-                Center(
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue.shade700,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    onPressed: _launchExternalUrl,
-                    icon: const Icon(Icons.open_in_browser_rounded),
-                    label: const Text('Open in Office / Google Docs Reader'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ==========================================================================
-  // POWERPOINT PRESENTATION (.ppt, .pptx) SLIDE VIEWER
-  // ==========================================================================
-  Widget _buildPresentationViewer(bool isDark) {
-    return Column(
-      children: [
-        // Slide Canvas (16:9 Aspect Ratio)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF1E2633) : Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                  border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
-                ),
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.shade50,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'SLIDE $_currentSlide / $_totalSlides',
-                            style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.bold, fontSize: 12),
-                          ),
-                        ),
-                        Text(widget.courseCode ?? 'CS SLIDES', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                      ],
-                    ),
-                    const Spacer(),
-                    Text(
-                      widget.title,
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, fontFamily: 'serif'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Lecture Presentation Slide Deck - Slide $_currentSlide Overview',
-                      style: const TextStyle(fontSize: 13, color: Colors.grey),
-                    ),
-                    const Spacer(),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton.icon(
-                          onPressed: _launchExternalUrl,
-                          icon: const Icon(Icons.slideshow_rounded, size: 16),
-                          label: const Text('Download Original Slides (.pptx)'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Slide Deck Navigation Controls
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          color: isDark ? const Color(0xFF1E2633) : Colors.white,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconButton(
-                icon: const Icon(Icons.skip_previous_rounded),
-                onPressed: _currentSlide > 1 ? () => setState(() => _currentSlide = 1) : null,
-              ),
-              IconButton(
-                icon: const Icon(Icons.chevron_left_rounded, size: 28),
-                onPressed: _currentSlide > 1 ? () => setState(() => _currentSlide--) : null,
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  'Slide $_currentSlide of $_totalSlides',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right_rounded, size: 28),
-                onPressed: _currentSlide < _totalSlides ? () => setState(() => _currentSlide++) : null,
-              ),
-              IconButton(
-                icon: const Icon(Icons.skip_next_rounded),
-                onPressed: _currentSlide < _totalSlides ? () => setState(() => _currentSlide = _totalSlides) : null,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ==========================================================================
-  // SPREADSHEET (.xls, .xlsx) VIEWER
-  // ==========================================================================
-  Widget _buildSpreadsheetViewer(bool isDark) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E2633) : Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.table_chart_rounded, color: Colors.green.shade700, size: 36),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                      const SizedBox(height: 2),
-                      const Text('Spreadsheet Table Data Preview', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                    ],
-                  ),
-                ),
+                const SizedBox(height: 20),
                 ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.green.shade700, foregroundColor: Colors.white),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accentColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
                   onPressed: _launchExternalUrl,
-                  icon: const Icon(Icons.download, size: 16),
-                  label: const Text('Export'),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                  label: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-
-          // Spreadsheet Grid
-          Table(
-            border: TableBorder.all(color: Colors.grey.withValues(alpha: 0.3)),
-            children: [
-              TableRow(
-                decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.1)),
-                children: const [
-                  Padding(padding: EdgeInsets.all(8), child: Text('#', style: TextStyle(fontWeight: FontWeight.bold))),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Topic', style: TextStyle(fontWeight: FontWeight.bold))),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Status', style: TextStyle(fontWeight: FontWeight.bold))),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Score', style: TextStyle(fontWeight: FontWeight.bold))),
-                ],
-              ),
-              const TableRow(
-                children: [
-                  Padding(padding: EdgeInsets.all(8), child: Text('1')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Unit 1 Overview')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Completed')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('95%')),
-                ],
-              ),
-              const TableRow(
-                children: [
-                  Padding(padding: EdgeInsets.all(8), child: Text('2')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Midterm Review')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Verified')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('92%')),
-                ],
-              ),
-              const TableRow(
-                children: [
-                  Padding(padding: EdgeInsets.all(8), child: Text('3')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Lab Solutions')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('Active')),
-                  Padding(padding: EdgeInsets.all(8), child: Text('88%')),
-                ],
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
+    );
+  }
+
+  Widget _buildWordDocViewer(bool isDark) {
+    return _buildOfficeDocumentCard(
+      isDark: isDark,
+      icon: Icons.description_rounded,
+      accentColor: Colors.blue.shade700,
+      formatLabel: 'Microsoft Word Document (.doc / .docx)',
+      appSuggestion: 'Microsoft Word or LibreOffice Writer',
+      actionLabel: 'Open / Download Word Document',
+    );
+  }
+
+  Widget _buildPresentationViewer(bool isDark) {
+    return _buildOfficeDocumentCard(
+      isDark: isDark,
+      icon: Icons.slideshow_rounded,
+      accentColor: Colors.orange.shade800,
+      formatLabel: 'PowerPoint Presentation (.ppt / .pptx)',
+      appSuggestion: 'PowerPoint, Google Slides, or LibreOffice Impress',
+      actionLabel: 'Open / Download Slides',
+    );
+  }
+
+  Widget _buildSpreadsheetViewer(bool isDark) {
+    return _buildOfficeDocumentCard(
+      isDark: isDark,
+      icon: Icons.table_chart_rounded,
+      accentColor: Colors.green.shade700,
+      formatLabel: 'Excel Spreadsheet (.xls / .xlsx)',
+      appSuggestion: 'Excel, Google Sheets, or LibreOffice Calc',
+      actionLabel: 'Open / Download Spreadsheet',
     );
   }
 

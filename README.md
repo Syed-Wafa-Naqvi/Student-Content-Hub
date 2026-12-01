@@ -38,12 +38,12 @@ Copy the example environment files before running:
 
 ---
 
-## 🔑 Default Credentials
+## 🔑 Accounts & Credentials
 
-| Role | Username / Identifier | Password | Notes |
-|---|---|---|---|
-| **Super Admin** | `admin` (or `admin@example.com`) | `admin1234` | Has access to Admin Hub, approvals, and report moderation |
-| **New Student** | Any student email | Minimum 8 chars | Register via 6-digit OTP (displayed in UI in dev mode) |
+| Role | Username / Identifier | Notes |
+|---|---|---|
+| **Super Admin** | Created via `python manage.py createsuperuser` | Has access to Admin Hub, approvals, and report moderation (set `role='admin'` and `is_approved=True` if created via CLI) |
+| **New Student** | Any student email | Minimum 8 chars (letters + numbers); register via 6-digit OTP |
 
 ---
 
@@ -90,7 +90,7 @@ Run tests to verify complete functionality:
 
 ### Frontend (Flutter)
 ```bash
-# Run all automated widget and integration tests (11/11 tests pass)
+# Run all automated widget and integration tests
 flutter test
 
 # Run static code analyzer (0 issues found)
@@ -99,11 +99,11 @@ flutter analyze
 
 ### Backend (Django)
 ```bash
-# Run all Django unit tests across authentication, resources, ratings, reports (23/23 tests pass)
+# Run all Django unit tests across authentication, resources, ratings, reports
 backend/env/bin/python backend/manage.py test authentication resources ratings reports
 
-# Run end-to-end API integration suite
-backend/env/bin/python backend/test_api.py
+# Run end-to-end API smoke suite (uses an isolated test database)
+backend/env/bin/python backend/smoke_api.py
 ```
 
 ---

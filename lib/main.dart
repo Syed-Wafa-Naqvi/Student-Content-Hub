@@ -373,8 +373,15 @@ class AuthService {
 
 final authServiceProvider = Provider<AuthService>((ref) => AuthService());
 
+final authExpiredSignalProvider = Provider<StreamController<void>>((ref) {
+  final controller = StreamController<void>.broadcast();
+  ref.onDispose(controller.close);
+  return controller;
+});
+
 final dioProvider = Provider<Dio>((ref) {
   final authService = ref.watch(authServiceProvider);
+  final authExpiredSignal = ref.watch(authExpiredSignalProvider);
   final dio = Dio(
     BaseOptions(
       baseUrl: getApiBaseUrl(),
@@ -403,7 +410,8 @@ final dioProvider = Provider<Dio>((ref) {
           if (!path.contains('auth/login') &&
               !path.contains('auth/token/refresh') &&
               !path.contains('auth/send-otp') &&
-              !path.contains('auth/verify-otp-register')) {
+              !path.contains('auth/verify-otp-register') &&
+              !path.contains('auth/register-admin')) {
             final refreshToken = await authService.getRefreshToken();
             if (refreshToken != null && refreshToken.isNotEmpty) {
               try {
@@ -415,8 +423,9 @@ final dioProvider = Provider<Dio>((ref) {
 
                 if (refreshRes.statusCode == 200 && refreshRes.data is Map) {
                   final refreshData = refreshRes.data as Map<String, dynamic>;
-                  final newAccess = refreshData['access']?.toString();
-                  final newRefresh = refreshData['refresh']?.toString();
+                  final nestedData = refreshData['data'] is Map ? refreshData['data'] as Map<String, dynamic> : null;
+                  final newAccess = (refreshData['access'] ?? nestedData?['access'])?.toString();
+                  final newRefresh = (refreshData['refresh'] ?? nestedData?['refresh'])?.toString();
 
                   if (newAccess != null && newAccess.isNotEmpty) {
                     await authService.saveTokens(
@@ -434,8 +443,11 @@ final dioProvider = Provider<Dio>((ref) {
                 // Token refresh failed; fall through to clearing storage
               }
             }
+            await authService.clear();
+            if (!authExpiredSignal.isClosed) {
+              authExpiredSignal.add(null);
+            }
           }
-          await authService.clear();
         }
         return handler.next(e);
       },
@@ -499,9 +511,23 @@ class AuthUser {
 class UserNotifier extends StateNotifier<AuthUser> {
   final AuthService _authService;
   final Dio _dio;
+  StreamSubscription<void>? _authExpiredSub;
 
-  UserNotifier(this._authService, this._dio) : super(AuthUser.unauthenticated()) {
+  UserNotifier(this._authService, this._dio, [Stream<void>? authExpiredStream]) : super(AuthUser.unauthenticated()) {
+    if (authExpiredStream != null) {
+      _authExpiredSub = authExpiredStream.listen((_) {
+        if (mounted) {
+          state = AuthUser.unauthenticated();
+        }
+      });
+    }
     checkAuthStatus();
+  }
+
+  @override
+  void dispose() {
+    _authExpiredSub?.cancel();
+    super.dispose();
   }
 
   Future<void> checkAuthStatus() async {
@@ -614,15 +640,28 @@ class UserNotifier extends StateNotifier<AuthUser> {
   }
 
   Future<void> logout() async {
+    try {
+      final refreshToken = await _authService.getRefreshToken();
+      if (refreshToken != null && refreshToken.isNotEmpty) {
+        await _dio
+            .post<dynamic>('auth/logout/', data: {'refresh': refreshToken})
+            .timeout(const Duration(seconds: 4));
+      }
+    } catch (_) {
+      // Best-effort server blacklist; always clear local session
+    }
     await _authService.clear();
-    state = AuthUser.unauthenticated();
+    if (mounted) {
+      state = AuthUser.unauthenticated();
+    }
   }
 }
 
 final userProvider = StateNotifierProvider<UserNotifier, AuthUser>((ref) {
   final authService = ref.watch(authServiceProvider);
   final dio = ref.watch(dioProvider);
-  return UserNotifier(authService, dio);
+  final authExpiredSignal = ref.watch(authExpiredSignalProvider);
+  return UserNotifier(authService, dio, authExpiredSignal.stream);
 });
 
 // -------------------------------------------------------------////////////////////////////////////////////////////////////////////
@@ -1561,7 +1600,9 @@ class MainAppScaffold extends ConsumerStatefulWidget {
 class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
   int _currentIndex = 0;
   List<dynamic> _resources = <dynamic>[];
+  List<dynamic> _allResources = <dynamic>[];
   bool _loadingResources = false;
+  String? _fetchError;
   String _activeSearchQuery = '';
   String _activeTypeFilter = 'all';
 
@@ -1607,8 +1648,42 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     } catch (_) {}
   }
 
+  List<dynamic> _extractResourceList(dynamic payload) {
+    if (payload is Map && payload['results'] is List) {
+      return (payload['results'] as List).toList();
+    } else if (payload is Map && payload['data'] is List) {
+      return (payload['data'] as List).toList();
+    } else if (payload is List) {
+      return payload.toList();
+    }
+    return <dynamic>[];
+  }
+
+  Future<void> _refreshAllResourcesSnapshot() async {
+    try {
+      final dio = ref.read(dioProvider);
+      final res = await dio.get<dynamic>('resources/');
+      if (res.statusCode == 200 && res.data != null) {
+        final list = _extractResourceList(res.data);
+        final count = (res.data is Map && res.data['count'] is num)
+            ? (res.data['count'] as num).toInt()
+            : list.length;
+        if (mounted) {
+          setState(() {
+            _allResources = list;
+            _globalVaultCount = count;
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _fetchResources([String? search, String? type]) async {
-    setState(() => _loadingResources = true);
+    setState(() {
+      _loadingResources = true;
+      _fetchError = null;
+    });
+    final bool isUnfiltered = (search == null || search.trim().isEmpty) && (type == null || type == 'all');
     try {
       final dio = ref.read(dioProvider);
       final params = <String, dynamic>{};
@@ -1625,32 +1700,25 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       }
       final res = await dio.get<dynamic>('resources/', queryParameters: params);
       if (res.statusCode == 200 && res.data != null) {
-        if (res.data is Map && res.data['results'] != null) {
-          _resources = (res.data['results'] as List).toList();
-          if (res.data['count'] != null) {
-            final c = (res.data['count'] as num).toInt();
-            if (search == null && type == null) {
-              _globalVaultCount = c;
-            } else if (_globalVaultCount == 0) {
-              _globalVaultCount = c;
-            }
-          }
-        } else if (res.data is Map && res.data['data'] != null) {
-          _resources = (res.data['data'] as List).toList();
-          if (res.data['count'] != null) {
-            _globalVaultCount = (res.data['count'] as num).toInt();
-          }
-        } else if (res.data is List) {
-          _resources = (res.data as List).toList();
-          if (search == null && type == null) {
-            _globalVaultCount = _resources.length;
-          }
-        }
-        if (_globalVaultCount == 0 && _resources.isNotEmpty) {
-          _globalVaultCount = _resources.length;
+        _resources = _extractResourceList(res.data);
+        final int? serverCount = (res.data is Map && res.data['count'] is num)
+            ? (res.data['count'] as num).toInt()
+            : null;
+        if (isUnfiltered) {
+          _allResources = List<dynamic>.from(_resources);
+          _globalVaultCount = serverCount ?? _resources.length;
+        } else if (_globalVaultCount == 0) {
+          _globalVaultCount = serverCount ?? _resources.length;
         }
       }
-    } catch (_) {}
+      if (!isUnfiltered && _allResources.isEmpty) {
+        await _refreshAllResourcesSnapshot();
+      }
+    } on DioException catch (e) {
+      _fetchError = extractApiErrorMessage(e.response?.data, fallback: 'Unable to load resources. Please try again.');
+    } catch (_) {
+      _fetchError = 'Unable to connect to the server.';
+    }
     if (mounted) setState(() => _loadingResources = false);
   }
 
@@ -1661,7 +1729,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => UploadNoteModal(
         onUploaded: () {
-          setState(() => _globalVaultCount++);
+          _refreshAllResourcesSnapshot();
           _fetchResources(_activeSearchQuery, _activeTypeFilter);
         },
       ),
@@ -1677,7 +1745,10 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         resource: resource,
         isBookmarked: _bookmarkedIds.contains(resource['id']),
         onBookmarkToggle: () => _toggleBookmark(resource['id'] as int),
-        onUpdated: () => _fetchResources(_activeSearchQuery, _activeTypeFilter),
+        onUpdated: () {
+          _refreshAllResourcesSnapshot();
+          _fetchResources(_activeSearchQuery, _activeTypeFilter);
+        },
         onDownloaded: () async {
           final resId = (resource['id'] as num?)?.toInt();
           if (resId != null) {
@@ -1708,11 +1779,12 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final workspaceResources = _allResources.isNotEmpty ? _allResources : _resources;
 
     final pages = [
       // 01 / Student Vault (Home Dashboard)
       VaultHomeScreen(
-        resources: _resources,
+        resources: _allResources.isNotEmpty ? _allResources : _resources,
         loading: _loadingResources,
         downloadsCount: _myDownloadsCount,
         globalVaultCount: _globalVaultCount,
@@ -1728,6 +1800,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       SearchFeedScreen(
         resources: _resources,
         loading: _loadingResources,
+        errorMessage: _fetchError,
         initialQuery: _activeSearchQuery,
         initialType: _activeTypeFilter,
         onFilterChanged: (query, type) {
@@ -1739,12 +1812,15 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       ),
       // 04 / Student Workspace (Stats & Tasks & Admin Hub)
       StudentWorkspaceScreen(
-        resources: _resources,
+        resources: workspaceResources,
         savedCount: _bookmarkedIds.length,
         downloadedCount: _myDownloadsCount,
         downloadedIds: _downloadedIds,
         onNoteTap: (res) => _openDocInspector(res),
-        onRefresh: () => _fetchResources(_activeSearchQuery, _activeTypeFilter),
+        onRefresh: () {
+          _refreshAllResourcesSnapshot();
+          _fetchResources(_activeSearchQuery, _activeTypeFilter);
+        },
         onFilterByCourse: (code) => _navigateToSearchWithFilter(code),
         onBrowseVault: () => setState(() => _currentIndex = 1),
       ),
@@ -2050,14 +2126,14 @@ class VaultHomeScreen extends StatelessWidget {
                   width: 1.5,
                 ),
               ),
-              child: const Column(
+              child: Column(
                 children: [
-                  Icon(Icons.file_upload_outlined, color: VaultColors.terracotta, size: 28),
-                  SizedBox(height: 6),
+                  const Icon(Icons.file_upload_outlined, color: VaultColors.terracotta, size: 28),
+                  const SizedBox(height: 6),
                   Text(
                     'Upload Note',
                     style: TextStyle(
-                      color: VaultColors.charcoal,
+                      color: isDark ? Colors.white : VaultColors.charcoal,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -2200,10 +2276,10 @@ class VaultHomeScreen extends StatelessWidget {
                             ],
                           ),
                           const Spacer(),
-                          const Text(
+                          Text(
                             'Computer Science',
                             style: TextStyle(
-                              color: VaultColors.charcoal,
+                              color: isDark ? Colors.white : VaultColors.charcoal,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                               height: 1.2,
@@ -2579,6 +2655,7 @@ class VaultHomeScreen extends StatelessWidget {
 class SearchFeedScreen extends StatefulWidget {
   final List<dynamic> resources;
   final bool loading;
+  final String? errorMessage;
   final String initialQuery;
   final String initialType;
   final void Function(String query, String type) onFilterChanged;
@@ -2588,6 +2665,7 @@ class SearchFeedScreen extends StatefulWidget {
     super.key,
     required this.resources,
     required this.loading,
+    this.errorMessage,
     required this.initialQuery,
     required this.initialType,
     required this.onFilterChanged,
@@ -2716,27 +2794,55 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
         Expanded(
           child: widget.loading
               ? const Center(child: CircularProgressIndicator(color: VaultColors.terracotta))
-              : widget.resources.isEmpty
+              : widget.errorMessage != null && widget.resources.isEmpty
                   ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.search_off_rounded, size: 60, color: VaultColors.mutedText.withValues(alpha: 0.5)),
-                          const SizedBox(height: 12),
-                          const Text('No study materials found.', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          const SizedBox(height: 4),
-                          const Text('Try adjusting your search terms or category.', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
-                        ],
+                      child: Padding(
+                        padding: const EdgeInsets.all(24.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.cloud_off_rounded, size: 56, color: Colors.red.withValues(alpha: 0.7)),
+                            const SizedBox(height: 12),
+                            Text(
+                              widget.errorMessage!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: VaultColors.terracotta,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () => widget.onFilterChanged(_searchCtrl.text.trim(), _selectedType),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Retry'),
+                            ),
+                          ],
+                        ),
                       ),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-                      itemCount: widget.resources.length,
-                      itemBuilder: (ctx, i) {
-                        final item = widget.resources[i] as Map<String, dynamic>;
-                        return _buildNoteFeedCard(item, isDark);
-                      },
-                    ),
+                  : widget.resources.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.search_off_rounded, size: 60, color: VaultColors.mutedText.withValues(alpha: 0.5)),
+                              const SizedBox(height: 12),
+                              const Text('No study materials found.', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                              const SizedBox(height: 4),
+                              const Text('Try adjusting your search terms or category.', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                            ],
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                          itemCount: widget.resources.length,
+                          itemBuilder: (ctx, i) {
+                            final item = widget.resources[i] as Map<String, dynamic>;
+                            return _buildNoteFeedCard(item, isDark);
+                          },
+                        ),
         ),
       ],
     );
@@ -3044,12 +3150,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
   }
 
   Future<void> _showCreateTaskDialog(BuildContext context, bool isDark) async {
-    final nameController = TextEditingController();
-    final searchController = TextEditingController();
-    Map<String, dynamic>? selectedNote;
-
     // 1. Gather all notes created by users from the feed (widget.resources)
-    List<Map<String, dynamic>> allNotes = [];
+    final List<Map<String, dynamic>> allNotes = [];
     for (final item in widget.resources) {
       if (item is Map) {
         allNotes.add(Map<String, dynamic>.from(item));
@@ -3079,226 +3181,40 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       } catch (_) {}
     }
 
-    if (allNotes.isNotEmpty) {
-      selectedNote = allNotes.first;
-    }
-
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (dlgContext) {
-        return StatefulBuilder(
-          builder: (ctx, setDlgState) {
-            final searchQuery = searchController.text.trim().toLowerCase();
-            final filteredNotes = allNotes.where((note) {
-              if (searchQuery.isEmpty) return true;
-              final t = (note['title']?.toString() ?? '').toLowerCase();
-              final c = (note['course_code']?.toString() ?? note['subject_code']?.toString() ?? '').toLowerCase();
-              final u = (note['uploader_name']?.toString() ?? '').toLowerCase();
-              return t.contains(searchQuery) || c.contains(searchQuery) || u.contains(searchQuery);
-            }).toList();
+      builder: (dlgContext) => _CreateStudyTaskDialog(
+        isDark: isDark,
+        allNotes: allNotes,
+        onCreateTask: (taskTitle, chosenNote) {
+          final noteTitle = chosenNote['title']?.toString() ?? 'Feed Note';
+          final courseCode = chosenNote['course_code']?.toString() ?? chosenNote['subject_code']?.toString() ?? 'GEN101';
+          final noteId = (chosenNote['id'] as num?)?.toInt();
 
-            final currentNote = (selectedNote != null && filteredNotes.contains(selectedNote))
-                ? selectedNote
-                : (filteredNotes.isNotEmpty ? filteredNotes.first : null);
+          final newTask = {
+            'id': 'task_${DateTime.now().millisecondsSinceEpoch}',
+            'title': taskTitle,
+            'note_id': noteId,
+            'note_title': noteTitle,
+            'course_code': courseCode,
+            'is_working': false,
+            'is_completed': false,
+            'created_at': DateTime.now().toIso8601String(),
+          };
 
-            return AlertDialog(
-              backgroundColor: isDark ? VaultColors.darkCard : VaultColors.creamCard,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: const Row(
-                children: [
-                  Icon(Icons.add_task_rounded, color: VaultColors.terracotta, size: 24),
-                  SizedBox(width: 8),
-                  Text('Create Study Task', style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold)),
-                ],
-              ),
-              content: SizedBox(
-                width: 440,
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Task Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: nameController,
-                        autofocus: true,
-                        decoration: InputDecoration(
-                          hintText: 'e.g. Chapter 4 Practice Problems',
-                          filled: true,
-                          fillColor: isDark ? VaultColors.darkBackground : Colors.white,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: isDark ? VaultColors.darkBorder : Colors.black12),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text('Search Note by Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      const SizedBox(height: 6),
-                      TextField(
-                        controller: searchController,
-                        onChanged: (_) => setDlgState(() {}),
-                        decoration: InputDecoration(
-                          hintText: 'Type to filter notes in real-time (e.g. A, Math)...',
-                          prefixIcon: const Icon(Icons.search, size: 20),
-                          suffixIcon: searchController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear, size: 18),
-                                  onPressed: () {
-                                    searchController.clear();
-                                    setDlgState(() {});
-                                  },
-                                )
-                              : null,
-                          filled: true,
-                          fillColor: isDark ? VaultColors.darkBackground : Colors.white,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: isDark ? VaultColors.darkBorder : Colors.black12),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text('Select Associated Note', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isDark ? VaultColors.darkBackground : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black26),
-                        ),
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<Map<String, dynamic>>(
-                            isExpanded: true,
-                            value: currentNote,
-                            hint: Text(
-                              allNotes.isEmpty
-                                  ? 'No notes available in feed yet'
-                                  : 'No notes match "${searchController.text}"',
-                              style: const TextStyle(fontSize: 13, color: VaultColors.mutedText),
-                            ),
-                            icon: const Icon(Icons.keyboard_arrow_down_rounded, color: VaultColors.terracotta),
-                            dropdownColor: isDark ? VaultColors.darkCard : Colors.white,
-                            items: filteredNotes.map((note) {
-                              final title = note['title']?.toString() ?? 'Untitled Note';
-                              final code = note['course_code']?.toString() ?? note['subject_code']?.toString() ?? 'GEN101';
-                              final uploader = note['uploader_name']?.toString();
-                              return DropdownMenuItem<Map<String, dynamic>>(
-                                value: note,
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: VaultColors.terracotta.withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        code,
-                                        style: const TextStyle(
-                                          color: VaultColors.terracotta,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                      ),
-                                    ),
-                                    if (uploader != null && uploader.isNotEmpty) ...[
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'by @$uploader',
-                                        style: const TextStyle(fontSize: 11, color: VaultColors.mutedText),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setDlgState(() => selectedNote = val);
-                              }
-                            },
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dlgContext).pop(),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: VaultColors.forestGreen,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () {
-                    final taskTitle = nameController.text.trim();
-                    if (taskTitle.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please enter a task name.')),
-                      );
-                      return;
-                    }
+          setState(() {
+            _studyTasks.insert(0, newTask);
+          });
+          _persistStudyTasks();
 
-                    if (currentNote == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Please select an uploaded note from the feed.')),
-                      );
-                      return;
-                    }
-
-                    final chosenNote = currentNote;
-                    final noteTitle = chosenNote['title']?.toString() ?? 'Feed Note';
-                    final courseCode = chosenNote['course_code']?.toString() ?? chosenNote['subject_code']?.toString() ?? 'GEN101';
-                    final noteId = (chosenNote['id'] as num?)?.toInt();
-
-                    final newTask = {
-                      'id': 'task_${DateTime.now().millisecondsSinceEpoch}',
-                      'title': taskTitle,
-                      'note_id': noteId,
-                      'note_title': noteTitle,
-                      'course_code': courseCode,
-                      'is_working': false,
-                      'is_completed': false,
-                      'created_at': DateTime.now().toIso8601String(),
-                    };
-
-                    setState(() {
-                      _studyTasks.insert(0, newTask);
-                    });
-                    _persistStudyTasks();
-                    Navigator.of(dlgContext).pop();
-
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Created task "$taskTitle"')),
-                    );
-                  },
-                  child: const Text('Create Task'),
-                ),
-              ],
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Created task "$taskTitle"')),
             );
-          },
-        );
-      },
+          }
+        },
+      ),
     );
   }
 
@@ -3401,8 +3317,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     final completedTasks = _studyTasks.where((t) => t['is_completed'] == true).toList();
 
     final totalStats = myUploads + widget.downloadedCount + widget.savedCount;
-    final uploadProgress = totalStats > 0 ? (myUploads / totalStats).clamp(0.1, 0.9) : 0.6;
-    final downloadProgress = totalStats > 0 ? (widget.downloadedCount / totalStats).clamp(0.1, 0.9) : 0.4;
+    final uploadProgress = totalStats > 0 ? (myUploads / totalStats).clamp(0.0, 1.0) : 0.0;
+    final downloadProgress = totalStats > 0 ? (widget.downloadedCount / totalStats).clamp(0.0, 1.0) : 0.0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -3668,13 +3584,22 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
 
           // ADMIN HUB: Pending Admin Approval Requests & Reported Resources (Only visible to Approved Admins)
           if (currentUser.isAdmin) ...[
-            const Row(
+            Row(
               children: [
-                Icon(Icons.security_rounded, color: VaultColors.terracotta, size: 20),
-                SizedBox(width: 8),
-                Text(
+                const Icon(Icons.security_rounded, color: VaultColors.terracotta, size: 20),
+                const SizedBox(width: 8),
+                const Text(
                   'Pending Admin Approvals',
                   style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  tooltip: 'Refresh Admin Hub',
+                  onPressed: () {
+                    _fetchPendingAdmins();
+                    _fetchReports();
+                  },
                 ),
               ],
             ),
@@ -4041,11 +3966,11 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Starting study review for $title ($code)...')),
                   );
-                  final noteId = task['note_id'];
+                  final noteId = (task['note_id'] as num?)?.toInt();
                   if (noteId != null) {
                     Map<String, dynamic>? found;
                     for (final r in widget.resources) {
-                      if (r is Map && r['id'] == noteId) {
+                      if (r is Map && (r['id'] as num?)?.toInt() == noteId) {
                         found = Map<String, dynamic>.from(r);
                         break;
                       }
@@ -4144,6 +4069,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
   String _selectedSemester = 'Semester 1';
   final _studentIdCtrl = TextEditingController();
   bool _saving = false;
+  bool _profileDirty = false;
 
   @override
   void initState() {
@@ -4191,12 +4117,20 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
             semester: _selectedSemester,
             studentId: _studentIdCtrl.text.trim(),
           );
+      _profileDirty = false;
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Profile updated successfully!')),
         );
       }
       widget.onProfileUpdated();
+    } on DioException catch (e) {
+      if (mounted) {
+        final msg = extractApiErrorMessage(e.response?.data, fallback: 'Failed to update profile.');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -4212,6 +4146,17 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final user = ref.watch(userProvider);
+    ref.listen<AuthUser>(userProvider, (prev, next) {
+      if (!_profileDirty && next.isAuthenticated && mounted) {
+        setState(() {
+          _firstCtrl.text = next.firstName;
+          _lastCtrl.text = next.lastName;
+          _selectedDepartment = normalizeDepartment(next.department);
+          _selectedSemester = normalizeSemester(next.semester);
+          _studentIdCtrl.text = next.studentId;
+        });
+      }
+    });
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
@@ -4240,7 +4185,14 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                           const SizedBox(height: 6),
                           Text('Account: ${user.email}', style: const TextStyle(fontSize: 12, color: VaultColors.mutedText)),
                           const SizedBox(height: 6),
-                          Text('Role: ${user.role.toUpperCase()} (Approved)', style: const TextStyle(fontSize: 12, color: VaultColors.forestGreen, fontWeight: FontWeight.bold)),
+                          Text(
+                            'Role: ${user.role.toUpperCase()} (${user.isApproved ? 'Approved' : 'Pending Approval'})',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: user.isApproved ? VaultColors.forestGreen : VaultColors.terracotta,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ],
                       ),
                       actions: [
@@ -4379,6 +4331,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                     Expanded(
                       child: TextField(
                         controller: _firstCtrl,
+                        onChanged: (_) => _profileDirty = true,
                         decoration: InputDecoration(
                           labelText: 'First Name',
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -4389,6 +4342,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                     Expanded(
                       child: TextField(
                         controller: _lastCtrl,
+                        onChanged: (_) => _profileDirty = true,
                         decoration: InputDecoration(
                           labelText: 'Last Name',
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -4432,7 +4386,12 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                     );
                   }).toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedDepartment = val);
+                    if (val != null) {
+                      setState(() {
+                        _selectedDepartment = val;
+                        _profileDirty = true;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
@@ -4452,12 +4411,18 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                     );
                   }).toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedSemester = val);
+                    if (val != null) {
+                      setState(() {
+                        _selectedSemester = val;
+                        _profileDirty = true;
+                      });
+                    }
                   },
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _studentIdCtrl,
+                  onChanged: (_) => _profileDirty = true,
                   decoration: InputDecoration(
                     labelText: 'Student ID',
                     prefixIcon: const Icon(Icons.badge_outlined),
@@ -4547,7 +4512,7 @@ class DocInspectorModal extends ConsumerStatefulWidget {
 }
 
 class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
-  int _userRating = 5;
+  int _userRating = 0;
 
   @override
   void initState() {
@@ -4559,6 +4524,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
   }
 
   Future<void> _submitRating(int stars) async {
+    final prevRating = _userRating;
     setState(() {
       _userRating = stars;
     });
@@ -4584,15 +4550,33 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
           );
         }
         widget.onUpdated();
-      } catch (_) {}
+      } catch (e) {
+        if (mounted) {
+          setState(() => _userRating = prevRating);
+          final msg = e is DioException
+              ? extractApiErrorMessage(e.response?.data, fallback: 'Could not submit rating.')
+              : 'Could not submit rating.';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(msg)),
+          );
+        }
+      }
     }
   }
 
   Future<void> _handleDownload() async {
-    widget.onDownloaded();
     final resId = widget.resource['id'];
-    String? dlUrl;
+    final fallbackUrl = widget.resource['file_url']?.toString() ??
+        widget.resource['file']?.toString() ??
+        widget.resource['latest_version']?['file_url']?.toString() ??
+        widget.resource['latest_version']?['file']?.toString();
+    final hasKnownFile = fallbackUrl != null && fallbackUrl.trim().isNotEmpty;
 
+    if (hasKnownFile) {
+      widget.onDownloaded();
+    }
+
+    String? dlUrl;
     try {
       final dio = ref.read(dioProvider);
       final res = await dio.get<dynamic>('resources/$resId/download/');
@@ -4603,10 +4587,11 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
       }
     } catch (_) {}
 
-    dlUrl ??= widget.resource['file_url']?.toString() ??
-        widget.resource['file']?.toString() ??
-        widget.resource['latest_version']?['file_url']?.toString() ??
-        widget.resource['latest_version']?['file']?.toString();
+    dlUrl ??= fallbackUrl;
+
+    if (!hasKnownFile && dlUrl != null && dlUrl.trim().isNotEmpty) {
+      widget.onDownloaded();
+    }
 
     if (mounted && dlUrl != null && dlUrl.trim().isNotEmpty) {
       await launchDownloadUrl(context, dlUrl.trim());
@@ -4652,125 +4637,27 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
   }
 
   void _showReportDialog() {
-    String selectedReason = 'inaccurate';
-    final detailsCtrl = TextEditingController();
-
     showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          title: const Text('Report Document'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Help maintain academic quality by reporting issues:', style: TextStyle(fontSize: 13, color: VaultColors.mutedText)),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: selectedReason,
-                  decoration: InputDecoration(
-                    labelText: 'Reason for report',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'inaccurate', child: Text('Inaccurate or Wrong Content')),
-                    DropdownMenuItem(value: 'inappropriate', child: Text('Inappropriate / Offensive')),
-                    DropdownMenuItem(value: 'copyright', child: Text('Copyright Infringement')),
-                    DropdownMenuItem(value: 'broken_file', child: Text('Corrupt or Unreadable File')),
-                    DropdownMenuItem(value: 'other', child: Text('Other Issue')),
-                  ],
-                  onChanged: (val) {
-                    if (val != null) setDlgState(() => selectedReason = val);
-                  },
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: detailsCtrl,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    labelText: 'Details / Description',
-                    hintText: 'Describe the issue...',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: VaultColors.terracotta,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                final nav = Navigator.of(ctx);
-                try {
-                  final dio = ref.read(dioProvider);
-                  await dio.post<dynamic>('reports/', data: {
-                    'resource': widget.resource['id'],
-                    'reason': selectedReason,
-                    'description': detailsCtrl.text.trim(),
-                  });
-                  nav.pop();
-                  messenger.showSnackBar(
-                    const SnackBar(content: Text('Report submitted. Administrators will review it.')),
-                  );
-                } catch (e) {
-                  messenger.showSnackBar(
-                    SnackBar(content: Text('Report error: $e')),
-                  );
-                }
-              },
-              child: const Text('Submit Report'),
-            ),
-          ],
-        ),
+      builder: (ctx) => _ReportDocumentDialog(
+        resourceId: widget.resource['id'],
+        dio: ref.read(dioProvider),
+        parentMessenger: ScaffoldMessenger.of(context),
       ),
     );
   }
 
   void _showEditDialog() {
-    final titleCtrl = TextEditingController(text: widget.resource['title']?.toString() ?? '');
-    final codeCtrl = TextEditingController(text: widget.resource['course_code']?.toString() ?? '');
-    final descCtrl = TextEditingController(text: widget.resource['description']?.toString() ?? '');
-
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit Document'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
-            TextField(controller: codeCtrl, decoration: const InputDecoration(labelText: 'Course Code')),
-            TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Description')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                final dio = ref.read(dioProvider);
-                await dio.patch<dynamic>('resources/${widget.resource['id']}/', data: {
-                  'title': titleCtrl.text.trim(),
-                  'course_code': codeCtrl.text.trim(),
-                  'description': descCtrl.text.trim(),
-                });
-                if (ctx.mounted) Navigator.pop(ctx);
-                widget.onUpdated();
-                if (mounted) Navigator.pop(context);
-              } catch (_) {}
-            },
-            child: const Text('Save'),
-          ),
-        ],
+      builder: (ctx) => _EditDocumentDialog(
+        resource: widget.resource,
+        dio: ref.read(dioProvider),
+        parentMessenger: ScaffoldMessenger.of(context),
+        onSaved: () {
+          widget.onUpdated();
+          if (mounted) Navigator.pop(context);
+        },
       ),
     );
   }
@@ -4786,13 +4673,22 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               try {
                 final dio = ref.read(dioProvider);
                 await dio.delete<dynamic>('resources/${widget.resource['id']}/');
                 if (ctx.mounted) Navigator.pop(ctx);
                 widget.onUpdated();
                 if (mounted) Navigator.pop(context);
-              } catch (_) {}
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Document deleted.')),
+                );
+              } on DioException catch (e) {
+                final msg = extractApiErrorMessage(e.response?.data, fallback: 'Delete failed.');
+                messenger.showSnackBar(SnackBar(content: Text(msg)));
+              } catch (e) {
+                messenger.showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+              }
             },
             child: const Text('Delete'),
           ),
@@ -4808,20 +4704,21 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     final title = widget.resource['title']?.toString() ?? 'Database Systems (CS302)';
     final courseCode = widget.resource['course_code']?.toString() ?? 'CS302';
     final desc = widget.resource['description']?.toString() ?? '$title Course Information and lecture summary.';
-    final uploaderId = widget.resource['uploader'] as int?;
+    final uploaderId = (widget.resource['uploader'] as num?)?.toInt();
     final uploaderName = widget.resource['uploader_username']?.toString() ?? widget.resource['uploader_name']?.toString() ?? 'Vault User';
     final isOwnerOrAdmin = (uploaderId == currentUser.id) || currentUser.isAdmin;
-
-    final fileName = widget.resource['file'] != null
-        ? widget.resource['file'].toString().split('/').last
-        : '${courseCode}_StudyGuide.pdf';
 
     final rawFileUrl = widget.resource['file_url']?.toString() ??
         widget.resource['file']?.toString() ??
         widget.resource['latest_version']?['file_url']?.toString() ??
         widget.resource['latest_version']?['file']?.toString();
+    final bool hasAttachedFile = rawFileUrl != null && rawFileUrl.trim().isNotEmpty;
 
-    final ext = (fileName.contains('.') ? fileName.split('.').last : 'pdf').toLowerCase();
+    final fileName = hasAttachedFile
+        ? rawFileUrl.trim().split('/').last
+        : 'No file attached';
+
+    final ext = (hasAttachedFile && fileName.contains('.') ? fileName.split('.').last : '').toLowerCase();
     final isImage = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].contains(ext);
     final isWord = ['doc', 'docx'].contains(ext);
     final isPpt = ['ppt', 'pptx'].contains(ext);
@@ -4829,7 +4726,9 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     final isPdf = ext == 'pdf';
 
     IconData fileIcon = Icons.insert_drive_file_rounded;
-    String fileTypeLabel = '${ext.toUpperCase()} File';
+    String fileTypeLabel = hasAttachedFile
+        ? (ext.isNotEmpty ? '${ext.toUpperCase()} File' : 'Document File')
+        : 'Metadata only';
     if (isImage) {
       fileIcon = Icons.image_rounded;
       fileTypeLabel = '${ext.toUpperCase()} Image';
@@ -4996,7 +4895,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        if (isImage && rawFileUrl != null && rawFileUrl.isNotEmpty) ...[
+                        if (isImage && hasAttachedFile) ...[
                           InkWell(
                             onTap: _openInternalViewer,
                             borderRadius: BorderRadius.circular(14),
@@ -5005,7 +4904,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(14),
                                   child: Image.network(
-                                    resolveMediaUrl(rawFileUrl),
+                                    resolveMediaUrl(rawFileUrl.trim()),
                                     height: 180,
                                     width: double.infinity,
                                     fit: BoxFit.cover,
@@ -5090,7 +4989,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       const SizedBox(height: 2),
-                                      Text(fileTypeLabel, style: const TextStyle(color: VaultColors.mutedText, fontSize: 12)),
+                                      Text('$courseCode • $fileTypeLabel', style: const TextStyle(color: VaultColors.mutedText, fontSize: 12)),
                                     ],
                                   ),
                                 ),
@@ -5372,8 +5271,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         widget.onUploaded();
       }
     } on DioException catch (e) {
-      final msg = e.response?.data?['message'] ?? 'Upload failed.';
-      setState(() => _errorMessage = msg.toString());
+      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Upload failed.');
+      setState(() => _errorMessage = msg);
     } catch (e) {
       setState(() => _errorMessage = 'Error: $e');
     } finally {
@@ -5528,6 +5427,16 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               ],
               onChanged: (v) => setState(() => _resourceType = v ?? 'lecture_note'),
             ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _descCtrl,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: 'Description (Optional)',
+                hintText: 'Topics covered, professor, or exam details...',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
             const SizedBox(height: 14),
 
             // File Picker Box
@@ -5588,6 +5497,438 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _CreateStudyTaskDialog extends StatefulWidget {
+  final bool isDark;
+  final List<Map<String, dynamic>> allNotes;
+  final void Function(String title, Map<String, dynamic> note) onCreateTask;
+
+  const _CreateStudyTaskDialog({
+    required this.isDark,
+    required this.allNotes,
+    required this.onCreateTask,
+  });
+
+  @override
+  State<_CreateStudyTaskDialog> createState() => _CreateStudyTaskDialogState();
+}
+
+class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
+  final _nameController = TextEditingController();
+  final _searchController = TextEditingController();
+  Map<String, dynamic>? _selectedNote;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.allNotes.isNotEmpty) {
+      _selectedNote = widget.allNotes.first;
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final searchQuery = _searchController.text.trim().toLowerCase();
+    final filteredNotes = widget.allNotes.where((note) {
+      if (searchQuery.isEmpty) return true;
+      final t = (note['title']?.toString() ?? '').toLowerCase();
+      final c = (note['course_code']?.toString() ?? note['subject_code']?.toString() ?? '').toLowerCase();
+      final u = (note['uploader_name']?.toString() ?? '').toLowerCase();
+      return t.contains(searchQuery) || c.contains(searchQuery) || u.contains(searchQuery);
+    }).toList();
+
+    final currentNote = (_selectedNote != null && filteredNotes.contains(_selectedNote))
+        ? _selectedNote
+        : (filteredNotes.isNotEmpty ? filteredNotes.first : null);
+
+    return AlertDialog(
+      backgroundColor: widget.isDark ? VaultColors.darkCard : VaultColors.creamCard,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Row(
+        children: [
+          Icon(Icons.add_task_rounded, color: VaultColors.terracotta, size: 24),
+          SizedBox(width: 8),
+          Text('Create Study Task', style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold)),
+        ],
+      ),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Task Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _nameController,
+                autofocus: true,
+                decoration: InputDecoration(
+                  hintText: 'e.g. Chapter 4 Practice Problems',
+                  filled: true,
+                  fillColor: widget.isDark ? VaultColors.darkBackground : Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: widget.isDark ? VaultColors.darkBorder : Colors.black12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Search Note by Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Type to filter notes in real-time (e.g. A, Math)...',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: widget.isDark ? VaultColors.darkBackground : Colors.white,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: widget.isDark ? VaultColors.darkBorder : Colors.black12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Select Associated Note', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                decoration: BoxDecoration(
+                  color: widget.isDark ? VaultColors.darkBackground : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: widget.isDark ? VaultColors.darkBorder : Colors.black26),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<Map<String, dynamic>>(
+                    isExpanded: true,
+                    value: currentNote,
+                    hint: Text(
+                      widget.allNotes.isEmpty
+                          ? 'No notes available in feed yet'
+                          : 'No notes match "${_searchController.text}"',
+                      style: const TextStyle(fontSize: 13, color: VaultColors.mutedText),
+                    ),
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded, color: VaultColors.terracotta),
+                    dropdownColor: widget.isDark ? VaultColors.darkCard : Colors.white,
+                    items: filteredNotes.map((note) {
+                      final title = note['title']?.toString() ?? 'Untitled Note';
+                      final code = note['course_code']?.toString() ?? note['subject_code']?.toString() ?? 'GEN101';
+                      final uploader = note['uploader_name']?.toString();
+                      return DropdownMenuItem<Map<String, dynamic>>(
+                        value: note,
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: VaultColors.terracotta.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                code,
+                                style: const TextStyle(
+                                  color: VaultColors.terracotta,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                            if (uploader != null && uploader.isNotEmpty) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                'by @$uploader',
+                                style: const TextStyle(fontSize: 11, color: VaultColors.mutedText),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setState(() => _selectedNote = val);
+                      }
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: VaultColors.forestGreen,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: () {
+            final taskTitle = _nameController.text.trim();
+            if (taskTitle.isEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Please enter a task name.')),
+              );
+              return;
+            }
+            if (currentNote == null) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Please select an uploaded note from the feed.')),
+              );
+              return;
+            }
+            widget.onCreateTask(taskTitle, currentNote);
+            Navigator.of(context).pop();
+          },
+          child: const Text('Create Task'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ReportDocumentDialog extends StatefulWidget {
+  final dynamic resourceId;
+  final Dio dio;
+  final ScaffoldMessengerState parentMessenger;
+
+  const _ReportDocumentDialog({
+    required this.resourceId,
+    required this.dio,
+    required this.parentMessenger,
+  });
+
+  @override
+  State<_ReportDocumentDialog> createState() => _ReportDocumentDialogState();
+}
+
+class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
+  String _selectedReason = 'inaccurate';
+  final _detailsCtrl = TextEditingController();
+  bool _submitting = false;
+
+  @override
+  void dispose() {
+    _detailsCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Report Document'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Help maintain academic quality by reporting issues:',
+              style: TextStyle(fontSize: 13, color: VaultColors.mutedText),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedReason,
+              decoration: InputDecoration(
+                labelText: 'Reason for report',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'inaccurate', child: Text('Inaccurate or Wrong Content')),
+                DropdownMenuItem(value: 'inappropriate', child: Text('Inappropriate / Offensive')),
+                DropdownMenuItem(value: 'copyright', child: Text('Copyright Infringement')),
+                DropdownMenuItem(value: 'broken_file', child: Text('Corrupt or Unreadable File')),
+                DropdownMenuItem(value: 'other', child: Text('Other Issue')),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => _selectedReason = val);
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _detailsCtrl,
+              maxLines: 3,
+              decoration: InputDecoration(
+                labelText: 'Details / Description',
+                hintText: 'Describe the issue...',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: VaultColors.terracotta,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _submitting
+              ? null
+              : () async {
+                  setState(() => _submitting = true);
+                  try {
+                    await widget.dio.post<dynamic>('reports/', data: {
+                      'resource': widget.resourceId,
+                      'reason': _selectedReason,
+                      'description': _detailsCtrl.text.trim(),
+                    });
+                    if (context.mounted) Navigator.of(context).pop();
+                    widget.parentMessenger.showSnackBar(
+                      const SnackBar(content: Text('Report submitted. Administrators will review it.')),
+                    );
+                  } on DioException catch (e) {
+                    final msg = extractApiErrorMessage(e.response?.data, fallback: 'Report submission failed.');
+                    widget.parentMessenger.showSnackBar(SnackBar(content: Text(msg)));
+                  } catch (e) {
+                    widget.parentMessenger.showSnackBar(SnackBar(content: Text('Report error: $e')));
+                  } finally {
+                    if (mounted) setState(() => _submitting = false);
+                  }
+                },
+          child: _submitting
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+              : const Text('Submit Report'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditDocumentDialog extends StatefulWidget {
+  final Map<String, dynamic> resource;
+  final Dio dio;
+  final ScaffoldMessengerState parentMessenger;
+  final VoidCallback onSaved;
+
+  const _EditDocumentDialog({
+    required this.resource,
+    required this.dio,
+    required this.parentMessenger,
+    required this.onSaved,
+  });
+
+  @override
+  State<_EditDocumentDialog> createState() => _EditDocumentDialogState();
+}
+
+class _EditDocumentDialogState extends State<_EditDocumentDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _codeCtrl;
+  late final TextEditingController _descCtrl;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _titleCtrl = TextEditingController(text: widget.resource['title']?.toString() ?? '');
+    _codeCtrl = TextEditingController(text: widget.resource['course_code']?.toString() ?? '');
+    _descCtrl = TextEditingController(text: widget.resource['description']?.toString() ?? '');
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _codeCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit Document'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(controller: _titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
+          TextField(controller: _codeCtrl, decoration: const InputDecoration(labelText: 'Course Code')),
+          TextField(controller: _descCtrl, decoration: const InputDecoration(labelText: 'Description')),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _saving
+              ? null
+              : () async {
+                  final title = _titleCtrl.text.trim();
+                  final code = _codeCtrl.text.trim().toUpperCase();
+                  if (title.isEmpty || code.isEmpty) {
+                    widget.parentMessenger.showSnackBar(
+                      const SnackBar(content: Text('Title and course code cannot be empty.')),
+                    );
+                    return;
+                  }
+                  setState(() => _saving = true);
+                  try {
+                    await widget.dio.patch<dynamic>('resources/${widget.resource['id']}/', data: {
+                      'title': title,
+                      'course_code': code,
+                      'description': _descCtrl.text.trim(),
+                    });
+                    if (context.mounted) Navigator.pop(context);
+                    widget.onSaved();
+                    widget.parentMessenger.showSnackBar(
+                      const SnackBar(content: Text('Document updated successfully.')),
+                    );
+                  } on DioException catch (e) {
+                    final msg = extractApiErrorMessage(e.response?.data, fallback: 'Update failed.');
+                    widget.parentMessenger.showSnackBar(SnackBar(content: Text(msg)));
+                  } catch (e) {
+                    widget.parentMessenger.showSnackBar(SnackBar(content: Text('Update failed: $e')));
+                  } finally {
+                    if (mounted) setState(() => _saving = false);
+                  }
+                },
+          child: _saving
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Save'),
+        ),
+      ],
     );
   }
 }
