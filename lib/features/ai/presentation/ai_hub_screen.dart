@@ -1,0 +1,1319 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:academia_sync/core/app_core.dart';
+import 'package:academia_sync/features/ai/ai_providers.dart';
+import 'package:academia_sync/features/ai/models/ai_models.dart';
+import 'package:academia_sync/features/ai/presentation/language_picker.dart';
+
+class AIHubScreen extends ConsumerStatefulWidget {
+  final List<dynamic> resources;
+  final Map<String, dynamic>? initialTutorResource;
+  final int initialTab;
+  final bool isActive;
+
+  const AIHubScreen({
+    super.key,
+    required this.resources,
+    this.initialTutorResource,
+    this.initialTab = 0,
+    this.isActive = true,
+  });
+
+  @override
+  ConsumerState<AIHubScreen> createState() => _AIHubScreenState();
+}
+
+class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  StudyLanguage _language = StudyLanguage.english;
+  final _customLangCtrl = TextEditingController();
+
+  // 1. Course Tutor state
+  Map<String, dynamic>? _selectedResource;
+  int? _tutorSessionId;
+  final List<ChatTurn> _tutorMessages = [];
+  final _tutorInputCtrl = TextEditingController();
+  bool _tutorLoading = false;
+  String _groundedContext = '';
+
+  // 2. Quizzes & Weak Topics state
+  final _quizTopicCtrl = TextEditingController();
+  final _quizCourseCtrl = TextEditingController(text: 'CS101');
+  bool _trackWeakTopics = false;
+  List<QuizQuestion> _quizQuestions = [];
+  int? _activeQuizId;
+  final Map<String, String> _mcqAnswers = {};
+  final Map<String, TextEditingController> _shortCtrls = {};
+  QuizGradeResult? _quizGrade;
+  bool _quizLoading = false;
+  List<Map<String, dynamic>> _weakTopics = [];
+  List<Map<String, dynamic>> _savedQuizzes = [];
+
+  // 3. Study Planner state
+  final _examCourseCtrl = TextEditingController();
+  final _examDateCtrl = TextEditingController();
+  final _deadlineCtrl = TextEditingController();
+  final _timetableCtrl = TextEditingController(text: 'Mon/Wed 10:00-12:00, Tue/Thu 14:00-16:00');
+  final List<Map<String, dynamic>> _examsList = [];
+  final List<Map<String, dynamic>> _deadlinesList = [];
+  List<Map<String, dynamic>> _studyPlans = [];
+  bool _plannerLoading = false;
+
+  // 4. Portal Helpdesk state
+  int? _helpdeskSessionId;
+  final List<ChatTurn> _helpdeskMessages = [];
+  final _helpdeskInputCtrl = TextEditingController();
+  bool _helpdeskLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this, initialIndex: widget.initialTab.clamp(0, 3));
+    if (widget.initialTutorResource != null) {
+      _selectedResource = widget.initialTutorResource;
+    } else if (widget.resources.isNotEmpty && widget.resources.first is Map) {
+      _selectedResource = Map<String, dynamic>.from(widget.resources.first as Map);
+    }
+    _loadInitialData();
+  }
+
+  @override
+  void didUpdateWidget(covariant AIHubScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // When leaving the AI Hub page, clear active threads so revisiting opens a fresh new chat.
+    if (oldWidget.isActive && !widget.isActive) {
+      _resetTutorChat();
+      _resetHelpdeskChat();
+    }
+
+    final reopened = !oldWidget.isActive && widget.isActive;
+    final resourceChanged = widget.initialTutorResource != null &&
+        widget.initialTutorResource?['id'] != oldWidget.initialTutorResource?['id'];
+
+    if (resourceChanged || (reopened && widget.initialTutorResource != null)) {
+      _selectedResource = widget.initialTutorResource;
+      _groundedContext = '';
+      _resetTutorChat();
+      _loadSelectedResourceContext();
+      _tabController.animateTo(0);
+    } else if (_selectedResource == null && widget.resources.isNotEmpty && widget.resources.first is Map) {
+      _selectedResource = Map<String, dynamic>.from(widget.resources.first as Map);
+      _loadSelectedResourceContext();
+    }
+
+    if (widget.initialTab != oldWidget.initialTab || (reopened && widget.initialTab != _tabController.index)) {
+      _tabController.animateTo(widget.initialTab.clamp(0, 3));
+    }
+  }
+
+  void _resetTutorChat() {
+    _tutorSessionId = null;
+    _tutorMessages.clear();
+    _tutorInputCtrl.clear();
+  }
+
+  void _resetHelpdeskChat() {
+    _helpdeskSessionId = null;
+    _helpdeskMessages.clear();
+    _helpdeskInputCtrl.clear();
+  }
+
+  String _sessionTitleFromPrompt(String prompt, {String prefix = ''}) {
+    final clean = prompt.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final base = prefix.isNotEmpty ? '$prefix: $clean' : clean;
+    if (base.length <= 60) return base;
+    return '${base.substring(0, 57)}...';
+  }
+
+  List<ChatTurn> _parseSessionMessages(dynamic rawMessages) {
+    return (rawMessages as List? ?? const <dynamic>[])
+        .whereType<Map<dynamic, dynamic>>()
+        .map((m) => ChatTurn(
+              role: m['role']?.toString() ?? 'user',
+              content: m['content']?.toString() ?? '',
+              pageRef: (m['page_ref'] as num?)?.toInt(),
+            ))
+        .toList();
+  }
+
+  void _restoreSessionFromHistory(Map<String, dynamic> session, String mode) {
+    final msgs = _parseSessionMessages(session['messages']);
+    final sessionId = (session['id'] as num?)?.toInt();
+    setState(() {
+      if (mode == 'tutor') {
+        _tutorSessionId = sessionId;
+        _tutorMessages
+          ..clear()
+          ..addAll(msgs);
+        final resId = (session['resource'] as num?)?.toInt();
+        if (resId != null) {
+          final match = widget.resources
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .where((r) => (r['id'] as num?)?.toInt() == resId)
+              .firstOrNull;
+          if (match != null) {
+            _selectedResource = match;
+            _groundedContext = '';
+            _loadSelectedResourceContext();
+          }
+        }
+      } else {
+        _helpdeskSessionId = sessionId;
+        _helpdeskMessages
+          ..clear()
+          ..addAll(msgs);
+      }
+    });
+  }
+
+  Future<void> _openChatHistorySheet({required String mode}) async {
+    final isTutor = mode == 'tutor';
+    final future = ref.read(aiRepositoryProvider).fetchTutorSessions(mode: mode);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+        return Container(
+          height: MediaQuery.of(sheetCtx).size.height * 0.68,
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+          decoration: BoxDecoration(
+            color: isDark ? VaultColors.darkBackground : VaultColors.cream,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.history_rounded, color: VaultColors.terracotta),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isTutor ? 'Tutor Chat History' : 'Helpdesk Chat History',
+                      style: const TextStyle(fontFamily: 'serif', fontSize: 19, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(sheetCtx).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: FutureBuilder<List<Map<String, dynamic>>>(
+                  future: future,
+                  builder: (ctx, snap) {
+                    if (snap.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator(color: VaultColors.terracotta));
+                    }
+                    if (snap.hasError) {
+                      return Center(
+                        child: Text(
+                          formatUserFacingAIError(snap.error!, contextTag: 'ChatHistory'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: VaultColors.mutedText),
+                        ),
+                      );
+                    }
+                    final sessions = snap.data ?? const [];
+                    if (sessions.isEmpty) {
+                      return const Center(
+                        child: Text(
+                          'No saved conversations yet. Start a new chat anytime!',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: VaultColors.mutedText),
+                        ),
+                      );
+                    }
+                    return ListView.separated(
+                      itemCount: sessions.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (ctx, idx) {
+                        final session = sessions[idx];
+                        final rawMsgs = (session['messages'] as List? ?? const <dynamic>[])
+                            .whereType<Map<dynamic, dynamic>>()
+                            .toList();
+                        final preview = rawMsgs.isNotEmpty
+                            ? (rawMsgs.first['content']?.toString() ?? '')
+                            : 'Empty conversation';
+                        final course = session['course_code']?.toString() ?? '';
+                        final title = session['title']?.toString() ??
+                            (isTutor ? 'Course Tutor Session' : 'Portal Helpdesk');
+
+                        return Card(
+                          color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: VaultColors.terracotta.withValues(alpha: 0.14),
+                              child: Icon(
+                                isTutor ? Icons.psychology_alt_outlined : Icons.support_agent_rounded,
+                                color: VaultColors.terracotta,
+                                size: 20,
+                              ),
+                            ),
+                            title: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                            subtitle: Text(
+                              '${course.isNotEmpty ? '$course • ' : ''}${rawMsgs.length} msgs — $preview',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () {
+                              Navigator.of(sheetCtx).pop();
+                              _restoreSessionFromHistory(session, mode);
+                            },
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _customLangCtrl.dispose();
+    _tutorInputCtrl.dispose();
+    _quizTopicCtrl.dispose();
+    _quizCourseCtrl.dispose();
+    _examCourseCtrl.dispose();
+    _examDateCtrl.dispose();
+    _deadlineCtrl.dispose();
+    _timetableCtrl.dispose();
+    _helpdeskInputCtrl.dispose();
+    for (final c in _shortCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _loadInitialData() async {
+    await Future.wait([
+      _loadSelectedResourceContext(),
+      _loadQuizzesAndWeakTopics(),
+      _loadStudyPlans(),
+    ]);
+  }
+
+  Future<void> _loadSelectedResourceContext() async {
+    final id = (_selectedResource?['id'] as num?)?.toInt();
+    if (id == null) return;
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final data = await repo.fetchResourceContent(id);
+      if (mounted) setState(() => _groundedContext = data.fullText);
+    } catch (_) {}
+  }
+
+  Future<void> _loadQuizzesAndWeakTopics() async {
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final quizzes = await repo.fetchQuizzes();
+      final weak = await repo.fetchWeakTopics();
+      if (mounted) {
+        setState(() {
+          _savedQuizzes = quizzes;
+          _weakTopics = weak;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadStudyPlans() async {
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final plans = await repo.fetchStudyPlans();
+      if (mounted) setState(() => _studyPlans = plans);
+    } catch (_) {}
+  }
+
+  Future<StudyLanguage?> _resolveLanguageForPrompt(String prompt) async {
+    if (detectAmbiguousUrduPrompt(prompt)) {
+      final chosen = await showUrduScriptChoiceDialog(context);
+      if (chosen == null) return null;
+      setState(() => _language = chosen);
+      return chosen;
+    }
+    return _language;
+  }
+
+  Future<void> _sendTutorMessage([String? preset]) async {
+    final text = (preset ?? _tutorInputCtrl.text).trim();
+    if (text.isEmpty || _tutorLoading) return;
+
+    final lang = await _resolveLanguageForPrompt(text);
+    if (lang == null) return;
+
+    if (preset == null) _tutorInputCtrl.clear();
+    setState(() {
+      _tutorMessages.add(ChatTurn(role: 'user', content: text));
+      _tutorLoading = true;
+    });
+
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final ai = ref.read(vaultAiServiceProvider);
+
+      final resId = (_selectedResource?['id'] as num?)?.toInt();
+      final resTitle = _selectedResource?['title']?.toString() ?? 'General Study Material';
+      final courseCode = _selectedResource?['course_code']?.toString() ?? 'GENERAL';
+
+      if (resId != null && _groundedContext.isEmpty) {
+        await _loadSelectedResourceContext();
+      }
+
+      if (_tutorSessionId == null) {
+        final created = await repo.createTutorSession(
+          resourceId: resId,
+          courseCode: courseCode,
+          mode: 'tutor',
+          title: _sessionTitleFromPrompt(text, prefix: courseCode),
+          language: lang.code,
+        );
+        _tutorSessionId = (created['id'] as num?)?.toInt();
+      }
+
+      if (_tutorSessionId != null) {
+        await repo.addTutorMessage(
+          sessionId: _tutorSessionId!,
+          role: 'user',
+          content: text,
+          language: lang.code,
+        );
+      }
+
+      final reply = await ai.askGroundedTutor(
+        courseCode: courseCode,
+        documentTitle: resTitle,
+        groundedContext: _groundedContext.isNotEmpty
+            ? _groundedContext
+            : 'Resource: $resTitle ($courseCode)\nDescription: ${_selectedResource?['description'] ?? ''}',
+        history: _tutorMessages.length > 1 ? _tutorMessages.sublist(0, _tutorMessages.length - 1) : const [],
+        question: text,
+        language: lang,
+        customLanguage: _customLangCtrl.text.trim(),
+      );
+
+      if (_tutorSessionId != null) {
+        await repo.addTutorMessage(
+          sessionId: _tutorSessionId!,
+          role: 'assistant',
+          content: reply,
+          language: lang.code,
+        );
+      }
+
+      if (mounted) {
+        setState(() {
+          _tutorMessages.add(ChatTurn(role: 'assistant', content: reply));
+          _tutorLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _tutorMessages.add(ChatTurn(role: 'assistant', content: formatUserFacingAIError(e, contextTag: 'CourseTutor')));
+          _tutorLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _sendHelpdeskMessage([String? preset]) async {
+    final text = (preset ?? _helpdeskInputCtrl.text).trim();
+    if (text.isEmpty || _helpdeskLoading) return;
+
+    final lang = await _resolveLanguageForPrompt(text);
+    if (lang == null) return;
+
+    if (preset == null) _helpdeskInputCtrl.clear();
+    setState(() {
+      _helpdeskMessages.add(ChatTurn(role: 'user', content: text));
+      _helpdeskLoading = true;
+    });
+
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final ai = ref.read(vaultAiServiceProvider);
+
+      if (_helpdeskSessionId == null) {
+        final created = await repo.createTutorSession(
+          mode: 'helpdesk',
+          title: _sessionTitleFromPrompt(text),
+          language: lang.code,
+        );
+        _helpdeskSessionId = (created['id'] as num?)?.toInt();
+      }
+
+      if (_helpdeskSessionId != null) {
+        await repo.addTutorMessage(
+          sessionId: _helpdeskSessionId!,
+          role: 'user',
+          content: text,
+          language: lang.code,
+        );
+      }
+
+      final reply = await ai.askPortalHelpdesk(
+        history: _helpdeskMessages.length > 1 ? _helpdeskMessages.sublist(0, _helpdeskMessages.length - 1) : const [],
+        question: text,
+        language: lang,
+        customLanguage: _customLangCtrl.text.trim(),
+      );
+
+      if (_helpdeskSessionId != null) {
+        await repo.addTutorMessage(
+          sessionId: _helpdeskSessionId!,
+          role: 'assistant',
+          content: reply,
+          language: lang.code,
+        );
+      }
+
+      if (mounted) {
+        setState(() {
+          _helpdeskMessages.add(ChatTurn(role: 'assistant', content: reply));
+          _helpdeskLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _helpdeskMessages.add(ChatTurn(role: 'assistant', content: formatUserFacingAIError(e, contextTag: 'Helpdesk')));
+          _helpdeskLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _generateCustomQuiz() async {
+    final topic = _quizTopicCtrl.text.trim().isNotEmpty
+        ? _quizTopicCtrl.text.trim()
+        : (_selectedResource?['title']?.toString() ?? 'General Review');
+    final course = _quizCourseCtrl.text.trim().isNotEmpty
+        ? _quizCourseCtrl.text.trim().toUpperCase()
+        : (_selectedResource?['course_code']?.toString() ?? 'GEN101');
+
+    setState(() {
+      _quizLoading = true;
+      _quizGrade = null;
+      _mcqAnswers.clear();
+    });
+
+    try {
+      final ai = ref.read(vaultAiServiceProvider);
+      final repo = ref.read(aiRepositoryProvider);
+      final source = _groundedContext.isNotEmpty ? _groundedContext : 'Topic: $topic\nCourse: $course';
+      final qs = await ai.generatePracticeQuiz(
+        topicOrTitle: topic,
+        courseCode: course,
+        sourceText: source,
+        language: _language,
+        customLanguage: _customLangCtrl.text.trim(),
+      );
+      final saved = await repo.saveQuiz(
+        resourceId: (_selectedResource?['id'] as num?)?.toInt(),
+        courseCode: course,
+        title: '$course: $topic',
+        language: _language.code,
+        trackWeakTopics: _trackWeakTopics,
+        questions: qs,
+      );
+      for (final c in _shortCtrls.values) {
+        c.dispose();
+      }
+      _shortCtrls.clear();
+      for (final q in qs) {
+        if (q.type == 'short') _shortCtrls[q.id] = TextEditingController();
+      }
+      await _loadQuizzesAndWeakTopics();
+      if (mounted) {
+        setState(() {
+          _quizQuestions = qs;
+          _activeQuizId = (saved['id'] as num?)?.toInt();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(formatUserFacingAIError(e, contextTag: 'QuizGrade'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _quizLoading = false);
+    }
+  }
+
+  Future<void> _submitCustomQuiz() async {
+    if (_quizQuestions.isEmpty) return;
+    setState(() => _quizLoading = true);
+    try {
+      final answers = <String, String>{};
+      for (final q in _quizQuestions) {
+        answers[q.id] = q.type == 'short' ? (_shortCtrls[q.id]?.text.trim() ?? '') : (_mcqAnswers[q.id] ?? '');
+      }
+      final ai = ref.read(vaultAiServiceProvider);
+      final repo = ref.read(aiRepositoryProvider);
+      final grade = await ai.gradeQuizAttempt(
+        questions: _quizQuestions,
+        userAnswers: answers,
+        language: _language,
+        customLanguage: _customLangCtrl.text.trim(),
+      );
+      if (_activeQuizId != null) {
+        await repo.submitQuizAttempt(
+          quizId: _activeQuizId!,
+          answers: answers,
+          gradeResult: grade,
+          trackWeakTopics: _trackWeakTopics,
+        );
+      }
+      await _loadQuizzesAndWeakTopics();
+      if (mounted) setState(() => _quizGrade = grade);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(formatUserFacingAIError(e, contextTag: 'QuizGrade'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _quizLoading = false);
+    }
+  }
+
+  Future<void> _generateStudyPlan() async {
+    if (_examsList.isEmpty && _deadlinesList.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add at least one exam date or assignment deadline first.')),
+      );
+      return;
+    }
+    setState(() => _plannerLoading = true);
+    try {
+      final ai = ref.read(vaultAiServiceProvider);
+      final repo = ref.read(aiRepositoryProvider);
+      final timetable = _timetableCtrl.text
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      final notes = widget.resources.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+
+      final generated = await ai.buildStudyPlan(
+        exams: _examsList,
+        deadlines: _deadlinesList,
+        timetable: timetable,
+        catalogNotes: notes,
+        language: _language,
+        customLanguage: _customLangCtrl.text.trim(),
+      );
+
+      await repo.saveStudyPlan(
+        title: generated.title,
+        examDates: _examsList,
+        deadlines: _deadlinesList,
+        timetable: timetable,
+        language: _language.code,
+        aiAdvice: generated.aiAdvice,
+        items: generated.items,
+      );
+      await _loadStudyPlans();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(formatUserFacingAIError(e, contextTag: 'StudyPlanner'))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _plannerLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.auto_awesome_rounded, color: VaultColors.terracotta, size: 26),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'AI Study Hub',
+                      style: TextStyle(fontFamily: 'serif', fontSize: 25, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: VaultColors.forestGreen.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'Firebase AI',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: VaultColors.forestGreen),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              StudyLanguageSelector(
+                selected: _language,
+                customController: _customLangCtrl,
+                onChanged: (lang) => setState(() => _language = lang),
+              ),
+            ],
+          ),
+        ),
+        TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          labelColor: VaultColors.terracotta,
+          indicatorColor: VaultColors.terracotta,
+          tabs: const [
+            Tab(icon: Icon(Icons.psychology_alt_outlined, size: 18), text: '24/7 Tutor'),
+            Tab(icon: Icon(Icons.quiz_outlined, size: 18), text: 'Quizzes'),
+            Tab(icon: Icon(Icons.event_note_outlined, size: 18), text: 'Study Planner'),
+            Tab(icon: Icon(Icons.support_agent_rounded, size: 18), text: 'Helpdesk'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildTutorTab(isDark),
+              _buildQuizzesTab(isDark),
+              _buildPlannerTab(isDark),
+              _buildHelpdeskTab(isDark),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTutorTab(bool isDark) {
+    final resourceItems = widget.resources.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+    final selectedId = (_selectedResource?['id'] as num?)?.toInt();
+    final currentMatch = resourceItems.where((r) => (r['id'] as num?)?.toInt() == selectedId).firstOrNull;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<int>(
+                  isExpanded: true,
+                  initialValue: currentMatch != null ? selectedId : null,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Ground Tutor in Syllabus / Note',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  items: resourceItems.map((r) {
+                    final id = (r['id'] as num).toInt();
+                    return DropdownMenuItem<int>(
+                      value: id,
+                      child: Text(
+                        '${r['course_code'] ?? ''} • ${r['title'] ?? ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    if (val == null) return;
+                    final found = resourceItems.firstWhere((r) => (r['id'] as num).toInt() == val);
+                    setState(() {
+                      _selectedResource = found;
+                      _groundedContext = '';
+                      _tutorSessionId = null;
+                      _tutorMessages.clear();
+                    });
+                    _loadSelectedResourceContext();
+                  },
+                ),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.45)),
+                  foregroundColor: VaultColors.terracotta,
+                ),
+                onPressed: () => _openChatHistorySheet(mode: 'tutor'),
+                icon: const Icon(Icons.history_rounded, size: 17),
+                label: const Text('History', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+              IconButton(
+                tooltip: 'New Chat',
+                icon: const Icon(Icons.add_comment_outlined, color: VaultColors.terracotta),
+                onPressed: () => setState(_resetTutorChat),
+              ),
+            ],
+          ),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              ActionChip(
+                label: const Text('Guide me step-by-step', style: TextStyle(fontSize: 12)),
+                onPressed: () => _sendTutorMessage('Guide me step-by-step through the main concept in this document.'),
+              ),
+              const SizedBox(width: 6),
+              ActionChip(
+                label: const Text('Explain in Urdu', style: TextStyle(fontSize: 12)),
+                onPressed: () => _sendTutorMessage('Kindly explain the key concept of this note in Urdu.'),
+              ),
+              const SizedBox(width: 6),
+              ActionChip(
+                label: const Text('Check my understanding', style: TextStyle(fontSize: 12)),
+                onPressed: () => _sendTutorMessage('Ask me one practice question from this reading and wait for my attempt.'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Expanded(
+          child: _tutorMessages.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Ask any concept question! Your 24/7 Course Tutor stays grounded in the selected lecture note and guides you step by step.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: VaultColors.mutedText),
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  itemCount: _tutorMessages.length,
+                  itemBuilder: (ctx, i) => _buildChatBubble(_tutorMessages[i], isDark),
+                ),
+        ),
+        if (_tutorLoading) const LinearProgressIndicator(color: VaultColors.terracotta),
+        _buildChatInput(
+          controller: _tutorInputCtrl,
+          hint: 'Ask your tutor step-by-step (or request Roman / Nastaliq Urdu)...',
+          onSend: () => _sendTutorMessage(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuizzesTab(bool isDark) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _quizCourseCtrl,
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: 'Course Code',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _quizTopicCtrl,
+            decoration: InputDecoration(
+              isDense: true,
+              labelText: 'Topic / Exam Focus (or uses selected note)',
+              hintText: 'e.g. Binary Search Trees, Normalization, Neural Nets',
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Track my weak topics', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+            subtitle: const Text('Only recorded if you opt in.', style: TextStyle(fontSize: 12)),
+            value: _trackWeakTopics,
+            activeTrackColor: VaultColors.forestGreen.withValues(alpha: 0.5),
+            activeThumbColor: VaultColors.forestGreen,
+            onChanged: (v) => setState(() => _trackWeakTopics = v),
+          ),
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+            onPressed: _quizLoading ? null : _generateCustomQuiz,
+            icon: const Icon(Icons.auto_awesome, size: 18),
+            label: const Text('Generate Custom Practice Test'),
+          ),
+          if (_quizLoading)
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: VaultColors.terracotta))),
+          if (_quizQuestions.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            ..._quizQuestions.map((q) {
+              final fb = _quizGrade?.perQuestion.where((p) => p.questionId == q.id).firstOrNull;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: fb == null ? (isDark ? VaultColors.darkBorder : Colors.black12) : (fb.isCorrect ? VaultColors.forestGreen : Colors.red),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${q.id}. ${q.question}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    if (q.type == 'mcq' && q.options.isNotEmpty)
+                      ...q.options.map((opt) {
+                        final sel = _mcqAnswers[q.id] == opt;
+                        return InkWell(
+                          onTap: () => setState(() => _mcqAnswers[q.id] = opt),
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: sel ? VaultColors.terracotta.withValues(alpha: 0.15) : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: sel ? VaultColors.terracotta : Colors.grey.withValues(alpha: 0.3)),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(sel ? Icons.radio_button_checked : Icons.radio_button_off, size: 16, color: VaultColors.terracotta),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text(opt, style: const TextStyle(fontSize: 13))),
+                              ],
+                            ),
+                          ),
+                        );
+                      })
+                    else
+                      TextField(
+                        controller: _shortCtrls[q.id],
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          hintText: 'Write your answer/solution for AI feedback...',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    if (fb != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        '${fb.isCorrect ? "Correct" : "Needs Work"}: ${fb.feedback}',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fb.isCorrect ? VaultColors.forestGreen : Colors.red.shade700),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: VaultColors.forestGreen, foregroundColor: Colors.white),
+              onPressed: _quizLoading ? null : _submitCustomQuiz,
+              child: const Text('Submit Solution & Get Feedback'),
+            ),
+            if (_quizGrade != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: VaultColors.forestGreen.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Score: ${_quizGrade!.score} / ${_quizGrade!.totalQuestions}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    const SizedBox(height: 4),
+                    StudyLocalizedText(_quizGrade!.overallFeedback, language: _language),
+                  ],
+                ),
+              ),
+            ],
+          ],
+          if (_weakTopics.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Opt-in Weak Topics', style: TextStyle(fontFamily: 'serif', fontSize: 17, fontWeight: FontWeight.bold)),
+                TextButton(
+                  onPressed: () async {
+                    await ref.read(aiRepositoryProvider).clearWeakTopics();
+                    _loadQuizzesAndWeakTopics();
+                  },
+                  child: const Text('Clear All', style: TextStyle(color: Colors.red, fontSize: 12)),
+                ),
+              ],
+            ),
+            ..._weakTopics.map((wt) {
+              final resolved = wt['is_resolved'] == true;
+              return Card(
+                color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                child: ListTile(
+                  leading: Icon(resolved ? Icons.check_circle : Icons.track_changes, color: resolved ? VaultColors.forestGreen : VaultColors.terracotta),
+                  title: Text('${wt['course_code']} • ${wt['topic']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: Text('Missed ${wt['miss_count']}x — ${wt['last_feedback'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                  trailing: IconButton(
+                    icon: Icon(resolved ? Icons.undo : Icons.check, size: 18),
+                    onPressed: () async {
+                      await ref.read(aiRepositoryProvider).toggleWeakTopicResolved((wt['id'] as num).toInt());
+                      _loadQuizzesAndWeakTopics();
+                    },
+                  ),
+                ),
+              );
+            }),
+          ],
+          if (_savedQuizzes.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text('Saved Practice Quizzes (${_savedQuizzes.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: VaultColors.mutedText)),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPlannerTab(bool isDark) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Build AI Revision Schedule', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _examCourseCtrl,
+                        decoration: InputDecoration(isDense: true, labelText: 'Exam Course', hintText: 'CS201', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _examDateCtrl,
+                        decoration: InputDecoration(isDense: true, labelText: 'Exam Date', hintText: '2026-12-18', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle, color: VaultColors.terracotta),
+                      onPressed: () {
+                        if (_examCourseCtrl.text.trim().isEmpty || _examDateCtrl.text.trim().isEmpty) return;
+                        setState(() {
+                          _examsList.add({'course': _examCourseCtrl.text.trim().toUpperCase(), 'date': _examDateCtrl.text.trim()});
+                          _examCourseCtrl.clear();
+                          _examDateCtrl.clear();
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                if (_examsList.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    children: _examsList
+                        .asMap()
+                        .entries
+                        .map((e) => Chip(
+                              label: Text('${e.value['course']} (${e.value['date']})', style: const TextStyle(fontSize: 11)),
+                              onDeleted: () => setState(() => _examsList.removeAt(e.key)),
+                            ))
+                        .toList(),
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _deadlineCtrl,
+                        decoration: InputDecoration(isDense: true, labelText: 'Assignment Deadline', hintText: 'AI301 Report - Dec 14', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.add_circle, color: VaultColors.forestGreen),
+                      onPressed: () {
+                        if (_deadlineCtrl.text.trim().isEmpty) return;
+                        setState(() {
+                          _deadlinesList.add({'title': _deadlineCtrl.text.trim()});
+                          _deadlineCtrl.clear();
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                if (_deadlinesList.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    children: _deadlinesList
+                        .asMap()
+                        .entries
+                        .map((e) => Chip(
+                              label: Text('${e.value['title']}', style: const TextStyle(fontSize: 11)),
+                              onDeleted: () => setState(() => _deadlinesList.removeAt(e.key)),
+                            ))
+                        .toList(),
+                  ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _timetableCtrl,
+                  decoration: InputDecoration(isDense: true, labelText: 'Class Timetable Slots (comma separated)', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                  onPressed: _plannerLoading ? null : _generateStudyPlan,
+                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                  label: const Text('Generate & Save Revision Plan'),
+                ),
+              ],
+            ),
+          ),
+          if (_plannerLoading)
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: VaultColors.terracotta))),
+          const SizedBox(height: 14),
+          ..._studyPlans.map((plan) {
+            final planId = (plan['id'] as num).toInt();
+            final items = (plan['items'] as List? ?? []).whereType<Map<dynamic, dynamic>>().toList();
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(plan['title']?.toString() ?? 'Study Plan', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                        onPressed: () async {
+                          await ref.read(aiRepositoryProvider).deleteStudyPlan(planId);
+                          _loadStudyPlans();
+                        },
+                      ),
+                    ],
+                  ),
+                  if ((plan['ai_advice']?.toString() ?? '').isNotEmpty) ...[
+                    Text(plan['ai_advice'].toString(), style: const TextStyle(fontSize: 12.5, color: VaultColors.mutedText)),
+                    const SizedBox(height: 8),
+                  ],
+                  ...items.map((item) {
+                    final itemId = (item['id'] as num).toInt();
+                    final done = item['is_completed'] == true;
+                    return CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: done,
+                      activeColor: VaultColors.forestGreen,
+                      title: Text(
+                        '${item['course_code'] ?? ''} • ${item['topic'] ?? ''}',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, decoration: done ? TextDecoration.lineThrough : null),
+                      ),
+                      subtitle: Text('${item['scheduled_date'] ?? ''} (${item['time_slot'] ?? ''})', style: const TextStyle(fontSize: 11.5)),
+                      onChanged: (v) async {
+                        await ref.read(aiRepositoryProvider).toggleStudyPlanItem(itemId, v ?? false);
+                        _loadStudyPlans();
+                      },
+                    );
+                  }),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHelpdeskTab(bool isDark) {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: Row(
+            children: [
+              const Icon(Icons.support_agent_rounded, color: VaultColors.terracotta, size: 20),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Portal Helpdesk',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                ),
+              ),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.45)),
+                  foregroundColor: VaultColors.terracotta,
+                ),
+                onPressed: () => _openChatHistorySheet(mode: 'helpdesk'),
+                icon: const Icon(Icons.history_rounded, size: 17),
+                label: const Text('History', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+              IconButton(
+                tooltip: 'New Helpdesk Chat',
+                icon: const Icon(Icons.add_comment_outlined, color: VaultColors.terracotta),
+                onPressed: () => setState(_resetHelpdeskChat),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ActionChip(
+                  label: const Text('How do I upload a note?', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _sendHelpdeskMessage('How do I upload a note and what file formats are allowed?'),
+                ),
+                const SizedBox(width: 6),
+                ActionChip(
+                  label: const Text('Why duplicate 409 error?', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _sendHelpdeskMessage('What does duplicate file detection mean when uploading?'),
+                ),
+                const SizedBox(width: 6),
+                ActionChip(
+                  label: const Text('Help in Urdu', style: TextStyle(fontSize: 12)),
+                  onPressed: () => _sendHelpdeskMessage('Portal ki main features Urdu mein samjha dein.'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: _helpdeskMessages.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Ask anything about Student Vault features — OTP signup, uploads, 20MB limits, reporting, bookmarks, or admin approvals.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: VaultColors.mutedText),
+                    ),
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  itemCount: _helpdeskMessages.length,
+                  itemBuilder: (ctx, i) => _buildChatBubble(_helpdeskMessages[i], isDark),
+                ),
+        ),
+        if (_helpdeskLoading) const LinearProgressIndicator(color: VaultColors.forestGreen),
+        _buildChatInput(
+          controller: _helpdeskInputCtrl,
+          hint: 'Ask Portal Helpdesk...',
+          onSend: () => _sendHelpdeskMessage(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildChatBubble(ChatTurn turn, bool isDark) {
+    final isUser = turn.role == 'user';
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        constraints: const BoxConstraints(maxWidth: 520),
+        decoration: BoxDecoration(
+          color: isUser
+              ? VaultColors.terracotta
+              : (isDark ? VaultColors.darkCard : VaultColors.creamCard),
+          borderRadius: BorderRadius.circular(16),
+          border: isUser ? null : Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
+        ),
+        child: StudyLocalizedText(
+          turn.content,
+          language: isUser ? StudyLanguage.english : _language,
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: isUser ? Colors.white : (isDark ? Colors.white : VaultColors.charcoal),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChatInput({
+    required TextEditingController controller,
+    required String hint,
+    required VoidCallback onSend,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              onSubmitted: (_) => onSend(),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: hint,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(20)),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          CircleAvatar(
+            backgroundColor: VaultColors.terracotta,
+            child: IconButton(
+              icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+              onPressed: onSend,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

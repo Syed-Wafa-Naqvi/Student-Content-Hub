@@ -47,6 +47,9 @@ dependencies:
   syncfusion_flutter_pdfviewer: ^33.2.13
   flutter_pdfview: ^1.4.5
   url_launcher: ^6.3.3
+  firebase_core: ^5.2.0
+  firebase_ai: ^5.2.0
+  firebase_app_check: ^0.5.2
 
 dev_dependencies:
   flutter_test:

@@ -1,0 +1,538 @@
+import logging
+from django.db import transaction
+from django.db.models import F, Q
+from django.shortcuts import get_object_or_404
+from rest_framework import generics, permissions, status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from core_project.permissions import IsPlatformAdmin
+from reports.models import Report, ReportStatus
+from resources.models import Course, Resource
+
+from .extractor import extract_resource_content
+from .models import (
+    AIErrorLog,
+    AIStudyArtifact,
+    AdminAIInsight,
+    PracticeQuiz,
+    QuizAttempt,
+    StudyPlan,
+    StudyPlanItem,
+    TutorMessage,
+    TutorSession,
+    WeakTopic,
+)
+from .serializers import (
+    AIErrorLogSerializer,
+    AIStudyArtifactSerializer,
+    AdminAIInsightSerializer,
+    PracticeQuizSerializer,
+    QuizAttemptSerializer,
+    StudyPlanItemSerializer,
+    StudyPlanSerializer,
+    TutorMessageSerializer,
+    TutorSessionSerializer,
+    WeakTopicSerializer,
+)
+
+logger = logging.getLogger('ai_assistant')
+
+
+def _anonymized_resource_meta(resource: Resource) -> dict:
+    return {
+        'id': resource.id,
+        'title': resource.title,
+        'description': resource.description,
+        'course_code': resource.course_code or (resource.course.code if resource.course_id else ''),
+        'department': resource.department,
+        'semester': resource.semester,
+        'resource_type': resource.resource_type,
+        'average_rating': float(resource.average_rating),
+        'download_count': resource.download_count,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def resource_content_view(request, pk):
+    """
+    Returns anonymized extracted text (full or single page) for AI summarization,
+    tutoring, translation, and quiz generation. Never returns uploader PII.
+    """
+    resource = get_object_or_404(Resource.objects.select_related('course'), pk=pk)
+    cache = extract_resource_content(resource)
+    page_param = request.query_params.get('page')
+    pages = cache.pages_json or []
+
+    selected_page = None
+    if page_param and str(page_param).isdigit():
+        page_num = int(page_param)
+        selected_page = next((p for p in pages if p.get('page') == page_num), None)
+
+    latest = resource.versions.order_by('-version_number').first()
+    file_url = request.build_absolute_uri(latest.file.url) if (latest and latest.file) else ''
+
+    return Response({
+        'success': True,
+        'resource': _anonymized_resource_meta(resource),
+        'file_type': cache.file_type,
+        'file_url': file_url,
+        'total_pages': cache.total_pages,
+        'extraction_status': cache.extraction_status,
+        'pages': [selected_page] if selected_page is not None else pages,
+        'full_text': selected_page.get('text', '') if selected_page is not None else cache.full_text,
+    })
+
+
+class ResourceArtifactListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk):
+        resource = get_object_or_404(Resource, pk=pk)
+        qs = AIStudyArtifact.objects.filter(
+            resource=resource,
+        ).filter(Q(user=request.user) | Q(is_shared=True))
+
+        artifact_type = request.query_params.get('artifact_type')
+        language = request.query_params.get('language')
+        page = request.query_params.get('page_number')
+        if artifact_type:
+            qs = qs.filter(artifact_type=artifact_type)
+        if language:
+            qs = qs.filter(language=language)
+        if page and str(page).isdigit():
+            qs = qs.filter(page_number=int(page))
+
+        serializer = AIStudyArtifactSerializer(qs, many=True)
+        return Response({'success': True, 'data': serializer.data})
+
+    def post(self, request, pk):
+        resource = get_object_or_404(Resource, pk=pk)
+        payload = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        payload['resource'] = resource.id
+        payload.setdefault('course_code', resource.course_code)
+
+        serializer = AIStudyArtifactSerializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        artifact, _ = AIStudyArtifact.objects.update_or_create(
+            user=request.user,
+            resource=resource,
+            artifact_type=data['artifact_type'],
+            language=data.get('language', 'en'),
+            page_number=data.get('page_number'),
+            defaults={
+                'course_code': data.get('course_code', resource.course_code),
+                'title': data.get('title', resource.title),
+                'content_text': data.get('content_text', ''),
+                'content_json': data.get('content_json', {}),
+                'is_shared': False,
+            },
+        )
+        return Response(
+            {'success': True, 'data': AIStudyArtifactSerializer(artifact).data},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def course_past_papers_context_view(request, course_code):
+    """
+    Aggregates anonymized extracted text across past papers and lecture notes
+    for the requested course code to power Exam Pattern & High-Yield Topic Radar.
+    """
+    code = course_code.strip().upper()
+    resources = Resource.objects.filter(
+        Q(course_code__iexact=code) | Q(course__code__iexact=code)
+    ).order_by('-created_at')[:12]
+
+    papers_context = []
+    for res in resources:
+        cache = extract_resource_content(res)
+        papers_context.append({
+            **_anonymized_resource_meta(res),
+            'excerpt': (cache.full_text or res.description or '')[:3500],
+        })
+
+    cached_radar = AIStudyArtifact.objects.filter(
+        user=request.user,
+        course_code__iexact=code,
+        artifact_type=AIStudyArtifact.ArtifactType.EXAM_PATTERN,
+    ).first()
+
+    return Response({
+        'success': True,
+        'course_code': code,
+        'resources': papers_context,
+        'cached_radar': AIStudyArtifactSerializer(cached_radar).data if cached_radar else None,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def save_course_exam_pattern_view(request, course_code):
+    code = course_code.strip().upper()
+    artifact, _ = AIStudyArtifact.objects.update_or_create(
+        user=request.user,
+        resource=None,
+        course_code=code,
+        artifact_type=AIStudyArtifact.ArtifactType.EXAM_PATTERN,
+        language=request.data.get('language', 'en'),
+        page_number=None,
+        defaults={
+            'title': f'{code} Exam Pattern Radar',
+            'content_text': request.data.get('content_text', ''),
+            'content_json': request.data.get('content_json', {}),
+            'is_shared': False,
+        },
+    )
+    return Response({'success': True, 'data': AIStudyArtifactSerializer(artifact).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def ai_search_context_view(request):
+    """
+    Returns anonymized catalog summaries & excerpts for Firebase AI semantic ranking.
+    """
+    resources = Resource.objects.select_related('course').order_by('-average_rating', '-download_count')[:40]
+    items = []
+    for res in resources:
+        cache = ResourceTextCache.objects.filter(resource=res).first()
+        snippet = ''
+        if cache and cache.full_text:
+            snippet = cache.full_text[:400]
+        items.append({
+            **_anonymized_resource_meta(res),
+            'snippet': snippet,
+        })
+    return Response({'success': True, 'items': items})
+
+
+# -------------------------------------------------------------
+# Private Tutor & Portal Helpdesk Sessions
+# -------------------------------------------------------------
+class TutorSessionListCreateView(generics.ListCreateAPIView):
+    serializer_class = TutorSessionSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        qs = TutorSession.objects.filter(user=self.request.user).prefetch_related('messages')
+        mode = self.request.query_params.get('mode')
+        if mode:
+            qs = qs.filter(mode=mode)
+        return qs
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class TutorSessionDetailView(generics.RetrieveDestroyAPIView):
+    serializer_class = TutorSessionSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return TutorSession.objects.filter(user=self.request.user).prefetch_related('messages')
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def tutor_session_add_message_view(request, pk):
+    session = get_object_or_404(TutorSession, pk=pk, user=request.user)
+    serializer = TutorMessageSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    msg = serializer.save(session=session)
+    if request.data.get('language'):
+        session.language = request.data['language']
+    session.save(update_fields=['language', 'updated_at'])
+    return Response({'success': True, 'data': TutorMessageSerializer(msg).data}, status=status.HTTP_201_CREATED)
+
+
+# -------------------------------------------------------------
+# Private Practice Quizzes & Opt-in Weak Topics
+# -------------------------------------------------------------
+class PracticeQuizListCreateView(generics.ListCreateAPIView):
+    serializer_class = PracticeQuizSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return PracticeQuiz.objects.filter(user=self.request.user).prefetch_related('attempts')
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+class PracticeQuizDetailView(generics.RetrieveDestroyAPIView):
+    serializer_class = PracticeQuizSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return PracticeQuiz.objects.filter(user=self.request.user).prefetch_related('attempts')
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def quiz_submit_attempt_view(request, pk):
+    quiz = get_object_or_404(PracticeQuiz, pk=pk, user=request.user)
+    serializer = QuizAttemptSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    attempt = serializer.save(quiz=quiz, user=request.user)
+
+    # Strictly update WeakTopic ONLY when the user explicitly opted in on this quiz or request
+    should_track = bool(request.data.get('track_weak_topics', quiz.track_weak_topics))
+    weak_topics_input = request.data.get('weak_topics') or []
+    if should_track and isinstance(weak_topics_input, list):
+        for wt in weak_topics_input:
+            topic_name = str(wt.get('topic', '')).strip()[:200] if isinstance(wt, dict) else str(wt).strip()[:200]
+            feedback = str(wt.get('feedback', '')).strip() if isinstance(wt, dict) else ''
+            if not topic_name:
+                continue
+            obj, created = WeakTopic.objects.get_or_create(
+                user=request.user,
+                course_code=quiz.course_code or 'GENERAL',
+                topic=topic_name,
+                defaults={'miss_count': 1, 'last_feedback': feedback, 'is_resolved': False},
+            )
+            if not created:
+                WeakTopic.objects.filter(pk=obj.pk).update(
+                    miss_count=F('miss_count') + 1,
+                    last_feedback=feedback or obj.last_feedback,
+                    is_resolved=False,
+                )
+
+    return Response({'success': True, 'data': QuizAttemptSerializer(attempt).data}, status=status.HTTP_201_CREATED)
+
+
+class WeakTopicListView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        topics = WeakTopic.objects.filter(user=request.user)
+        return Response({'success': True, 'data': WeakTopicSerializer(topics, many=True).data})
+
+    def delete(self, request):
+        WeakTopic.objects.filter(user=request.user).delete()
+        return Response({'success': True, 'message': 'Weak topics cleared.'})
+
+
+@api_view(['POST', 'DELETE'])
+@permission_classes([permissions.IsAuthenticated])
+def weak_topic_detail_view(request, pk):
+    topic = get_object_or_404(WeakTopic, pk=pk, user=request.user)
+    if request.method == 'DELETE':
+        topic.delete()
+        return Response({'success': True})
+    topic.is_resolved = not topic.is_resolved
+    topic.save(update_fields=['is_resolved', 'updated_at'])
+    return Response({'success': True, 'data': WeakTopicSerializer(topic).data})
+
+
+# -------------------------------------------------------------
+# Private AI Study Planner
+# -------------------------------------------------------------
+class StudyPlanListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        plans = StudyPlan.objects.filter(user=request.user).prefetch_related('items')
+        return Response({'success': True, 'data': StudyPlanSerializer(plans, many=True).data})
+
+    def post(self, request):
+        plan_serializer = StudyPlanSerializer(data=request.data)
+        plan_serializer.is_valid(raise_exception=True)
+        raw_items = request.data.get('items') or []
+
+        with transaction.atomic():
+            plan = plan_serializer.save(user=request.user)
+            for item in raw_items:
+                if not isinstance(item, dict):
+                    continue
+                item_ser = StudyPlanItemSerializer(data=item)
+                if item_ser.is_valid():
+                    item_ser.save(plan=plan)
+
+        plan.refresh_from_db()
+        return Response({'success': True, 'data': StudyPlanSerializer(plan).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['DELETE'])
+@permission_classes([permissions.IsAuthenticated])
+def study_plan_delete_view(request, pk):
+    plan = get_object_or_404(StudyPlan, pk=pk, user=request.user)
+    plan.delete()
+    return Response({'success': True})
+
+
+@api_view(['PATCH'])
+@permission_classes([permissions.IsAuthenticated])
+def study_plan_item_toggle_view(request, pk):
+    item = get_object_or_404(StudyPlanItem, pk=pk, plan__user=request.user)
+    is_completed = request.data.get('is_completed')
+    item.is_completed = bool(is_completed) if is_completed is not None else not item.is_completed
+    item.save(update_fields=['is_completed'])
+    return Response({'success': True, 'data': StudyPlanItemSerializer(item).data})
+
+
+# -------------------------------------------------------------
+# Admin-Only AI Insights (Report Triage & Catalog Audit)
+# -------------------------------------------------------------
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
+def admin_moderation_context_view(request):
+    reports = Report.objects.filter(status=ReportStatus.PENDING).select_related('resource').order_by('-created_at')
+    items = []
+    for rep in reports:
+        cache = extract_resource_content(rep.resource)
+        insight = AdminAIInsight.objects.filter(report=rep).first()
+        items.append({
+            'report_id': rep.id,
+            'reason': rep.reason,
+            'details': rep.details or rep.description,
+            'resource': _anonymized_resource_meta(rep.resource),
+            'extraction_status': cache.extraction_status,
+            'text_excerpt': (cache.full_text or '')[:3500],
+            'insight': AdminAIInsightSerializer(insight).data if insight else None,
+        })
+    return Response({'success': True, 'items': items})
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
+def admin_save_report_insight_view(request, report_id):
+    report = get_object_or_404(Report, pk=report_id)
+    insight, _ = AdminAIInsight.objects.update_or_create(
+        report=report,
+        defaults={
+            'kind': AdminAIInsight.InsightKind.REPORT_TRIAGE,
+            'resource': None,
+            'severity': str(request.data.get('severity', 'medium'))[:20],
+            'recommended_action': str(request.data.get('recommended_action', 'review'))[:50],
+            'summary': str(request.data.get('summary', '')),
+            'draft_admin_note': str(request.data.get('draft_admin_note', '')),
+            'analyzed_by': request.user,
+        },
+    )
+    if request.data.get('apply_note') and insight.draft_admin_note:
+        report.admin_notes = insight.draft_admin_note
+        report.save(update_fields=['admin_notes', 'updated_at'])
+        insight.applied = True
+        insight.save(update_fields=['applied'])
+
+    return Response({'success': True, 'data': AdminAIInsightSerializer(insight).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
+def admin_catalog_audit_context_view(request):
+    resources = Resource.objects.select_related('course').order_by('-created_at')[:40]
+    items = []
+    for res in resources:
+        cache = extract_resource_content(res)
+        insight = AdminAIInsight.objects.filter(resource=res, kind=AdminAIInsight.InsightKind.CATALOG_AUDIT).first()
+        items.append({
+            'resource': _anonymized_resource_meta(res),
+            'extraction_status': cache.extraction_status,
+            'text_excerpt': (cache.full_text or '')[:2000],
+            'insight': AdminAIInsightSerializer(insight).data if insight else None,
+        })
+    return Response({'success': True, 'items': items})
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
+def admin_save_catalog_audit_view(request, resource_id):
+    resource = get_object_or_404(Resource, pk=resource_id)
+    insight, _ = AdminAIInsight.objects.update_or_create(
+        resource=resource,
+        kind=AdminAIInsight.InsightKind.CATALOG_AUDIT,
+        defaults={
+            'report': None,
+            'severity': str(request.data.get('severity', 'low'))[:20],
+            'recommended_action': str(request.data.get('recommended_action', 'update_metadata'))[:50],
+            'summary': str(request.data.get('summary', '')),
+            'suggested_department': str(request.data.get('suggested_department', ''))[:100],
+            'suggested_semester': str(request.data.get('suggested_semester', ''))[:50],
+            'suggested_course_code': str(request.data.get('suggested_course_code', ''))[:50].upper(),
+            'suggested_description': str(request.data.get('suggested_description', '')),
+            'suggested_tags_json': request.data.get('suggested_tags_json') or [],
+            'applied': False,
+            'analyzed_by': request.user,
+        },
+    )
+    return Response({'success': True, 'data': AdminAIInsightSerializer(insight).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
+def admin_apply_catalog_audit_view(request, resource_id):
+    resource = get_object_or_404(Resource, pk=resource_id)
+    insight = get_object_or_404(
+        AdminAIInsight,
+        resource=resource,
+        kind=AdminAIInsight.InsightKind.CATALOG_AUDIT,
+    )
+    if insight.suggested_department:
+        resource.department = insight.suggested_department
+    if insight.suggested_semester:
+        resource.semester = insight.suggested_semester
+    if insight.suggested_course_code:
+        code = insight.suggested_course_code.strip().upper()
+        course_obj, _ = Course.objects.get_or_create(
+            code=code,
+            defaults={'name': f'Course {code}', 'department': resource.department},
+        )
+        resource.course = course_obj
+        resource.course_code = course_obj.code
+        resource.subject_code = course_obj.code
+    if insight.suggested_description and not resource.description.strip():
+        resource.description = insight.suggested_description
+    resource.save()
+
+    insight.applied = True
+    insight.save(update_fields=['applied'])
+
+    return Response({
+        'success': True,
+        'resource': _anonymized_resource_meta(resource),
+        'insight': AdminAIInsightSerializer(insight).data,
+    })
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def ai_report_error_log_view(request):
+    context_tag = str(request.data.get('context_tag', 'VaultAI'))[:100].strip() or 'VaultAI'
+    platform = str(request.data.get('platform', ''))[:40].strip()
+    error_message = str(request.data.get('error_message', '')).strip()[:2000]
+    stack_trace = str(request.data.get('stack_trace', '')).strip()[:4000]
+
+    if not error_message:
+        return Response({'success': False, 'message': 'error_message is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    entry = AIErrorLog.objects.create(
+        user=request.user,
+        context_tag=context_tag,
+        platform=platform,
+        error_message=error_message,
+        stack_trace=stack_trace,
+    )
+    logger.error(
+        'Client AI error [%s] user_id=%s platform=%s: %s',
+        context_tag,
+        request.user.id,
+        platform or 'unknown',
+        error_message,
+    )
+    return Response({'success': True, 'data': AIErrorLogSerializer(entry).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
+def admin_error_logs_view(request):
+    logs = AIErrorLog.objects.select_related('user').order_by('-created_at')[:40]
+    return Response({'success': True, 'items': AIErrorLogSerializer(logs, many=True).data})
+

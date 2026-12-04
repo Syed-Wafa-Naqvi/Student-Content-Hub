@@ -6,18 +6,166 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:academia_sync/main.dart';
+import 'package:academia_sync/features/ai/ai_providers.dart';
+import 'package:academia_sync/features/ai/models/ai_models.dart';
+import 'package:academia_sync/features/ai/presentation/admin_ai_panel.dart';
+import 'package:academia_sync/features/ai/presentation/ai_hub_screen.dart';
+import 'package:academia_sync/features/ai/presentation/ai_study_studio_sheet.dart';
+import 'package:academia_sync/features/ai/presentation/page_summary_sheet.dart';
+import 'package:academia_sync/features/ai/services/firebase_ai_service.dart';
 import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
 
 class MockDioAdapter implements HttpClientAdapter {
+  bool _reportAnalyzed = false;
+  bool _catalogAudited = false;
+  final List<Map<String, dynamic>> recordedErrorLogs = [];
+
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
-    return ResponseBody.fromString(
-      jsonEncode({
+    final path = options.path;
+    final method = options.method.toUpperCase();
+    Map<String, dynamic> payload = {
+      'success': true,
+      'message': 'OK',
+      'data': <dynamic>[],
+      'results': <dynamic>[],
+    };
+
+    if (path.contains('ai/resources/') && path.endsWith('/content/')) {
+      payload = {
+        'resource': {
+          'id': 101,
+          'title': 'Calculus III Comprehensive Lecture Notes',
+          'description': 'Multivariable calculus notes with worked problems.',
+          'course_code': 'MATH201',
+          'department': 'Computer Science',
+          'semester': 'Semester 3',
+          'resource_type': 'lecture_note',
+        },
+        'file_type': 'pdf',
+        'file_url': 'http://127.0.0.1:8000/media/sample.pdf',
+        'total_pages': 2,
+        'extraction_status': 'ok',
+        'pages': [
+          {'page': 1, 'text': 'Page 1 covers partial derivatives and gradients.'},
+          {'page': 2, 'text': 'Page 2 covers double integrals and Jacobians.'},
+        ],
+        'full_text': 'Page 1 covers partial derivatives and gradients.\nPage 2 covers double integrals and Jacobians.',
+      };
+    } else if (path.endsWith('ai/tutor/sessions/') && method == 'GET') {
+      payload = {
+        'results': [
+          {
+            'id': 9001,
+            'title': 'MATH201: Previous question',
+            'course_code': 'MATH201',
+            'resource': 101,
+            'messages': [
+              {'role': 'user', 'content': 'Old archived tutor prompt'},
+              {'role': 'assistant', 'content': 'Old archived tutor answer'},
+            ],
+          }
+        ],
+      };
+    } else if (path.endsWith('ai/tutor/sessions/') && method == 'POST') {
+      payload = {
         'success': true,
-        'message': 'OK',
-        'data': <dynamic>[],
-        'results': <dynamic>[],
-      }),
+        'data': {'id': 9001, 'messages': <dynamic>[]},
+      };
+    } else if (path.endsWith('ai/quizzes/') && method == 'POST') {
+      payload = {
+        'success': true,
+        'data': {'id': 7001},
+      };
+    } else if (path.contains('ai/admin/moderation-context/')) {
+      payload = {
+        'items': [
+          {
+            'report_id': 41,
+            'reason': 'wrong_course',
+            'details': 'Uploaded under MATH201 instead of CS201',
+            'resource': {'id': 101, 'title': 'Calculus III Notes', 'course_code': 'MATH201'},
+            'text_excerpt': 'Binary search trees and AVL rotations.',
+            'insight': _reportAnalyzed
+                ? {
+                    'severity': 'medium',
+                    'recommended_action': 'retag',
+                    'summary': 'Mismatch between title and excerpt.',
+                    'draft_admin_note': 'Retag resource to CS201.',
+                  }
+                : null,
+          }
+        ],
+      };
+    } else if (path.contains('ai/admin/catalog-audit/')) {
+      payload = {
+        'items': [
+          {
+            'resource': {
+              'id': 101,
+              'title': 'Calculus III Notes',
+              'department': 'IT',
+              'semester': 'Semester 1',
+              'course_code': 'MATH201',
+              'description': '',
+            },
+            'text_excerpt': 'Gradients and multivariable integration.',
+            'insight': _catalogAudited
+                ? {
+                    'suggested_department': 'Computer Science',
+                    'suggested_semester': 'Semester 3',
+                    'suggested_course_code': 'MATH201',
+                    'suggested_description': 'Clear multivariable calculus lecture notes.',
+                    'suggested_tags_json': ['calculus', 'gradients'],
+                    'summary': 'Updated department and added concise description.',
+                    'applied': false,
+                  }
+                : null,
+          }
+        ],
+      };
+    } else if (path.endsWith('ai/logs/error/') && method == 'POST') {
+      final raw = options.data;
+      if (raw is Map<dynamic, dynamic>) {
+        recordedErrorLogs.add(Map<String, dynamic>.from(raw));
+      }
+      payload = {'success': true, 'data': <String, dynamic>{}};
+    } else if (path.contains('ai/admin/error-logs/')) {
+      payload = {
+        'items': [
+          {
+            'id': 1,
+            'user_role': 'student',
+            'context_tag': 'CourseTutor',
+            'platform': 'web',
+            'error_message': 'Firebase AI request failed: Firebase App Check token is invalid.',
+            'created_at': '2026-12-01T21:00:00Z',
+          }
+        ],
+      };
+    } else if (method == 'POST' && (path.contains('/insight/') || path.contains('/audit/') || path.contains('/artifacts/'))) {
+      if (path.contains('/insight/')) _reportAnalyzed = true;
+      if (path.contains('/audit/')) _catalogAudited = true;
+      payload = {
+        'success': true,
+        'data': {
+          'severity': 'medium',
+          'recommended_action': 'retag',
+          'summary': path.contains('/insight/')
+              ? 'Mismatch between title and excerpt.'
+              : 'Updated department and added concise description.',
+          'draft_admin_note': 'Retag resource to CS201.',
+          'suggested_department': 'Computer Science',
+          'suggested_semester': 'Semester 3',
+          'suggested_course_code': 'MATH201',
+          'suggested_description': 'Clear multivariable calculus lecture notes.',
+          'suggested_tags_json': ['calculus', 'gradients'],
+        },
+      };
+    }
+
+    return ResponseBody.fromString(
+      jsonEncode(payload),
       200,
       headers: {
         Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -27,6 +175,224 @@ class MockDioAdapter implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+}
+
+class FakeVaultAIService implements VaultAIService {
+  StudyLanguage? lastRequestedLanguage;
+  String lastQuestion = '';
+
+  @override
+  Future<SummaryResult> summarizePage({
+    required String documentTitle,
+    required String courseCode,
+    required int pageNumber,
+    required String pageText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    lastRequestedLanguage = language;
+    return SummaryResult(
+      summary: 'Page $pageNumber explains gradients in ${language.shortLabel}.',
+      takeaways: const ['Gradient points toward steepest ascent', 'Partial derivatives isolate one variable'],
+      selfCheckQuestion: 'What does a zero gradient vector indicate?',
+    );
+  }
+
+  @override
+  Future<SummaryResult> summarizeDocument({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return SummaryResult(
+      summary: 'Concise study overview of $documentTitle.',
+      takeaways: const ['Core derivative rules', 'Applications in optimization'],
+      selfCheckQuestion: 'Compare partial vs total derivatives.',
+    );
+  }
+
+  @override
+  Future<List<FlashcardItem>> generateFlashcards({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+    int count = 8,
+  }) async {
+    return const [
+      FlashcardItem(front: 'What is nabla f?', back: 'The vector of first partial derivatives.'),
+    ];
+  }
+
+  @override
+  Future<MindMapNode> generateMindMap({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return const MindMapNode(
+      label: 'Multivariable Calculus',
+      children: [MindMapNode(label: 'Gradients'), MindMapNode(label: 'Jacobians')],
+    );
+  }
+
+  @override
+  Future<String> translateOrExplain({
+    required String title,
+    required String content,
+    required StudyLanguage targetLanguage,
+    String? customLanguage,
+  }) async {
+    return 'Translated explanation in ${targetLanguage.shortLabel}';
+  }
+
+  @override
+  Future<String> checkPrerequisites({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return 'Recommended prerequisites: Single-variable calculus and basic vectors.';
+  }
+
+  @override
+  Future<String> analyzeExamPattern({
+    required String courseCode,
+    required List<Map<String, dynamic>> resourcesContext,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return 'High-yield focus: Gradient vectors & double integrals.';
+  }
+
+  @override
+  Future<String> askGroundedTutor({
+    required String courseCode,
+    required String documentTitle,
+    required String groundedContext,
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    lastQuestion = question;
+    lastRequestedLanguage = language;
+    return 'Step 1 (${language.shortLabel}): Notice how the partial derivative holds other variables constant.';
+  }
+
+  @override
+  Future<String> askPortalHelpdesk({
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return 'Student Content Hub supports uploads up to 20 MB with SHA-256 duplicate checks.';
+  }
+
+  @override
+  Future<List<QuizQuestion>> generatePracticeQuiz({
+    required String topicOrTitle,
+    required String courseCode,
+    required String sourceText,
+    required StudyLanguage language,
+    String? customLanguage,
+    int questionCount = 5,
+  }) async {
+    return const [
+      QuizQuestion(
+        id: '1',
+        question: 'Which operator yields the gradient vector?',
+        type: 'mcq',
+        options: ['Nabla', 'Sigma', 'Delta'],
+        correctAnswer: 'Nabla',
+        explanation: 'Nabla represents partial differential operators.',
+        topic: 'Gradients',
+      ),
+    ];
+  }
+
+  @override
+  Future<QuizGradeResult> gradeQuizAttempt({
+    required List<QuizQuestion> questions,
+    required Map<String, String> userAnswers,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return const QuizGradeResult(
+      score: 1,
+      totalQuestions: 1,
+      overallFeedback: 'Great work understanding gradients!',
+      perQuestion: [
+        QuestionFeedbackItem(questionId: '1', isCorrect: true, feedback: 'Exact match!', topic: 'Gradients'),
+      ],
+      weakTopics: [],
+    );
+  }
+
+  @override
+  Future<GeneratedStudyPlanResult> buildStudyPlan({
+    required List<Map<String, dynamic>> exams,
+    required List<Map<String, dynamic>> deadlines,
+    required List<String> timetable,
+    required List<Map<String, dynamic>> catalogNotes,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return const GeneratedStudyPlanResult(
+      title: 'Finals Prep Plan',
+      aiAdvice: 'Prioritize MATH201 evenings before exams.',
+      items: [
+        {'scheduled_date': 'Monday', 'time_slot': '18:00', 'course_code': 'MATH201', 'topic': 'Gradients', 'task_type': 'revision'},
+      ],
+    );
+  }
+
+  @override
+  Future<List<AISearchMatch>> semanticSearch({
+    required String query,
+    required List<Map<String, dynamic>> catalogItems,
+  }) async {
+    return const [AISearchMatch(resourceId: 101, score: 0.96, reason: 'Matches gradients & multivariable calculus')];
+  }
+
+  @override
+  Future<AdminReportTriage> analyzeReportForAdmin({
+    required String reason,
+    required String reportDetails,
+    required String resourceTitle,
+    required String courseCode,
+    required String textExcerpt,
+  }) async {
+    return const AdminReportTriage(
+      severity: 'medium',
+      recommendedAction: 'retag',
+      summary: 'Mismatch between title and excerpt.',
+      draftAdminNote: 'Retag resource to CS201.',
+    );
+  }
+
+  @override
+  Future<AdminMetadataSuggestion> auditResourceMetadataForAdmin({
+    required Map<String, dynamic> resourceMeta,
+    required String textExcerpt,
+  }) async {
+    return const AdminMetadataSuggestion(
+      suggestedDepartment: 'Computer Science',
+      suggestedSemester: 'Semester 3',
+      suggestedCourseCode: 'MATH201',
+      suggestedDescription: 'Clear multivariable calculus lecture notes.',
+      suggestedTags: ['calculus', 'gradients'],
+      summary: 'Updated department and added concise description.',
+    );
+  }
 }
 
 Dio createMockDio() {
@@ -561,7 +927,12 @@ void main() {
     expect(find.text('Feed'), findsOneWidget);
     expect(find.byType(SearchFeedScreen), findsOneWidget);
 
-    // Switch to Workspace tab (index 2) via analytics icon
+    // Switch to AI Hub tab (index 2) via bottom nav auto_awesome icon
+    await tester.tap(find.byIcon(Icons.auto_awesome_rounded).last);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(AIHubScreen), findsOneWidget);
+
+    // Switch to Workspace tab (index 3) via analytics icon
     await tester.tap(find.byIcon(Icons.analytics_outlined));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Workspace'), findsOneWidget);
@@ -666,5 +1037,382 @@ void main() {
     expect(find.textContaining('Slide 1 of 8'), findsNothing);
     expect(find.text('Unit 1 Overview'), findsNothing);
   });
+
+  testWidgets('14. PageSummarySheet summarizes page and supports Roman Urdu switch', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final fakeAi = FakeVaultAIService();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(createMockDio()),
+          vaultAiServiceProvider.overrideWithValue(fakeAi),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: PageSummarySheet(
+              resourceId: 101,
+              title: 'Calculus III Comprehensive Lecture Notes',
+              courseCode: 'MATH201',
+              initialPage: 1,
+              totalPagesHint: 2,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI Page 1 Summary'), findsOneWidget);
+    expect(find.text('Page 1 explains gradients in English.'), findsOneWidget);
+    expect(find.text('Gradient points toward steepest ascent'), findsOneWidget);
+    expect(find.text('What does a zero gradient vector indicate?'), findsOneWidget);
+
+    await tester.tap(find.text('Roman Urdu'));
+    await tester.pumpAndSettle();
+    expect(fakeAi.lastRequestedLanguage, StudyLanguage.romanUrdu);
+    expect(find.text('Page 1 explains gradients in Roman Urdu.'), findsOneWidget);
+  });
+
+  testWidgets('15. AIStudyStudioSheet generates summary, prerequisites & flashcards', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final fakeAi = FakeVaultAIService();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(createMockDio()),
+          vaultAiServiceProvider.overrideWithValue(fakeAi),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: AIStudyStudioSheet(
+              resource: dummyResources.first,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Generate Smart Summary'));
+    await tester.pumpAndSettle();
+    expect(find.text('Concise study overview of Calculus III Comprehensive Lecture Notes.'), findsOneWidget);
+
+    await tester.tap(find.text('Prerequisites Check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recommended prerequisites: Single-variable calculus and basic vectors.'), findsOneWidget);
+
+    await tester.tap(find.text('Flashcards'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Generate'), findsWidgets);
+  });
+
+  testWidgets('16. AIHubScreen Tutor enforces Roman vs Nastaliq Urdu choice & Quizzes Weak Topics is opt-in', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final fakeAi = FakeVaultAIService();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(createMockDio()),
+          vaultAiServiceProvider.overrideWithValue(fakeAi),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: AIHubScreen(resources: dummyResources),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap ambiguous "Explain in Urdu" quick chip -> must ask Roman vs Nastaliq Urdu
+    await tester.tap(find.text('Explain in Urdu'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose Translation Format'), findsOneWidget);
+    expect(find.text('Roman Urdu (Aasan Lafzon Mein)'), findsOneWidget);
+    expect(find.text('Nastaliq Urdu (اردو رسم الخط)'), findsOneWidget);
+
+    await tester.tap(find.text('Roman Urdu (Aasan Lafzon Mein)'));
+    await tester.pumpAndSettle();
+    expect(fakeAi.lastRequestedLanguage, StudyLanguage.romanUrdu);
+    expect(find.textContaining('Step 1 (Roman Urdu):'), findsOneWidget);
+
+    // Switch to Quizzes tab -> "Track my weak topics" must be OFF (opt-in) by default
+    await tester.tap(find.text('Quizzes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Track my weak topics'), findsOneWidget);
+    final weakSwitch = tester.widget<Switch>(find.byType(Switch).first);
+    expect(weakSwitch.value, isFalse);
+
+    // Switch to Helpdesk tab and send a question
+    await tester.tap(find.text('Helpdesk'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Ask Portal Helpdesk...'), 'What is the file size limit?');
+    await tester.tap(find.byIcon(Icons.send_rounded).last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('20 MB'), findsOneWidget);
+  });
+
+  testWidgets('17. SearchFeedScreen displays AI Smart Search toggle and match reason badge', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    bool? lastMode;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SearchFeedScreen(
+              resources: [dummyResources.first],
+              loading: false,
+              initialQuery: 'gradients',
+              initialType: 'all',
+              aiSearchMode: true,
+              aiSearchReasons: const {101: 'Matches gradients & multivariable calculus'},
+              onAISearchModeChanged: (v) => lastMode = v,
+              onFilterChanged: (_, __) {},
+              onNoteTap: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI Smart Search'), findsOneWidget);
+    expect(find.text('Keyword Search'), findsOneWidget);
+    expect(find.text('Matches gradients & multivariable calculus'), findsOneWidget);
+
+    await tester.tap(find.text('Keyword Search'));
+    await tester.pump();
+    expect(lastMode, isFalse);
+  });
+
+  testWidgets('18. AdminAIPanel loads moderation triage & catalog audit with AI analysis', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final fakeAi = FakeVaultAIService();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(createMockDio()),
+          vaultAiServiceProvider.overrideWithValue(fakeAi),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: AdminAIPanel(onCatalogUpdated: () {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Load AI Report Triage'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Report #41'), findsOneWidget);
+
+    await tester.tap(find.text('Analyze AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('Severity: medium • Action: retag'), findsOneWidget);
+    expect(find.text('Mismatch between title and excerpt.'), findsOneWidget);
+
+    await tester.tap(find.text('Load Catalog Audit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Audit AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('Suggested: Computer Science / Semester 3 (MATH201)'), findsOneWidget);
+    expect(find.text('Apply Metadata Fix'), findsOneWidget);
+
+    await tester.tap(find.text('Load AI Error Logs'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recent AI Error Logs'), findsOneWidget);
+    expect(find.text('CourseTutor • web'), findsOneWidget);
+    expect(find.textContaining('Firebase App Check token is invalid.'), findsOneWidget);
+  });
+
+  testWidgets('19. User-facing AI views hide internal errors behind admin-report prompt', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final failingAi = _FailingVaultAIService();
+    final mockDio = createMockDio();
+    final adapter = mockDio.httpClientAdapter as MockDioAdapter;
+
+    // Check AIHubScreen Tutor & Helpdesk never display internal App Check/Firebase text
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(mockDio),
+          vaultAiServiceProvider.overrideWithValue(failingAi),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: AIHubScreen(resources: dummyResources),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Guide me step-by-step'));
+    await tester.pumpAndSettle();
+    expect(find.text(kUserFriendlyAIUnavailableMessage), findsOneWidget);
+    expect(find.textContaining('App Check'), findsNothing);
+    expect(find.textContaining('Firebase AI request failed'), findsNothing);
+    expect(
+      adapter.recordedErrorLogs.any(
+        (e) => e['context_tag'] == 'CourseTutor' && e['error_message'].toString().contains('App Check'),
+      ),
+      isTrue,
+    );
+
+    await tester.tap(find.text('Helpdesk'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('How do I upload a note?'));
+    await tester.pumpAndSettle();
+    expect(find.text(kUserFriendlyAIUnavailableMessage), findsWidgets);
+    expect(find.textContaining('App Check'), findsNothing);
+
+    // Check PageSummarySheet also hides technical details
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(createMockDio()),
+          vaultAiServiceProvider.overrideWithValue(failingAi),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: PageSummarySheet(
+              resourceId: 101,
+              title: 'Calculus III Notes',
+              courseCode: 'MATH201',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(kUserFriendlyAIUnavailableMessage), findsOneWidget);
+    expect(find.textContaining('App Check'), findsNothing);
+  });
+
+  testWidgets('20. AIHubScreen opens new chat on leave/reopen and restores old chat via History', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    final fakeAi = FakeVaultAIService();
+    bool active = true;
+    late StateSetter outerSetState;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(createMockDio()),
+          vaultAiServiceProvider.overrideWithValue(fakeAi),
+        ],
+        child: MaterialApp(
+          home: StatefulBuilder(
+            builder: (ctx, setState) {
+              outerSetState = setState;
+              return Scaffold(
+                body: AIHubScreen(
+                  resources: dummyResources,
+                  isActive: active,
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Starts with a fresh chat (old history is NOT auto-loaded)
+    expect(find.text('Old archived tutor prompt'), findsNothing);
+
+    // Send a new message in active chat
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Ask your tutor step-by-step (or request Roman / Nastaliq Urdu)...'),
+      'Fresh tutor question',
+    );
+    await tester.tap(find.byIcon(Icons.send_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh tutor question'), findsOneWidget);
+
+    // Simulate moving to another page and reopening AI Hub
+    outerSetState(() => active = false);
+    await tester.pump();
+    outerSetState(() => active = true);
+    await tester.pumpAndSettle();
+
+    // New chat is open cleanly when returning
+    expect(find.text('Fresh tutor question'), findsNothing);
+    expect(find.text('Old archived tutor prompt'), findsNothing);
+
+    // Open History sheet and select previous conversation
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tutor Chat History'), findsOneWidget);
+    expect(find.text('MATH201: Previous question'), findsOneWidget);
+
+    await tester.tap(find.text('MATH201: Previous question'));
+    await tester.pumpAndSettle();
+    expect(find.text('Old archived tutor prompt'), findsOneWidget);
+    expect(find.text('Old archived tutor answer'), findsOneWidget);
+  });
+}
+
+class _FailingVaultAIService extends FakeVaultAIService {
+  static const _err = AIServiceException(
+    'Firebase AI request failed: Firebase App Check token is invalid.',
+  );
+
+  @override
+  Future<SummaryResult> summarizePage({
+    required String documentTitle,
+    required String courseCode,
+    required int pageNumber,
+    required String pageText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) =>
+      Future.error(_err);
+
+  @override
+  Future<String> askGroundedTutor({
+    required String courseCode,
+    required String documentTitle,
+    required String groundedContext,
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) =>
+      Future.error(_err);
+
+  @override
+  Future<String> askPortalHelpdesk({
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) =>
+      Future.error(_err);
 }
 

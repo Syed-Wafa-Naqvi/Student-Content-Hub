@@ -1,0 +1,784 @@
+import 'dart:convert';
+import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:academia_sync/core/app_core.dart';
+import 'package:academia_sync/features/ai/models/ai_models.dart';
+
+class AIServiceException implements Exception {
+  final String message;
+  const AIServiceException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+abstract class VaultAIService {
+  Future<SummaryResult> summarizePage({
+    required String documentTitle,
+    required String courseCode,
+    required int pageNumber,
+    required String pageText,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<SummaryResult> summarizeDocument({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<List<FlashcardItem>> generateFlashcards({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+    int count = 8,
+  });
+
+  Future<MindMapNode> generateMindMap({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<String> translateOrExplain({
+    required String title,
+    required String content,
+    required StudyLanguage targetLanguage,
+    String? customLanguage,
+  });
+
+  Future<String> checkPrerequisites({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<String> analyzeExamPattern({
+    required String courseCode,
+    required List<Map<String, dynamic>> resourcesContext,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<String> askGroundedTutor({
+    required String courseCode,
+    required String documentTitle,
+    required String groundedContext,
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<String> askPortalHelpdesk({
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<List<QuizQuestion>> generatePracticeQuiz({
+    required String topicOrTitle,
+    required String courseCode,
+    required String sourceText,
+    required StudyLanguage language,
+    String? customLanguage,
+    int questionCount = 5,
+  });
+
+  Future<QuizGradeResult> gradeQuizAttempt({
+    required List<QuizQuestion> questions,
+    required Map<String, String> userAnswers,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<GeneratedStudyPlanResult> buildStudyPlan({
+    required List<Map<String, dynamic>> exams,
+    required List<Map<String, dynamic>> deadlines,
+    required List<String> timetable,
+    required List<Map<String, dynamic>> catalogNotes,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<List<AISearchMatch>> semanticSearch({
+    required String query,
+    required List<Map<String, dynamic>> catalogItems,
+  });
+
+  Future<AdminReportTriage> analyzeReportForAdmin({
+    required String reason,
+    required String reportDetails,
+    required String resourceTitle,
+    required String courseCode,
+    required String textExcerpt,
+  });
+
+  Future<AdminMetadataSuggestion> auditResourceMetadataForAdmin({
+    required Map<String, dynamic> resourceMeta,
+    required String textExcerpt,
+  });
+}
+
+class FirebaseVaultAIService implements VaultAIService {
+  static final RegExp _emailPattern = RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}');
+
+  List<String> get _candidateModels {
+    final configured = dotenv.isInitialized ? dotenv.env['FIREBASE_AI_MODEL']?.trim() : null;
+    final list = <String>[
+      if (configured != null && configured.isNotEmpty) configured,
+      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash',
+    ];
+    return list.toSet().toList();
+  }
+
+  /// Strips accidental emails or PII before sending academic context to Firebase AI.
+  String _sanitizeForPrivacy(String input) {
+    return input.replaceAll(_emailPattern, '[redacted-email]');
+  }
+
+  String _clip(String text, [int maxChars = 24000]) {
+    final clean = _sanitizeForPrivacy(text.trim());
+    if (clean.length <= maxChars) return clean;
+    return '${clean.substring(0, maxChars)}\n...[truncated for brevity]';
+  }
+
+  Future<String> _generateText({
+    required String systemPrompt,
+    required List<Content> contents,
+    bool expectJson = false,
+  }) async {
+    if (Firebase.apps.isEmpty) {
+      const err = AIServiceException(
+        'Firebase is not initialized on this platform. Run on Web (Chrome) or Android to use Firebase AI Logic.',
+      );
+      AppLogger.error('FirebaseVaultAIService', err.message, error: err);
+      throw err;
+    }
+
+    final ai = FirebaseAI.googleAI();
+    Object? lastError;
+
+    for (final modelName in _candidateModels) {
+      try {
+        final model = ai.generativeModel(
+          model: modelName,
+          systemInstruction: Content.system(systemPrompt),
+          generationConfig: expectJson
+              ? GenerationConfig(responseMimeType: 'application/json')
+              : null,
+        );
+        final response = await model.generateContent(contents);
+        final text = response.text?.trim() ?? '';
+        if (text.isNotEmpty) return text;
+      } on FirebaseAIException catch (e, st) {
+        lastError = e;
+        final msg = e.message.toLowerCase();
+        AppLogger.error(
+          'FirebaseVaultAIService',
+          'Model "$modelName" threw FirebaseAIException: ${e.message}',
+          error: e,
+          stackTrace: st,
+        );
+        // Retry with fallback model if model name is not enabled/found
+        if (msg.contains('not found') || msg.contains('unsupported') || msg.contains('model')) {
+          continue;
+        }
+        if (msg.contains('app check') || msg.contains('appcheck')) {
+          throw AIServiceException(
+            'Firebase AI request failed: ${e.message} Register the App Check debug token from Chrome DevTools / Android logcat in Firebase Console > App Check > Apps > Manage debug tokens (or configure reCAPTCHA / Play Integrity, or check App Check enforcement for Firebase AI Logic).',
+          );
+        }
+        throw AIServiceException(
+          'Firebase AI request failed: ${e.message}. Ensure Firebase AI Logic (Gemini Developer API) is enabled in Firebase Console.',
+        );
+      } catch (e, st) {
+        lastError = e;
+        AppLogger.error(
+          'FirebaseVaultAIService',
+          'Model "$modelName" failed unexpectedly: $e',
+          error: e,
+          stackTrace: st,
+        );
+      }
+    }
+
+    throw AIServiceException(
+      'Unable to reach Firebase AI (${lastError ?? 'no response'}). Verify Firebase AI Logic is enabled in Firebase Console.',
+    );
+  }
+
+  dynamic _extractJson(String raw) {
+    var text = raw.trim();
+    if (text.startsWith('```')) {
+      text = text.replaceFirst(RegExp(r'^```(?:json)?\s*'), '');
+      text = text.replaceFirst(RegExp(r'\s*```$'), '');
+    }
+    try {
+      return jsonDecode(text);
+    } catch (_) {
+      final objStart = text.indexOf('{');
+      final objEnd = text.lastIndexOf('}');
+      if (objStart != -1 && objEnd > objStart) {
+        try {
+          return jsonDecode(text.substring(objStart, objEnd + 1));
+        } catch (_) {}
+      }
+      final arrStart = text.indexOf('[');
+      final arrEnd = text.lastIndexOf(']');
+      if (arrStart != -1 && arrEnd > arrStart) {
+        try {
+          return jsonDecode(text.substring(arrStart, arrEnd + 1));
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<SummaryResult> summarizePage({
+    required String documentTitle,
+    required String courseCode,
+    required int pageNumber,
+    required String pageText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final prompt = '''
+Summarize Page $pageNumber of "$documentTitle" ($courseCode).
+${language.promptDirective(customLanguage)}
+Return valid JSON with keys:
+- "summary": concise 1-2 paragraph explanation of this page
+- "takeaways": array of 3-5 concise bullet strings
+- "self_check_question": 1 short active-recall question based on this page
+
+Page $pageNumber Content:
+${_clip(pageText, 12000)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You are an academic study assistant. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map<String, dynamic>) {
+      return SummaryResult.fromJson(decoded);
+    }
+    return SummaryResult(summary: raw, takeaways: const []);
+  }
+
+  @override
+  Future<SummaryResult> summarizeDocument({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final prompt = '''
+Create smart study notes for "$documentTitle" ($courseCode).
+${language.promptDirective(customLanguage)}
+Return valid JSON with keys:
+- "summary": clear executive summary covering the core concepts
+- "takeaways": array of 5-7 key takeaways/formulas/definitions
+- "self_check_question": 1 synthesis question to check comprehension
+
+Document Content:
+${_clip(documentText)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You are an academic study note-taking assistant. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map<String, dynamic>) {
+      return SummaryResult.fromJson(decoded);
+    }
+    return SummaryResult(summary: raw, takeaways: const []);
+  }
+
+  @override
+  Future<List<FlashcardItem>> generateFlashcards({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+    int count = 8,
+  }) async {
+    final prompt = '''
+Generate $count concise study flashcards for "$documentTitle" ($courseCode).
+${language.promptDirective(customLanguage)}
+Return a JSON object: {"flashcards": [{"front": "Question or term", "back": "Clear concise answer"}]}.
+
+Content:
+${_clip(documentText)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You create university-level flashcards. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    final list = decoded is Map ? (decoded['flashcards'] as List? ?? const <dynamic>[]) : (decoded is List ? decoded : const <dynamic>[]);
+    return list.whereType<Map<String, dynamic>>().map(FlashcardItem.fromJson).where((f) => f.front.isNotEmpty).toList();
+  }
+
+  @override
+  Future<MindMapNode> generateMindMap({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final prompt = '''
+Build a hierarchical study mind map for "$documentTitle" ($courseCode).
+${language.promptDirective(customLanguage)}
+Return valid JSON with a root node object:
+{"label": "Main Topic", "children": [{"label": "Branch 1", "children": [{"label": "Subtopic", "children": []}]}]}
+Include 3-5 top-level branches and 2-4 subtopics each.
+
+Content:
+${_clip(documentText)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You organize course material into clean mind map trees. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map<String, dynamic>) {
+      return MindMapNode.fromJson(decoded);
+    }
+    return MindMapNode(label: documentTitle);
+  }
+
+  @override
+  Future<String> translateOrExplain({
+    required String title,
+    required String content,
+    required StudyLanguage targetLanguage,
+    String? customLanguage,
+  }) async {
+    final prompt = '''
+Translate and clearly explain the following academic material ("$title") for a university student.
+${targetLanguage.promptDirective(customLanguage)}
+Keep technical formulas, code symbols, and domain terms accurate while making complex concepts intuitive.
+
+Material:
+${_clip(content, 16000)}
+''';
+
+    return _generateText(
+      systemPrompt: 'You are a multilingual university academic translator and explainer.',
+      contents: [Content.text(prompt)],
+    );
+  }
+
+  @override
+  Future<String> checkPrerequisites({
+    required String documentTitle,
+    required String courseCode,
+    required String documentText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final prompt = '''
+Identify the foundational prerequisite concepts a student should review BEFORE studying "$documentTitle" ($courseCode), and give a quick 2-line refresher for each prerequisite.
+${language.promptDirective(customLanguage)}
+
+Document Excerpt:
+${_clip(documentText, 12000)}
+''';
+
+    return _generateText(
+      systemPrompt: 'You help university students bridge prerequisite knowledge gaps concisely.',
+      contents: [Content.text(prompt)],
+    );
+  }
+
+  @override
+  Future<String> analyzeExamPattern({
+    required String courseCode,
+    required List<Map<String, dynamic>> resourcesContext,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final contextJson = jsonEncode(resourcesContext);
+    final prompt = '''
+Analyze these past papers and lecture notes for course $courseCode.
+Identify:
+1. High-yield recurring exam topics & question styles
+2. Likely exam focus areas
+3. Quick prioritization tips for students
+${language.promptDirective(customLanguage)}
+
+Course Resources Context:
+${_clip(contextJson, 22000)}
+''';
+
+    return _generateText(
+      systemPrompt: 'You are an academic exam-pattern analyst.',
+      contents: [Content.text(prompt)],
+    );
+  }
+
+  @override
+  Future<String> askGroundedTutor({
+    required String courseCode,
+    required String documentTitle,
+    required String groundedContext,
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final systemPrompt = '''
+You are the 24/7 Socratic Course & Concept Tutor for Student Content Hub ($courseCode - $documentTitle).
+Rules:
+1. Ground every explanation strictly in the provided course reading/syllabus context. If something is not covered in the material, clearly say so before offering general academic guidance.
+2. Guide students STEP BY STEP using hints, intuition, and a quick check-question rather than simply dumping a final homework/exam answer immediately. If the student explicitly asks to verify their attempted step, review their attempt kindly and guide the next step.
+3. ${language.promptDirective(customLanguage)}
+4. Never ask for or repeat personal data.
+
+Course Material Context:
+${_clip(groundedContext, 18000)}
+''';
+
+    final contents = <Content>[
+      for (final turn in history.take(16))
+        turn.role == 'assistant' ? Content.model([TextPart(turn.content)]) : Content.text(_sanitizeForPrivacy(turn.content)),
+      Content.text(_sanitizeForPrivacy(question)),
+    ];
+
+    return _generateText(systemPrompt: systemPrompt, contents: contents);
+  }
+
+  @override
+  Future<String> askPortalHelpdesk({
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    const portalKnowledge = '''
+Student Content Hub (Student Vault) Portal Guide:
+- Navigation Tabs:
+  1. Vault (Home): Search bar, My Downloads & Global Vault metrics, Upload Note button, Academic Department cards (Computer Science, Artificial Intelligence, IT), Recent Notes & Papers.
+  2. Feed: Keyword search & AI Smart Search toggle, filter chips (All, Notes, Papers, Quizzes, Syllabus).
+  3. AI Hub: 24/7 Course Tutor, Practice Quizzes & Opt-in Weak Topics, AI Study Planner, and Portal Helpdesk.
+  4. Workspace: Personal Study Stats, My Downloaded Notes, Course Study Tasks, and (for approved Admins only) Admin Hub + AI Moderation & Catalog Audit.
+  5. Settings: Dark/Light Mode, Notifications, Academic Affiliation, Profile details (First/Last Name, Department, Semester, Student ID), Sign Out.
+- Registration & Roles:
+  - Students register via 6-digit email OTP (valid 60s in UI / 120s server grace, max 5 attempts) with Department (Computer Science, Artificial Intelligence, IT) and Semester (1-8).
+  - Admins request registration and remain pending until an existing approved Admin approves them in Admin Hub.
+- Uploading Notes:
+  - Supported formats: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, RTF, ODT, CSV, and images (JPG, PNG, WEBP, GIF, BMP, SVG) up to 20 MB.
+  - SHA-256 deduplication automatically detects duplicate files (409 Conflict) and supports version history.
+- Viewing, Rating, Downloading & Reporting:
+  - Tap any note to open Detail View: View File (inline PDF/image/text viewer + AI Page Summary), Open AI Study Studio, Download, Bookmark, 1-5 Star Rating, or Flag/Report (Inaccurate, Inappropriate, Copyright, Corrupt/Unreadable File, Other).
+  - Owners & approved Admins can edit title/course code/description or delete resources.
+''';
+
+    final systemPrompt = '''
+You are the friendly Portal Helpdesk Chatbot for Student Content Hub.
+Answer routine questions strictly using the Portal Guide below. Be concise, practical, and tell users exact button/tab names.
+${language.promptDirective(customLanguage)}
+
+$portalKnowledge
+''';
+
+    final contents = <Content>[
+      for (final turn in history.take(14))
+        turn.role == 'assistant' ? Content.model([TextPart(turn.content)]) : Content.text(_sanitizeForPrivacy(turn.content)),
+      Content.text(_sanitizeForPrivacy(question)),
+    ];
+
+    return _generateText(systemPrompt: systemPrompt, contents: contents);
+  }
+
+  @override
+  Future<List<QuizQuestion>> generatePracticeQuiz({
+    required String topicOrTitle,
+    required String courseCode,
+    required String sourceText,
+    required StudyLanguage language,
+    String? customLanguage,
+    int questionCount = 5,
+  }) async {
+    final prompt = '''
+Generate a $questionCount-question practice test for "$topicOrTitle" ($courseCode).
+Include a mix of "mcq" (4 options) and "short" (open-ended conceptual) questions.
+${language.promptDirective(customLanguage)}
+Return strict JSON object:
+{
+  "questions": [
+    {
+      "id": "1",
+      "type": "mcq",
+      "question": "...",
+      "options": ["A", "B", "C", "D"],
+      "correct_answer": "exact matching option text or concise expected solution",
+      "explanation": "why this is correct",
+      "topic": "short topic tag"
+    }
+  ]
+}
+
+Source Material:
+${_clip(sourceText, 18000)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You design university practice exams with clear grading rubrics. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    final list = decoded is Map ? (decoded['questions'] as List? ?? const <dynamic>[]) : (decoded is List ? decoded : const <dynamic>[]);
+    var idx = 1;
+    return list.whereType<Map<String, dynamic>>().map((q) => QuizQuestion.fromJson(q, idx++)).where((q) => q.question.isNotEmpty).toList();
+  }
+
+  @override
+  Future<QuizGradeResult> gradeQuizAttempt({
+    required List<QuizQuestion> questions,
+    required Map<String, String> userAnswers,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final payload = questions
+        .map((q) => {
+              'id': q.id,
+              'type': q.type,
+              'question': q.question,
+              'correct_answer': q.correctAnswer,
+              'topic': q.topic,
+              'student_solution': _sanitizeForPrivacy(userAnswers[q.id] ?? ''),
+            })
+        .toList();
+
+    final prompt = '''
+Evaluate the student's submitted solutions and provide encouraging, constructive instant feedback.
+${language.promptDirective(customLanguage)}
+Return strict JSON:
+{
+  "score": <number of correct or mostly-correct answers>,
+  "total_questions": ${questions.length},
+  "overall_feedback": "concise encouraging summary",
+  "per_question": [
+    {"question_id": "1", "is_correct": true, "feedback": "specific feedback on student's answer", "topic": "topic"}
+  ],
+  "weak_topics": [
+    {"topic": "topic name from missed questions only", "feedback": "what to revise next"}
+  ]
+}
+
+Questions & Student Responses:
+${jsonEncode(payload)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You are an encouraging university exam grader. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map<String, dynamic>) {
+      return QuizGradeResult.fromJson(decoded);
+    }
+    throw const AIServiceException('Unexpected quiz grading format.');
+  }
+
+  @override
+  Future<GeneratedStudyPlanResult> buildStudyPlan({
+    required List<Map<String, dynamic>> exams,
+    required List<Map<String, dynamic>> deadlines,
+    required List<String> timetable,
+    required List<Map<String, dynamic>> catalogNotes,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final sanitizedNotes = catalogNotes
+        .take(25)
+        .map((n) => {
+              'id': n['id'],
+              'title': n['title'],
+              'course_code': n['course_code'],
+            })
+        .toList();
+
+    final prompt = '''
+Build a practical revision study schedule around the student's exam dates, assignment deadlines, and class timetable.
+${language.promptDirective(customLanguage)}
+Return strict JSON:
+{
+  "title": "Short Plan Title",
+  "ai_advice": "2-3 sentence strategic prioritization overview",
+  "items": [
+    {
+      "scheduled_date": "YYYY-MM-DD or Day label",
+      "time_slot": "e.g. 18:00 - 19:30",
+      "course_code": "CS101",
+      "topic": "Specific revision or assignment step",
+      "task_type": "revision",
+      "notes": "Quick tip",
+      "resource": <optional matching resource id or null>
+    }
+  ]
+}
+
+Exams: ${jsonEncode(exams)}
+Deadlines: ${jsonEncode(deadlines)}
+Class Timetable: ${jsonEncode(timetable)}
+Available Vault Resources: ${jsonEncode(sanitizedNotes)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You are an expert academic study planner. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map<String, dynamic>) {
+      return GeneratedStudyPlanResult.fromJson(decoded);
+    }
+    throw const AIServiceException('Could not parse study schedule.');
+  }
+
+  @override
+  Future<List<AISearchMatch>> semanticSearch({
+    required String query,
+    required List<Map<String, dynamic>> catalogItems,
+  }) async {
+    final compactCatalog = catalogItems
+        .take(35)
+        .map((item) => {
+              'id': item['id'],
+              'title': item['title'],
+              'course_code': item['course_code'],
+              'department': item['department'],
+              'semester': item['semester'],
+              'resource_type': item['resource_type'],
+              'description': item['description'],
+              'snippet': (item['snippet']?.toString() ?? '').substring(
+                0,
+                (item['snippet']?.toString() ?? '').length.clamp(0, 220),
+              ),
+            })
+        .toList();
+
+    final prompt = '''
+Match and rank the best academic resources for the student's search query: "${_sanitizeForPrivacy(query)}".
+Consider conceptual synonyms (e.g., "neural nets" matches "Deep Learning", "arrays/trees" matches "Data Structures").
+Return strict JSON:
+{"matches": [{"id": 1, "score": 0.95, "reason": "short 6-10 word explanation"}]}
+Include only genuinely relevant resources (up to 10), sorted by descending relevance score.
+
+Catalog:
+${jsonEncode(compactCatalog)}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You are a semantic academic search ranker. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    final list = decoded is Map ? (decoded['matches'] as List? ?? const <dynamic>[]) : const <dynamic>[];
+    return list.whereType<Map<String, dynamic>>().map(AISearchMatch.fromJson).where((m) => m.resourceId > 0).toList();
+  }
+
+  @override
+  Future<AdminReportTriage> analyzeReportForAdmin({
+    required String reason,
+    required String reportDetails,
+    required String resourceTitle,
+    required String courseCode,
+    required String textExcerpt,
+  }) async {
+    final prompt = '''
+Assist a platform administrator in triaging a community report on an uploaded academic resource.
+Report Reason: $reason
+Report Details: ${_sanitizeForPrivacy(reportDetails)}
+Resource: $resourceTitle ($courseCode)
+Extracted Document Excerpt:
+${_clip(textExcerpt, 5000)}
+
+Return strict JSON:
+{
+  "severity": "low | medium | high",
+  "recommended_action": "resolve_keep | request_edit | remove_resource",
+  "summary": "2-sentence objective triage assessment",
+  "draft_admin_note": "professional moderation note for admin log"
+}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You assist academic platform moderators with objective content triage. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map<String, dynamic>) {
+      return AdminReportTriage.fromJson(decoded);
+    }
+    return AdminReportTriage(severity: 'medium', recommendedAction: 'review', summary: raw, draftAdminNote: '');
+  }
+
+  @override
+  Future<AdminMetadataSuggestion> auditResourceMetadataForAdmin({
+    required Map<String, dynamic> resourceMeta,
+    required String textExcerpt,
+  }) async {
+    final prompt = '''
+Audit this uploaded academic resource's metadata for accuracy.
+Allowed departments ONLY: ${jsonEncode(kAvailableDepartments)}
+Allowed semesters ONLY: ${jsonEncode(kAvailableSemesters)}
+
+Current Metadata: ${jsonEncode(resourceMeta)}
+Document Text Excerpt:
+${_clip(textExcerpt, 4000)}
+
+Return strict JSON:
+{
+  "suggested_department": "one of the allowed departments above",
+  "suggested_semester": "one of the allowed semesters above",
+  "suggested_course_code": "uppercase course code e.g. AI301",
+  "suggested_description": "concise 1-sentence catalog description if current is empty or vague",
+  "suggested_tags": ["tag1", "tag2", "tag3"],
+  "summary": "short note explaining any mismatch detected or confirming metadata looks good"
+}
+''';
+
+    final raw = await _generateText(
+      systemPrompt: 'You audit academic library catalog metadata. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map<String, dynamic>) {
+      return AdminMetadataSuggestion.fromJson(decoded);
+    }
+    throw const AIServiceException('Could not parse metadata audit response.');
+  }
+}
+

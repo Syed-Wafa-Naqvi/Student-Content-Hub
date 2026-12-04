@@ -20,6 +20,7 @@ api_patterns = [
     path('resources/', include('resources.urls')),
     path('ratings/', include('ratings.urls')),
     path('reports/', include('reports.urls')),
+    path('ai/', include('ai_assistant.urls')),
     path('courses/', course_list, name='course-list'),
     path('courses/<int:pk>/', course_detail, name='course-detail'),
 

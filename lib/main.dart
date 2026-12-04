@@ -1,677 +1,93 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
+import 'package:flutter/foundation.dart' show Uint8List, kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:academia_sync/core/app_core.dart';
+import 'package:academia_sync/features/ai/ai_providers.dart';
+import 'package:academia_sync/features/ai/presentation/admin_ai_panel.dart';
+import 'package:academia_sync/features/ai/presentation/ai_hub_screen.dart';
+import 'package:academia_sync/features/ai/presentation/ai_study_studio_sheet.dart';
 import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 
-// ============================================================================
-// DESIGN SYSTEM & PALETTE (From User UI Spec)
-// ============================================================================
-class VaultColors {
-  // Brand Palette
-  static const Color charcoal = Color(0xFF232B38);
-  static const Color cream = Color(0xFFFBF6EE);
-  static const Color creamCard = Color(0xFFFFFFFF);
-  static const Color softPeach = Color(0xFFF6ECE3);
-  static const Color lightBlue = Color(0xFFDDEBF8);
-  static const Color terracotta = Color(0xFFD46849);
-  static const Color terracottaSoft = Color(0xFFF7EBE4);
-  static const Color forestGreen = Color(0xFF28533F);
-  static const Color amberOrange = Color(0xFFE89242);
-  static const Color mutedText = Color(0xFF8A94A6);
+export 'package:academia_sync/core/app_core.dart';
 
-  // Dark Theme
-  static const Color darkBackground = Color(0xFF141922);
-  static const Color darkCard = Color(0xFF1E2633);
-  static const Color darkCardElevated = Color(0xFF273142);
-  static const Color darkBorder = Color(0xFF333E50);
-}
-
-// -------------------------------------------------------------
-// Academic Departments & Semesters
-// -------------------------------------------------------------
-const List<String> kAvailableDepartments = [
-  'Computer Science',
-  'Artificial Intelligence',
-  'IT',
-];
-
-const List<String> kAvailableSemesters = [
-  'Semester 1',
-  'Semester 2',
-  'Semester 3',
-  'Semester 4',
-  'Semester 5',
-  'Semester 6',
-  'Semester 7',
-  'Semester 8',
-];
-
-String normalizeDepartment(String? dept) {
-  if (dept == null || dept.isEmpty) return 'Computer Science';
-  final d = dept.trim();
-  if (d.toLowerCase() == 'it' || d.toLowerCase() == 'information technology') {
-    return 'IT';
-  }
-  if (d.toLowerCase() == 'artificial intelligence' || d.toLowerCase() == 'ai') {
-    return 'Artificial Intelligence';
-  }
-  if (d.toLowerCase() == 'computer science' || d.toLowerCase() == 'cs') {
-    return 'Computer Science';
-  }
-  return kAvailableDepartments.contains(d) ? d : 'Computer Science';
-}
-
-String getDepartmentLogo(String? dept) {
-  final d = normalizeDepartment(dept);
-  switch (d) {
-    case 'Computer Science':
-      return 'assets/images/cs_dept_logo.jpg';
-    case 'Artificial Intelligence':
-      return 'assets/images/ai_dept_logo.jpg';
-    case 'IT':
-      return 'assets/images/it_dept_logo.jpg';
-    default:
-      return 'assets/images/cs_dept_logo.jpg';
-  }
-}
-
-String normalizeSemester(String? sem) {
-  if (sem == null || sem.isEmpty) return 'Semester 1';
-  final s = sem.trim();
-  if (kAvailableSemesters.contains(s)) return s;
-  for (int i = 1; i <= 8; i++) {
-    if (s == '$i' ||
-        s.toLowerCase() == 'semester $i' ||
-        s.toLowerCase().contains('sem $i') ||
-        s.toLowerCase().contains('semester$i')) {
-      return 'Semester $i';
-    }
-  }
-  return 'Semester 1';
-}
-
-// -------------------------------------------------------------
-// Base URL Detection & Media Helper
-// -------------------------------------------------------------
-String getApiBaseUrl() {
-  final configuredUrl = dotenv.isInitialized ? dotenv.env['API_BASE_URL'] : null;
-  if (configuredUrl != null && configuredUrl.trim().isNotEmpty) {
-    String normalized = configuredUrl.trim();
-    if (!kIsWeb) {
-      try {
-        if (Platform.isAndroid && (normalized.contains('127.0.0.1') || normalized.contains('localhost'))) {
-          normalized = normalized.replaceAll('127.0.0.1', '10.0.2.2').replaceAll('localhost', '10.0.2.2');
-        }
-      } catch (_) {}
-    }
-    if (normalized.endsWith('/api/')) return normalized;
-    if (normalized.endsWith('/api')) return '$normalized/';
-    return '$normalized/api/';
+Future<void> _initializeFirebaseAppCheck() async {
+  final enabled = dotenv.isInitialized
+      ? (dotenv.env['FIREBASE_APPCHECK_ENABLED']?.trim().toLowerCase() != 'false')
+      : true;
+  if (!enabled) {
+    AppLogger.warning('FirebaseAppCheck', 'Skipped App Check activation (FIREBASE_APPCHECK_ENABLED=false).');
+    return;
   }
 
-  if (kIsWeb) {
-    return 'http://127.0.0.1:8000/api/';
-  }
+  final webDebugToken = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_WEB_DEBUG_TOKEN']?.trim() : null;
+  final androidDebugToken = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_ANDROID_DEBUG_TOKEN']?.trim() : null;
+  final recaptchaKey = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_RECAPTCHA_SITE_KEY']?.trim() : null;
+  final windowsDebugToken = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_WINDOWS_DEBUG_TOKEN']?.trim() : null;
 
-  try {
-    if (Platform.isAndroid) {
-      return 'http://10.0.2.2:8000/api/';
-    }
-  } catch (_) {}
-
-  return 'http://127.0.0.1:8000/api/';
-}
-
-String resolveMediaUrl(String rawUrl) {
-  if (rawUrl.isEmpty) return '';
-  if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
-    return rawUrl;
-  }
-  final base = getApiBaseUrl().replaceAll('/api/', '');
-  return '$base${rawUrl.startsWith('/') ? '' : '/'}$rawUrl';
-}
-
-Future<void> launchDownloadUrl(BuildContext context, String rawUrl) async {
-  try {
-    final fullUrl = resolveMediaUrl(rawUrl);
-    final uri = Uri.parse(fullUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open file URL: $fullUrl')),
-        );
-      }
-    }
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download failed: $e')),
+  final WebProvider webProvider;
+  if (!kDebugMode && recaptchaKey != null && recaptchaKey.isNotEmpty) {
+    webProvider = ReCaptchaV3Provider(recaptchaKey);
+  } else {
+    webProvider = WebDebugProvider(
+      debugToken: (webDebugToken != null && webDebugToken.isNotEmpty) ? webDebugToken : null,
+    );
+    if (kDebugMode && (webDebugToken == null || webDebugToken.isEmpty)) {
+      AppLogger.warning(
+        'FirebaseAppCheck',
+        'FIREBASE_APPCHECK_WEB_DEBUG_TOKEN is empty in .env. Register the debug token from Chrome DevTools Console in Firebase Console > App Check > Apps > Manage debug tokens.',
       );
     }
   }
-}
 
-// -------------------------------------------------------------
-// API Error Extraction Helper
-// -------------------------------------------------------------
-String extractApiErrorMessage(dynamic rawData, {String fallback = 'An error occurred.'}) {
-  if (rawData == null) return fallback;
-
-  dynamic data = rawData;
-  if (data is String) {
-    try {
-      final decoded = jsonDecode(data);
-      if (decoded != null) {
-        data = decoded;
-      }
-    } catch (_) {}
-  }
-
-  if (data is String) {
-    final str = data.trim();
-    return str.isNotEmpty ? str : fallback;
-  }
-
-  const genericMessages = {
-    'validation error in registration details.',
-    'validation error in admin registration details.',
-    'validation failed.',
-    'validation error.',
-    'bad request',
-  };
-
-  if (data is Map) {
-    // 1. Check nested 'errors' container (standard DRF wrapper)
-    final errors = data['errors'];
-    if (errors is Map) {
-      for (final entry in errors.entries) {
-        final val = entry.value;
-        if (val is List && val.isNotEmpty) {
-          final text = val.first.toString().trim();
-          if (text.isNotEmpty) return text;
-        } else if (val is String && val.trim().isNotEmpty) {
-          return val.trim();
-        }
-      }
-    } else if (errors is List && errors.isNotEmpty) {
-      return errors.first.toString().trim();
-    } else if (errors is String && errors.trim().isNotEmpty) {
-      return errors.trim();
-    }
-
-    // 2. Check top-level common field validation errors directly in data
-    for (final key in [
-      'email',
-      'password',
-      'student_id',
-      'username',
-      'first_name',
-      'last_name',
-      'department',
-      'semester',
-      'otp',
-      'code',
-      'file',
-      'title',
-      'non_field_errors',
-    ]) {
-      final val = data[key];
-      if (val is List && val.isNotEmpty) {
-        final text = val.first.toString().trim();
-        if (text.isNotEmpty) return text;
-      } else if (val is String && val.trim().isNotEmpty) {
-        return val.trim();
-      }
-    }
-
-    // 3. Check 'message' if it is not one of the generic placeholders
-    final msg = data['message']?.toString().trim();
-    if (msg != null && msg.isNotEmpty && !genericMessages.contains(msg.toLowerCase())) {
-      return msg;
-    }
-
-    // 4. Check 'detail' or 'error' keys
-    final detail = data['detail']?.toString().trim();
-    if (detail != null && detail.isNotEmpty && !genericMessages.contains(detail.toLowerCase())) {
-      return detail;
-    }
-
-    final error = data['error']?.toString().trim();
-    if (error != null && error.isNotEmpty && !genericMessages.contains(error.toLowerCase())) {
-      return error;
-    }
-
-    // 5. Fallback to message or detail even if generic if nothing more specific
-    if (msg != null && msg.isNotEmpty) return msg;
-    if (detail != null && detail.isNotEmpty) return detail;
-  } else if (data is List && data.isNotEmpty) {
-    return data.first.toString().trim();
-  }
-
-  return fallback;
-}
-
-// -------------------------------------------------------------
-// Theme Provider with Persistence
-// -------------------------------------------------------------
-class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  static const _prefKey = 'app_theme_mode';
-
-  ThemeModeNotifier() : super(ThemeMode.light) {
-    _loadTheme();
-  }
-
-  Future<void> _loadTheme() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final isDark = prefs.getBool(_prefKey);
-      if (isDark != null) {
-        state = isDark ? ThemeMode.dark : ThemeMode.light;
-      }
-    } catch (_) {}
-  }
-
-  Future<void> toggleTheme([bool? forceDark]) async {
-    final newMode = forceDark != null
-        ? (forceDark ? ThemeMode.dark : ThemeMode.light)
-        : (state == ThemeMode.light ? ThemeMode.dark : ThemeMode.light);
-    state = newMode;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_prefKey, newMode == ThemeMode.dark);
-    } catch (_) {}
-  }
-}
-
-final themeModeProvider = StateNotifierProvider<ThemeModeNotifier, ThemeMode>((ref) {
-  return ThemeModeNotifier();
-});
-
-// -------------------------------------------------------------
-// Authentication Services & Providers
-// -------------------------------------------------------------
-class AuthService {
-  static const _tokenKey = 'jwt_access_token';
-  static const _refreshTokenKey = 'jwt_refresh_token';
-  static const _userKey = 'user_data';
-  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
-
-  Future<void> saveTokens({required String access, String? refresh}) async {
-    try {
-      await _secureStorage.write(key: _tokenKey, value: access);
-      if (refresh != null && refresh.isNotEmpty) {
-        await _secureStorage.write(key: _refreshTokenKey, value: refresh);
-      }
-    } catch (_) {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_tokenKey, access);
-      if (refresh != null && refresh.isNotEmpty) {
-        await prefs.setString(_refreshTokenKey, refresh);
-      }
-    }
-  }
-
-  Future<void> saveToken(String token) async => saveTokens(access: token);
-
-  Future<String?> getToken() async {
-    try {
-      final val = await _secureStorage.read(key: _tokenKey);
-      if (val != null) return val;
-    } catch (_) {}
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_tokenKey);
-  }
-
-  Future<String?> getRefreshToken() async {
-    try {
-      final val = await _secureStorage.read(key: _refreshTokenKey);
-      if (val != null) return val;
-    } catch (_) {}
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_refreshTokenKey);
-  }
-
-  Future<void> saveUser(String userJson) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_userKey, userJson);
-    } catch (_) {}
-  }
-
-  Future<String?> getUser() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString(_userKey);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> clear() async {
-    try {
-      await _secureStorage.delete(key: _tokenKey);
-      await _secureStorage.delete(key: _refreshTokenKey);
-      await _secureStorage.delete(key: _userKey);
-    } catch (_) {}
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
-    await prefs.remove(_refreshTokenKey);
-    await prefs.remove(_userKey);
-  }
-}
-
-final authServiceProvider = Provider<AuthService>((ref) => AuthService());
-
-final authExpiredSignalProvider = Provider<StreamController<void>>((ref) {
-  final controller = StreamController<void>.broadcast();
-  ref.onDispose(controller.close);
-  return controller;
-});
-
-final dioProvider = Provider<Dio>((ref) {
-  final authService = ref.watch(authServiceProvider);
-  final authExpiredSignal = ref.watch(authExpiredSignalProvider);
-  final dio = Dio(
-    BaseOptions(
-      baseUrl: getApiBaseUrl(),
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 20),
-      headers: <String, dynamic>{
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      },
+  await FirebaseAppCheck.instance.activate(
+    providerWeb: webProvider,
+    providerAndroid: kDebugMode
+        ? AndroidDebugProvider(
+            debugToken: (androidDebugToken != null && androidDebugToken.isNotEmpty) ? androidDebugToken : null,
+          )
+        : const AndroidPlayIntegrityProvider(),
+    providerApple: kDebugMode ? const AppleDebugProvider() : const AppleDeviceCheckProvider(),
+    providerWindows: WindowsDebugProvider(
+      debugToken: (windowsDebugToken != null && windowsDebugToken.isNotEmpty) ? windowsDebugToken : null,
     ),
   );
-
-  dio.interceptors.add(
-    InterceptorsWrapper(
-      onRequest: (options, handler) async {
-        final token = await authService.getToken();
-        if (token != null && token.isNotEmpty) {
-          options.headers['Authorization'] = 'Bearer $token';
-        }
-        return handler.next(options);
-      },
-      onError: (DioException e, handler) async {
-        if (e.response?.statusCode == 401) {
-          final path = e.requestOptions.path;
-          // Avoid loop on authentication endpoints
-          if (!path.contains('auth/login') &&
-              !path.contains('auth/token/refresh') &&
-              !path.contains('auth/send-otp') &&
-              !path.contains('auth/verify-otp-register') &&
-              !path.contains('auth/register-admin')) {
-            final refreshToken = await authService.getRefreshToken();
-            if (refreshToken != null && refreshToken.isNotEmpty) {
-              try {
-                final refreshDio = Dio(BaseOptions(baseUrl: getApiBaseUrl()));
-                final refreshRes = await refreshDio.post<dynamic>(
-                  'auth/token/refresh/',
-                  data: {'refresh': refreshToken},
-                );
-
-                if (refreshRes.statusCode == 200 && refreshRes.data is Map) {
-                  final refreshData = refreshRes.data as Map<String, dynamic>;
-                  final nestedData = refreshData['data'] is Map ? refreshData['data'] as Map<String, dynamic> : null;
-                  final newAccess = (refreshData['access'] ?? nestedData?['access'])?.toString();
-                  final newRefresh = (refreshData['refresh'] ?? nestedData?['refresh'])?.toString();
-
-                  if (newAccess != null && newAccess.isNotEmpty) {
-                    await authService.saveTokens(
-                      access: newAccess,
-                      refresh: newRefresh ?? refreshToken,
-                    );
-
-                    final reqOptions = e.requestOptions;
-                    reqOptions.headers['Authorization'] = 'Bearer $newAccess';
-                    final retryResponse = await dio.fetch<dynamic>(reqOptions);
-                    return handler.resolve(retryResponse);
-                  }
-                }
-              } catch (_) {
-                // Token refresh failed; fall through to clearing storage
-              }
-            }
-            await authService.clear();
-            if (!authExpiredSignal.isClosed) {
-              authExpiredSignal.add(null);
-            }
-          }
-        }
-        return handler.next(e);
-      },
-    ),
-  );
-
-  return dio;
-});
-
-class AuthUser {
-  final int id;
-  final String email;
-  final String username;
-  final String firstName;
-  final String lastName;
-  final String department;
-  final String semester;
-  final String studentId;
-  final String role;
-  final bool isApproved;
-  final bool isAuthenticated;
-
-  const AuthUser({
-    required this.id,
-    required this.email,
-    required this.username,
-    required this.firstName,
-    required this.lastName,
-    required this.department,
-    this.semester = 'Semester 1',
-    required this.studentId,
-    required this.role,
-    required this.isApproved,
-    required this.isAuthenticated,
-  });
-
-  factory AuthUser.unauthenticated() {
-    return const AuthUser(
-      id: 0,
-      email: '',
-      username: '',
-      firstName: '',
-      lastName: '',
-      department: 'Computer Science',
-      semester: 'Semester 1',
-      studentId: '',
-      role: 'guest',
-      isApproved: false,
-      isAuthenticated: false,
-    );
-  }
-
-  String get displayName {
-    final full = '$firstName $lastName'.trim();
-    return full.isNotEmpty ? full : (username.isNotEmpty ? username : email);
-  }
-
-  bool get isAdmin => (role.toLowerCase() == 'admin') && isApproved;
+  AppLogger.info('FirebaseAppCheck', 'Activated Firebase App Check (debug=$kDebugMode).');
 }
 
-class UserNotifier extends StateNotifier<AuthUser> {
-  final AuthService _authService;
-  final Dio _dio;
-  StreamSubscription<void>? _authExpiredSub;
-
-  UserNotifier(this._authService, this._dio, [Stream<void>? authExpiredStream]) : super(AuthUser.unauthenticated()) {
-    if (authExpiredStream != null) {
-      _authExpiredSub = authExpiredStream.listen((_) {
-        if (mounted) {
-          state = AuthUser.unauthenticated();
-        }
-      });
-    }
-    checkAuthStatus();
-  }
-
-  @override
-  void dispose() {
-    _authExpiredSub?.cancel();
-    super.dispose();
-  }
-
-  Future<void> checkAuthStatus() async {
-    final token = await _authService.getToken();
-    final cachedUserJson = await _authService.getUser();
-    if (cachedUserJson != null && cachedUserJson.isNotEmpty) {
-      try {
-        final decoded = jsonDecode(cachedUserJson) as Map<String, dynamic>;
-        state = _parseUser(decoded);
-      } catch (_) {}
-    }
-
-    if (token != null && token.isNotEmpty) {
-      try {
-        final res = await _dio.get<dynamic>('auth/profile/');
-        if (res.statusCode == 200 && res.data != null) {
-          final data = res.data is Map ? res.data as Map<String, dynamic> : <String, dynamic>{};
-          final userData = (data['user'] ?? data['data']?['user'] ?? data['data'] ?? data) as Map<String, dynamic>;
-          await _authService.saveUser(jsonEncode(userData));
-          state = _parseUser(userData);
-          return;
-        }
-      } catch (_) {
-        if (cachedUserJson == null) {
-          await _authService.clear();
-        }
-      }
-    } else {
-      state = AuthUser.unauthenticated();
-    }
-  }
-
-  AuthUser _parseUser(Map<String, dynamic> data) {
-    return AuthUser(
-      id: (data['id'] as num?)?.toInt() ?? 1,
-      email: data['email']?.toString() ?? '',
-      username: data['username']?.toString() ?? '',
-      firstName: data['first_name']?.toString() ?? '',
-      lastName: data['last_name']?.toString() ?? '',
-      department: normalizeDepartment(data['department']?.toString()),
-      semester: normalizeSemester(data['semester']?.toString()),
-      studentId: data['student_id']?.toString() ?? data['university_id']?.toString() ?? '',
-      role: data['role']?.toString() ?? 'student',
-      isApproved: data['is_approved'] == true || data['is_approved'] == 1,
-      isAuthenticated: true,
-    );
-  }
-
-  Future<Map<String, dynamic>> login(String usernameOrEmail, String password) async {
-    try {
-      final res = await _dio.post<dynamic>('auth/login/', data: {
-        'username': usernameOrEmail,
-        'email': usernameOrEmail,
-        'password': password,
-      });
-
-      if (res.statusCode == 200 && res.data != null) {
-        final data = res.data as Map<String, dynamic>;
-        final access = data['access'] ?? data['data']?['access'] ?? data['token'] ?? data['tokens']?['access'];
-        final refresh = data['refresh'] ?? data['data']?['refresh'] ?? data['tokens']?['refresh'];
-        if (access != null) {
-          await _authService.saveTokens(
-            access: access.toString(),
-            refresh: refresh?.toString(),
-          );
-        }
-        final userData = (data['user'] ?? data['data']?['user']) as Map<String, dynamic>?;
-        if (userData != null) {
-          await _authService.saveUser(jsonEncode(userData));
-          state = _parseUser(userData);
-        }
-        return {'success': true};
-      }
-      return {'success': false, 'message': 'Invalid login response.'};
-    } on DioException catch (e) {
-      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Invalid email or password.');
-      return {'success': false, 'message': msg};
-    } catch (e) {
-      return {'success': false, 'message': 'Network error: $e'};
-    }
-  }
-
-  Future<void> updateProfile({
-    required String firstName,
-    required String lastName,
-    required String department,
-    required String semester,
-    required String studentId,
-  }) async {
-    final res = await _dio.patch<dynamic>('auth/profile/', data: {
-      'first_name': firstName,
-      'last_name': lastName,
-      'department': department,
-      'semester': semester,
-      'student_id': studentId,
-      'university_id': studentId,
-    });
-    if (res.statusCode == 200 && res.data != null) {
-      final data = res.data as Map<String, dynamic>;
-      final userData = (data['user'] ?? data['data']?['user'] ?? data['data'] ?? data) as Map<String, dynamic>;
-      await _authService.saveUser(jsonEncode(userData));
-      state = _parseUser(userData);
-    }
-  }
-
-  void setLoggedInUser(Map<String, dynamic> userData, String accessToken, [String? refreshToken]) async {
-    await _authService.saveTokens(access: accessToken, refresh: refreshToken);
-    await _authService.saveUser(jsonEncode(userData));
-    state = _parseUser(userData);
-  }
-
-  Future<void> logout() async {
-    try {
-      final refreshToken = await _authService.getRefreshToken();
-      if (refreshToken != null && refreshToken.isNotEmpty) {
-        await _dio
-            .post<dynamic>('auth/logout/', data: {'refresh': refreshToken})
-            .timeout(const Duration(seconds: 4));
-      }
-    } catch (_) {
-      // Best-effort server blacklist; always clear local session
-    }
-    await _authService.clear();
-    if (mounted) {
-      state = AuthUser.unauthenticated();
-    }
-  }
-}
-
-final userProvider = StateNotifierProvider<UserNotifier, AuthUser>((ref) {
-  final authService = ref.watch(authServiceProvider);
-  final dio = ref.watch(dioProvider);
-  final authExpiredSignal = ref.watch(authExpiredSignalProvider);
-  return UserNotifier(authService, dio, authExpiredSignal.stream);
-});
-
-// -------------------------------------------------------------////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////// -------------------------------------------------------------
 // App Entrypoint
 // -------------------------------------------------------------
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   try {
     await dotenv.load(fileName: '.env');
-  } catch (_) {}
+  } catch (e, st) {
+    AppLogger.warning('DotEnv', 'Could not load .env asset: $e');
+    AppLogger.error('DotEnv', 'DotEnv load warning', error: e, stackTrace: st);
+  }
+
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    AppLogger.info('FirebaseInit', 'Firebase initialized for ${DefaultFirebaseOptions.currentPlatform.projectId}.');
+    if (Firebase.apps.isNotEmpty) {
+      await _initializeFirebaseAppCheck();
+    }
+  } catch (e, st) {
+    // Allows running on unsupported desktop platforms (e.g. Linux) or tests while logging why
+    AppLogger.error('FirebaseInit', 'Firebase / App Check initialization failed or unsupported', error: e, stackTrace: st);
+  }
 
   runApp(const ProviderScope(child: StudentVaultApp()));
 }
@@ -1612,6 +1028,12 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
   int _myDownloadsCount = 0;
   int _globalVaultCount = 0;
 
+  // AI Hub, Tutor handoff, and AI Smart Search state
+  Map<String, dynamic>? _aiTutorResource;
+  int _aiHubInitialTab = 0;
+  bool _aiSearchMode = false;
+  Map<int, String> _aiSearchReasons = <int, String>{};
+
   @override
   void initState() {
     super.initState();
@@ -1736,6 +1158,72 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     );
   }
 
+  Future<void> _runAISmartSearch(String query, String type) async {
+    setState(() {
+      _loadingResources = true;
+      _fetchError = null;
+      _aiSearchReasons = <int, String>{};
+    });
+    try {
+      if (_allResources.isEmpty) {
+        await _refreshAllResourcesSnapshot();
+      }
+      final searchCtx = await ref.read(aiRepositoryProvider).fetchSearchContext();
+      final filteredCtx = type == 'all'
+          ? searchCtx
+          : searchCtx.where((item) => item['resource_type']?.toString() == type).toList();
+      final matches = await ref.read(vaultAiServiceProvider).semanticSearch(
+            query: query,
+            catalogItems: filteredCtx.isNotEmpty ? filteredCtx : searchCtx,
+          );
+      final sortedMatches = List.of(matches)..sort((a, b) => b.score.compareTo(a.score));
+
+      final baseList = _allResources.isNotEmpty ? _allResources : _resources;
+      final byId = <int, Map<String, dynamic>>{};
+      for (final r in baseList) {
+        if (r is Map<String, dynamic>) {
+          final id = (r['id'] as num?)?.toInt();
+          if (id != null) byId[id] = r;
+        }
+      }
+
+      final ranked = <dynamic>[];
+      final reasons = <int, String>{};
+      for (final m in sortedMatches) {
+        final item = byId[m.resourceId];
+        if (item != null) {
+          ranked.add(item);
+          if (m.reason.isNotEmpty) {
+            reasons[m.resourceId] = m.reason;
+          }
+        }
+      }
+
+      if (mounted && ranked.isNotEmpty) {
+        setState(() {
+          _resources = ranked;
+          _aiSearchReasons = reasons;
+          _loadingResources = false;
+        });
+        return;
+      }
+    } catch (e, st) {
+      formatUserFacingAIError(e, contextTag: 'AISmartSearch', stackTrace: st);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'AI Smart Search is currently unavailable (showing keyword results). Please try again later or report to an admin.',
+            ),
+          ),
+        );
+      }
+    }
+    if (mounted) {
+      await _fetchResources(query, type);
+    }
+  }
+
   void _openDocInspector(Map<String, dynamic> resource) {
     showModalBottomSheet<void>(
       context: context,
@@ -1748,6 +1236,14 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         onUpdated: () {
           _refreshAllResourcesSnapshot();
           _fetchResources(_activeSearchQuery, _activeTypeFilter);
+        },
+        onOpenTutor: (res) {
+          Navigator.of(ctx).pop();
+          setState(() {
+            _aiTutorResource = res;
+            _aiHubInitialTab = 0;
+            _currentIndex = 2;
+          });
         },
         onDownloaded: () async {
           final resId = (resource['id'] as num?)?.toInt();
@@ -1773,7 +1269,14 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       _activeSearchQuery = category;
       _activeTypeFilter = 'all';
     });
-    _fetchResources(category, 'all');
+    if (_aiSearchMode && category.trim().isNotEmpty) {
+      _runAISmartSearch(category.trim(), 'all');
+    } else {
+      if (_aiSearchReasons.isNotEmpty) {
+        setState(() => _aiSearchReasons = <int, String>{});
+      }
+      _fetchResources(category, 'all');
+    }
   }
 
   @override
@@ -1792,23 +1295,58 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         onUploadTap: _openUploadDialog,
         onCategoryTap: (cat) => _navigateToSearchWithFilter(cat),
         onNoteTap: (res) => _openDocInspector(res),
-        onProfileTap: () => setState(() => _currentIndex = 3),
-        onDownloadsTap: () => setState(() => _currentIndex = 2),
+        onProfileTap: () => setState(() => _currentIndex = 4),
+        onDownloadsTap: () => setState(() => _currentIndex = 3),
         onGlobalVaultTap: () => _navigateToSearchWithFilter(''),
+        onOpenAIHubTap: () => setState(() {
+          _aiHubInitialTab = 0;
+          _currentIndex = 2;
+        }),
+        onOpenHelpdeskTap: () => setState(() {
+          _aiHubInitialTab = 3;
+          _currentIndex = 2;
+        }),
       ),
-      // 03 / Search Feed
+      // 03 / Search Feed (Keyword + AI Smart Search)
       SearchFeedScreen(
         resources: _resources,
         loading: _loadingResources,
         errorMessage: _fetchError,
         initialQuery: _activeSearchQuery,
         initialType: _activeTypeFilter,
+        aiSearchMode: _aiSearchMode,
+        aiSearchReasons: _aiSearchReasons,
+        onAISearchModeChanged: (enabled) {
+          setState(() => _aiSearchMode = enabled);
+          if (!enabled) {
+            if (_aiSearchReasons.isNotEmpty) {
+              setState(() => _aiSearchReasons = <int, String>{});
+            }
+            _fetchResources(_activeSearchQuery, _activeTypeFilter);
+          } else if (_activeSearchQuery.trim().isNotEmpty) {
+            _runAISmartSearch(_activeSearchQuery.trim(), _activeTypeFilter);
+          }
+        },
         onFilterChanged: (query, type) {
           _activeSearchQuery = query;
           _activeTypeFilter = type;
-          _fetchResources(query, type);
+          if (_aiSearchMode && query.trim().isNotEmpty) {
+            _runAISmartSearch(query.trim(), type);
+          } else {
+            if (_aiSearchReasons.isNotEmpty) {
+              setState(() => _aiSearchReasons = <int, String>{});
+            }
+            _fetchResources(query, type);
+          }
         },
         onNoteTap: (res) => _openDocInspector(res),
+      ),
+      // AI Hub (Course Tutor, Quizzes & Weak Topics, Study Planner, Portal Helpdesk)
+      AIHubScreen(
+        resources: workspaceResources,
+        initialTutorResource: _aiTutorResource,
+        initialTab: _aiHubInitialTab,
+        isActive: _currentIndex == 2,
       ),
       // 04 / Student Workspace (Stats & Tasks & Admin Hub)
       StudentWorkspaceScreen(
@@ -1839,8 +1377,8 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         ),
       ),
       bottomNavigationBar: Container(
-        margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
           borderRadius: BorderRadius.circular(30),
@@ -1860,8 +1398,9 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
           children: [
             _buildNavItem(0, Icons.home_rounded, 'Vault', isDark),
             _buildNavItem(1, Icons.menu_book_rounded, 'Feed', isDark),
-            _buildNavItem(2, Icons.analytics_outlined, 'Workspace', isDark),
-            _buildNavItem(3, Icons.person_outline_rounded, 'Settings', isDark),
+            _buildNavItem(2, Icons.auto_awesome_rounded, 'AI Hub', isDark),
+            _buildNavItem(3, Icons.analytics_outlined, 'Workspace', isDark),
+            _buildNavItem(4, Icons.person_outline_rounded, 'Settings', isDark),
           ],
         ),
       ),
@@ -1875,7 +1414,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
               ? (isDark ? VaultColors.terracotta.withValues(alpha: 0.25) : VaultColors.terracottaSoft)
@@ -1925,6 +1464,8 @@ class VaultHomeScreen extends StatelessWidget {
   final VoidCallback onProfileTap;
   final VoidCallback? onDownloadsTap;
   final VoidCallback? onGlobalVaultTap;
+  final VoidCallback? onOpenAIHubTap;
+  final VoidCallback? onOpenHelpdeskTap;
 
   const VaultHomeScreen({
     super.key,
@@ -1939,6 +1480,8 @@ class VaultHomeScreen extends StatelessWidget {
     required this.onProfileTap,
     this.onDownloadsTap,
     this.onGlobalVaultTap,
+    this.onOpenAIHubTap,
+    this.onOpenHelpdeskTap,
   });
 
   @override
@@ -1958,15 +1501,65 @@ class VaultHomeScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Student Vault',
-                style: TextStyle(
-                  fontFamily: 'serif',
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -0.5,
+              const Expanded(
+                child: Text(
+                  'Student Vault',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: -0.5,
+                  ),
                 ),
               ),
+              if (onOpenHelpdeskTap != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Tooltip(
+                    message: 'Portal Helpdesk Chatbot',
+                    child: InkWell(
+                      onTap: onOpenHelpdeskTap,
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.25)),
+                        ),
+                        child: const Icon(Icons.support_agent_rounded, size: 18, color: VaultColors.terracotta),
+                      ),
+                    ),
+                  ),
+                ),
+              if (onOpenAIHubTap != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Tooltip(
+                    message: 'AI Tutor, Quizzes & Study Planner',
+                    child: InkWell(
+                      onTap: onOpenAIHubTap,
+                      borderRadius: BorderRadius.circular(18),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: VaultColors.terracotta,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.auto_awesome_rounded, size: 15, color: Colors.white),
+                            SizedBox(width: 4),
+                            Text('AI Hub', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Consumer(builder: (context, ref, _) {
                 final user = ref.watch(userProvider);
                 return GestureDetector(
@@ -2658,6 +2251,9 @@ class SearchFeedScreen extends StatefulWidget {
   final String? errorMessage;
   final String initialQuery;
   final String initialType;
+  final bool aiSearchMode;
+  final ValueChanged<bool>? onAISearchModeChanged;
+  final Map<int, String> aiSearchReasons;
   final void Function(String query, String type) onFilterChanged;
   final ValueChanged<Map<String, dynamic>> onNoteTap;
 
@@ -2668,6 +2264,9 @@ class SearchFeedScreen extends StatefulWidget {
     this.errorMessage,
     required this.initialQuery,
     required this.initialType,
+    this.aiSearchMode = false,
+    this.onAISearchModeChanged,
+    this.aiSearchReasons = const <int, String>{},
     required this.onFilterChanged,
     required this.onNoteTap,
   });
@@ -2766,7 +2365,51 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
+
+              if (widget.onAISearchModeChanged != null) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Keyword Search', style: TextStyle(fontSize: 12)),
+                        selected: !widget.aiSearchMode,
+                        selectedColor: VaultColors.terracotta.withValues(alpha: 0.18),
+                        onSelected: (selected) {
+                          if (selected && widget.aiSearchMode) {
+                            widget.onAISearchModeChanged!(false);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        avatar: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 15,
+                          color: widget.aiSearchMode ? Colors.white : VaultColors.terracotta,
+                        ),
+                        label: Text(
+                          'AI Smart Search',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: widget.aiSearchMode ? Colors.white : null,
+                            fontWeight: widget.aiSearchMode ? FontWeight.bold : FontWeight.w500,
+                          ),
+                        ),
+                        selected: widget.aiSearchMode,
+                        selectedColor: VaultColors.terracotta,
+                        onSelected: (selected) {
+                          if (selected != widget.aiSearchMode) {
+                            widget.onAISearchModeChanged!(selected);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
 
               // Filter Chips (All, Notes, Papers, Quizzes)
               SingleChildScrollView(
@@ -2876,6 +2519,8 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
   }
 
   Widget _buildNoteFeedCard(Map<String, dynamic> item, bool isDark) {
+    final resId = (item['id'] as num?)?.toInt();
+    final aiReason = resId != null ? widget.aiSearchReasons[resId] : null;
     final title = item['title']?.toString() ?? 'Study Notes';
     final courseCode = item['course_code']?.toString() ?? item['subject_code']?.toString() ?? 'CS101';
     final uploaderName = item['uploader_name']?.toString() ?? item['uploader_username']?.toString() ?? 'Student';
@@ -2980,6 +2625,35 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         ),
                       ],
                     ),
+                    if (aiReason != null && aiReason.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: VaultColors.forestGreen.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.auto_awesome_rounded, size: 12, color: VaultColors.forestGreen),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                aiReason,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: VaultColors.forestGreen,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3410,9 +3084,6 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
           ),
           const SizedBox(height: 22),
 
-          // -------------------------------------------------------------
-          // My Downloaded Notes Section
-          // -------------------------------------------------------------
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -3485,9 +3156,6 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             ...downloadedNotes.map((note) => _buildDownloadedNoteCard(note as Map<String, dynamic>, isDark)),
           const SizedBox(height: 22),
 
-          // -------------------------------------------------------------
-          // Course Study Tasks Section
-          // -------------------------------------------------------------
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -3541,9 +3209,6 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             ...activeTasks.map((task) => _buildTaskCard(task, isDark)),
           const SizedBox(height: 22),
 
-          // -------------------------------------------------------------
-          // Tasks History Section
-          // -------------------------------------------------------------
           Row(
             children: [
               const Icon(Icons.history_rounded, color: VaultColors.forestGreen, size: 20),
@@ -3727,6 +3392,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   );
                 },
               ),
+            const SizedBox(height: 16),
+            AdminAIPanel(onCatalogUpdated: widget.onRefresh),
           ],
         ],
       ),
@@ -4497,6 +4164,7 @@ class DocInspectorModal extends ConsumerStatefulWidget {
   final VoidCallback onBookmarkToggle;
   final VoidCallback onUpdated;
   final VoidCallback onDownloaded;
+  final void Function(Map<String, dynamic> resource)? onOpenTutor;
 
   const DocInspectorModal({
     super.key,
@@ -4505,6 +4173,7 @@ class DocInspectorModal extends ConsumerStatefulWidget {
     required this.onBookmarkToggle,
     required this.onUpdated,
     required this.onDownloaded,
+    this.onOpenTutor,
   });
 
   @override
@@ -4622,6 +4291,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     final resolved = resolveMediaUrl(rawFileUrl.trim());
     final title = widget.resource['title']?.toString() ?? 'Document Viewer';
     final course = widget.resource['course_code']?.toString() ?? widget.resource['subject_code']?.toString();
+    final resId = (widget.resource['id'] as num?)?.toInt();
 
     Navigator.push(
       context,
@@ -4631,6 +4301,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
           title: title,
           courseCode: course,
           resourceType: widget.resource['resource_type']?.toString(),
+          resourceId: resId,
         ),
       ),
     );
@@ -5023,6 +4694,36 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           icon: const Icon(Icons.visibility_rounded, size: 18),
                           label: const Text('View File', style: TextStyle(fontWeight: FontWeight.bold)),
                           onPressed: _openInternalViewer,
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: VaultColors.terracotta,
+                            side: const BorderSide(color: VaultColors.terracotta),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                          label: const Text(
+                            'AI Study Studio (Summary, Quiz, Urdu)',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: () {
+                            showModalBottomSheet<void>(
+                              context: context,
+                              isScrollControlled: true,
+                              backgroundColor: Colors.transparent,
+                              builder: (studioCtx) => AIStudyStudioSheet(
+                                resource: widget.resource,
+                                onOpenTutor: widget.onOpenTutor == null
+                                    ? null
+                                    : (res) {
+                                        Navigator.of(studioCtx).pop();
+                                        widget.onOpenTutor!(res);
+                                      },
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 10),
                         Row(

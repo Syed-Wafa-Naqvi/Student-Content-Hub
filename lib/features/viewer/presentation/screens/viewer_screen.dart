@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:academia_sync/features/ai/presentation/page_summary_sheet.dart';
 
 class ViewerScreen extends ConsumerStatefulWidget {
   final String fileUrl;
   final String title;
   final String? resourceType;
   final String? courseCode;
+  final int? resourceId;
   final Dio? dio;
 
   const ViewerScreen({
@@ -17,6 +19,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
     required this.title,
     this.resourceType,
     this.courseCode,
+    this.resourceId,
     this.dio,
   });
 
@@ -276,6 +279,28 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                       _imageTransformController.value = Matrix4.identity();
                     },
                   ),
+
+                // AI Page / Document Summary
+                IconButton(
+                  icon: const Icon(Icons.auto_awesome_rounded),
+                  color: const Color(0xFFD97757),
+                  tooltip: 'AI Summarize Page',
+                  onPressed: () {
+                    showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => PageSummarySheet(
+                        resourceId: widget.resourceId,
+                        title: widget.title,
+                        courseCode: widget.courseCode ?? 'COURSE',
+                        initialPage: _pageNumber > 0 ? _pageNumber : 1,
+                        totalPagesHint: _totalPages > 0 ? _totalPages : 1,
+                        inlineTextFallback: _textContent,
+                      ),
+                    );
+                  },
+                ),
 
                 // Open external / Download
                 IconButton(

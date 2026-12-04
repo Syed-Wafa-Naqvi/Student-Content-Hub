@@ -1,0 +1,282 @@
+import io
+import zipfile
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from reports.models import Report, ReportReason
+from resources.models import Course, Resource, ResourceVersion
+from .models import AIStudyArtifact, PracticeQuiz, StudyPlan, TutorSession, WeakTopic
+
+User = get_user_model()
+
+
+def _make_minimal_pdf_bytes() -> bytes:
+    # Valid single-page minimal PDF containing text "Hello Page One"
+    return (
+        b"%PDF-1.4\n"
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n"
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] "
+        b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n"
+        b"4 0 obj << /Length 44 >> stream\n"
+        b"BT /F1 12 Tf 10 100 Td (Hello Page One) Tj ET\n"
+        b"endstream endobj\n"
+        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n"
+        b"xref\n0 6\n"
+        b"0000000000 65535 f \n"
+        b"0000000009 00000 n \n"
+        b"0000000058 00000 n \n"
+        b"0000000115 00000 n \n"
+        b"0000000241 00000 n \n"
+        b"0000000335 00000 n \n"
+        b"trailer << /Size 6 /Root 1 0 R >>\nstartxref\n405\n%%EOF"
+    )
+
+
+def _make_minimal_pptx_bytes() -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as zf:
+        zf.writestr(
+            'ppt/slides/slide1.xml',
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            '<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Neural Networks Intro</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld>'
+            '</p:sld>',
+        )
+    return buf.getvalue()
+
+
+class AIAssistantTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.student1 = User.objects.create_user(
+            username='student_one',
+            email='s1@university.edu',
+            password='Password123!',
+            role='student',
+            student_id='STU-001',
+        )
+        self.student2 = User.objects.create_user(
+            username='student_two',
+            email='s2@university.edu',
+            password='Password123!',
+            role='student',
+            student_id='STU-002',
+        )
+        self.admin = User.objects.create_superuser(
+            username='ai_admin',
+            email='ai_admin@university.edu',
+            password='AdminPassword123!',
+            role='admin',
+            is_approved=True,
+        )
+        self.course = Course.objects.create(code='AI301', name='Deep Learning', department='Artificial Intelligence')
+        self.pdf_res = Resource.objects.create(
+            title='Lecture 1 PDF',
+            description='Intro to DL',
+            course=self.course,
+            course_code='AI301',
+            department='Computer Science',
+            semester='Semester 1',
+            resource_type='lecture_note',
+            uploader=self.student1,
+        )
+        ResourceVersion.objects.create(
+            resource=self.pdf_res,
+            version_number=1,
+            file=SimpleUploadedFile('lec1.pdf', _make_minimal_pdf_bytes(), content_type='application/pdf'),
+            uploaded_by=self.student1,
+        )
+
+        self.pptx_res = Resource.objects.create(
+            title='Slides 1 PPTX',
+            course=self.course,
+            course_code='AI301',
+            department='Artificial Intelligence',
+            semester='Semester 5',
+            resource_type='past_paper',
+            uploader=self.student1,
+        )
+        ResourceVersion.objects.create(
+            resource=self.pptx_res,
+            version_number=1,
+            file=SimpleUploadedFile(
+                'slides1.pptx',
+                _make_minimal_pptx_bytes(),
+                content_type='application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            ),
+            uploaded_by=self.student1,
+        )
+
+    def test_01_extract_pdf_and_pptx_without_pii(self):
+        self.client.force_authenticate(user=self.student2)
+        res = self.client.get(f'/api/ai/resources/{self.pdf_res.id}/content/?page=1')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['total_pages'], 1)
+        self.assertIn('Hello Page One', res.data['full_text'])
+        # Ensure uploader PII is never exposed in AI content endpoint
+        self.assertNotIn('email', res.data['resource'])
+        self.assertNotIn('student_id', res.data['resource'])
+        self.assertNotIn('uploader', res.data['resource'])
+
+        pptx = self.client.get(f'/api/ai/resources/{self.pptx_res.id}/content/')
+        self.assertEqual(pptx.status_code, status.HTTP_200_OK)
+        self.assertIn('Neural Networks Intro', pptx.data['full_text'])
+
+    def test_02_artifacts_and_private_tutor_isolation(self):
+        self.client.force_authenticate(user=self.student1)
+        art = self.client.post(f'/api/ai/resources/{self.pdf_res.id}/artifacts/', {
+            'artifact_type': 'page_summary',
+            'language': 'ur_roman',
+            'page_number': 1,
+            'content_text': 'Yeh page DL ka introduction cover karta hai.',
+            'content_json': {'takeaways': ['Point 1']},
+        }, format='json')
+        self.assertEqual(art.status_code, status.HTTP_201_CREATED)
+
+        sess = self.client.post('/api/ai/tutor/sessions/', {
+            'resource': self.pdf_res.id,
+            'course_code': 'AI301',
+            'mode': 'tutor',
+            'title': 'Backprop Doubts',
+            'language': 'ur_nastaliq',
+        }, format='json')
+        self.assertEqual(sess.status_code, status.HTTP_201_CREATED)
+        sid = sess.data['id']
+
+        msg = self.client.post(f'/api/ai/tutor/sessions/{sid}/messages/', {
+            'role': 'user',
+            'content': 'Chain rule samjha dein',
+            'page_ref': 1,
+        }, format='json')
+        self.assertEqual(msg.status_code, status.HTTP_201_CREATED)
+
+        # Student 2 must not see Student 1's private artifacts or tutor sessions
+        self.client.force_authenticate(user=self.student2)
+        s2_arts = self.client.get(f'/api/ai/resources/{self.pdf_res.id}/artifacts/')
+        self.assertEqual(len(s2_arts.data['data']), 0)
+        self.assertEqual(self.client.get(f'/api/ai/tutor/sessions/{sid}/').status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_03_quiz_and_opt_in_weak_topics_privacy(self):
+        self.client.force_authenticate(user=self.student1)
+        # 1. Opt-out quiz: must NOT record weak topics
+        q_no_track = self.client.post('/api/ai/quizzes/', {
+            'resource': self.pdf_res.id,
+            'course_code': 'AI301',
+            'title': 'Quick Check',
+            'track_weak_topics': False,
+            'questions_json': [{'id': '1', 'question': 'What is AI?'}],
+        }, format='json')
+        self.assertEqual(q_no_track.status_code, status.HTTP_201_CREATED)
+        self.client.post(f"/api/ai/quizzes/{q_no_track.data['id']}/submit/", {
+            'answers_json': {'1': 'wrong'},
+            'score': 0,
+            'total_questions': 1,
+            'track_weak_topics': False,
+            'weak_topics': [{'topic': 'Perceptrons', 'feedback': 'Review linear classifiers'}],
+        }, format='json')
+        self.assertEqual(WeakTopic.objects.filter(user=self.student1).count(), 0)
+
+        # 2. Opt-in quiz: MUST record weak topics
+        q_track = self.client.post('/api/ai/quizzes/', {
+            'resource': self.pdf_res.id,
+            'course_code': 'AI301',
+            'title': 'Tracked Check',
+            'track_weak_topics': True,
+            'questions_json': [{'id': '1', 'question': 'What is gradient descent?'}],
+        }, format='json')
+        sub = self.client.post(f"/api/ai/quizzes/{q_track.data['id']}/submit/", {
+            'answers_json': {'1': 'wrong'},
+            'score': 0,
+            'total_questions': 1,
+            'track_weak_topics': True,
+            'weak_topics': [{'topic': 'Gradient Descent', 'feedback': 'Practice partial derivatives'}],
+        }, format='json')
+        self.assertEqual(sub.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(WeakTopic.objects.filter(user=self.student1, topic='Gradient Descent').count(), 1)
+
+    def test_04_study_plan_persistence(self):
+        self.client.force_authenticate(user=self.student1)
+        plan_res = self.client.post('/api/ai/study-plans/', {
+            'title': 'Finals Prep',
+            'exam_dates_json': [{'course': 'AI301', 'date': '2026-12-20'}],
+            'deadlines_json': [{'title': 'Lab 4', 'date': '2026-12-10'}],
+            'timetable_json': ['Mon/Wed 10:00-12:00'],
+            'ai_advice': 'Focus on backpropagation first.',
+            'items': [
+                {
+                    'scheduled_date': '2026-12-05',
+                    'time_slot': '18:00 - 19:30',
+                    'course_code': 'AI301',
+                    'topic': 'Backpropagation & Chain Rule',
+                    'task_type': 'revision',
+                }
+            ],
+        }, format='json')
+        self.assertEqual(plan_res.status_code, status.HTTP_201_CREATED)
+        item_id = plan_res.data['data']['items'][0]['id']
+        toggle = self.client.patch(f'/api/ai/study-plan-items/{item_id}/', {'is_completed': True}, format='json')
+        self.assertEqual(toggle.status_code, status.HTTP_200_OK)
+        self.assertTrue(toggle.data['data']['is_completed'])
+
+    def test_05_admin_ai_permissions_and_metadata_apply(self):
+        rep = Report.objects.create(resource=self.pdf_res, user=self.student2, reason=ReportReason.INACCURATE, description='Typo on page 1')
+
+        # Student denied on admin AI endpoints
+        self.client.force_authenticate(user=self.student1)
+        self.assertEqual(self.client.get('/api/ai/admin/moderation-context/').status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get('/api/ai/admin/catalog-audit/').status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin saves report insight & catalog metadata fix
+        self.client.force_authenticate(user=self.admin)
+        ins = self.client.post(f'/api/ai/admin/reports/{rep.id}/insight/', {
+            'severity': 'low',
+            'recommended_action': 'resolve',
+            'summary': 'Minor typo reported; document text is valid.',
+            'draft_admin_note': 'Verified core content; minor typo noted.',
+            'apply_note': True,
+        }, format='json')
+        self.assertEqual(ins.status_code, status.HTTP_201_CREATED)
+        rep.refresh_from_db()
+        self.assertEqual(rep.admin_notes, 'Verified core content; minor typo noted.')
+
+        audit = self.client.post(f'/api/ai/admin/resources/{self.pdf_res.id}/audit/', {
+            'suggested_department': 'Artificial Intelligence',
+            'suggested_semester': 'Semester 5',
+            'suggested_course_code': 'AI301',
+            'summary': 'AI301 belongs to Artificial Intelligence.',
+        }, format='json')
+        self.assertEqual(audit.status_code, status.HTTP_201_CREATED)
+
+        apply_res = self.client.post(f'/api/ai/admin/resources/{self.pdf_res.id}/apply-audit/', {}, format='json')
+        self.assertEqual(apply_res.status_code, status.HTTP_200_OK)
+        self.pdf_res.refresh_from_db()
+        self.assertEqual(self.pdf_res.department, 'Artificial Intelligence')
+        self.assertEqual(self.pdf_res.semester, 'Semester 5')
+
+    def test_06_ai_error_logging_and_admin_visibility(self):
+        self.client.force_authenticate(user=self.student1)
+        with self.assertLogs('ai_assistant', level='ERROR') as cm:
+            res = self.client.post('/api/ai/logs/error/', {
+                'context_tag': 'CourseTutor',
+                'platform': 'web',
+                'error_message': 'Firebase App Check token is invalid.',
+                'stack_trace': 'trace line 1',
+            }, format='json')
+        self.assertEqual(res.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(any('Firebase App Check token is invalid.' in msg for msg in cm.output))
+
+        # Students cannot view aggregated admin error logs
+        self.assertEqual(self.client.get('/api/ai/admin/error-logs/').status_code, status.HTTP_403_FORBIDDEN)
+
+        # Approved admin can inspect logged errors
+        self.client.force_authenticate(user=self.admin)
+        admin_logs = self.client.get('/api/ai/admin/error-logs/')
+        self.assertEqual(admin_logs.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(admin_logs.data['items']), 1)
+        self.assertEqual(admin_logs.data['items'][0]['context_tag'], 'CourseTutor')
+
