@@ -303,7 +303,7 @@ class AIAssistantTests(TestCase):
         self.assertEqual(good.data['pii_findings'], [])
 
         pii = self.client.post('/api/ai/extract-upload/', {
-            'file': SimpleUploadedFile('pii.txt', b'Call 0300-1234567 or 35202-1234567-1', content_type='text/plain'),
+            'file': SimpleUploadedFile('pii.txt', b'Call +923001234567 or 3520212345671', content_type='text/plain'),
         }, format='multipart')
         self.assertEqual(pii.status_code, status.HTTP_200_OK)
         types = {f['type'] for f in pii.data['pii_findings']}

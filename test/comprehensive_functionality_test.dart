@@ -1375,7 +1375,7 @@ void main() {
 
     // Send a new message in active chat
     await tester.enterText(
-      find.widgetWithText(TextField, 'Ask your tutor step-by-step (or request Roman / Nastaliq Urdu)...'),
+      find.widgetWithText(TextField, 'Ask your tutor or upload a document...'),
       'Fresh tutor question',
     );
     await tester.tap(find.byIcon(Icons.send_rounded).first);

@@ -5310,6 +5310,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   TextEditingController? _courseAutocompleteCtrl;
   String? _selectedCourseCode;
   bool _aiSuggesting = false;
+  bool _isDuplicateFile = false;
   List<String> _piiWarnings = [];
   String _selectedDepartment = kAvailableDepartments.first;
   String _selectedSemester = kAvailableSemesters.first;
@@ -5384,6 +5385,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
     if (_pickedFileBytes == null || _pickedFileName == null) return;
     setState(() {
       _aiSuggesting = true;
+      _isDuplicateFile = false;
       _piiWarnings = [];
     });
     try {
@@ -5455,14 +5457,12 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         if (kAvailableSemesters.contains(sem)) _selectedSemester = sem;
 
         final rtype = suggestion['resource_type']?.toString() ?? '';
-        if (const ['lecture_note', 'past_paper', 'quiz', 'syllabus', 'assignment', 'other'].contains(rtype)) {
+        if (const ['lecture_note', 'past_paper', 'assignment', 'syllabus'].contains(rtype)) {
           _resourceType = rtype;
         }
 
+        _isDuplicateFile = extracted['is_duplicate'] == true;
         final mergedWarnings = <String>[];
-        if (extracted['is_duplicate'] == true) {
-          mergedWarnings.add('Duplicate file detected in vault');
-        }
         final regexFindings = extracted['pii_findings'];
         if (regexFindings is List) {
           for (final f in regexFindings) {
@@ -5639,9 +5639,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               builder: (context, constraints) {
                 final isNarrow = constraints.maxWidth < 450;
                 final deptDropdown = DropdownButtonFormField<String>(
-                  key: ValueKey('upload_department_$_selectedDepartment'),
+                  key: const Key('upload_department_dropdown'),
                   isExpanded: true,
-                  initialValue: _selectedDepartment,
+                  value: _selectedDepartment,
                   decoration: InputDecoration(
                     labelText: 'Department *',
                     prefixIcon: const Icon(Icons.school_outlined),
@@ -5741,6 +5741,21 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                     : const Icon(Icons.auto_awesome, size: 18),
                 label: Text(_aiSuggesting ? 'Analyzing document...' : 'AI Auto-Fill & Privacy Check'),
               ),
+              if (_isDuplicateFile) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.redAccent),
+                  ),
+                  child: const Text(
+                    'This file is already in the vault.',
+                    style: TextStyle(fontSize: 12, color: Colors.redAccent, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
               if (_piiWarnings.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Container(

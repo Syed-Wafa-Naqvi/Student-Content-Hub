@@ -253,8 +253,8 @@ def extract_upload_view(request):
         full_text = result.get('full_text') or ''
 
         pii_patterns = [
-            ('CNIC', re.compile(r'\b\d{5}-\d{7}-\d\b')),
-            ('Phone Number', re.compile(r'\b(?:\+92|0)3\d{2}[-\s]?\d{7}\b')),
+            ('CNIC', re.compile(r'(?<!\d)(?:\d{5}-\d{7}-\d|\d{13})(?!\d)')),
+            ('Phone Number', re.compile(r'(?<!\d)(?:\+92[\s-]?|0)3\d{2}[\s-]?\d{7}(?!\d)')),
             ('Email Address', re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b')),
         ]
         pii_findings = []

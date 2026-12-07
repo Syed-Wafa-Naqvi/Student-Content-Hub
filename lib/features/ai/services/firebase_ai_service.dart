@@ -509,7 +509,7 @@ Given the filename and extracted text of a document, return ONLY a valid JSON ob
 - "course_name": best matching course from [$coursesList] if any, otherwise a clean course name (string)
 - "department": one of ["Computer Science", "Artificial Intelligence", "Information Technology", "Software Engineering", "Data Science", "Cyber Security", "Mathematics", "Electrical Engineering", "General"]
 - "semester": one of ["Semester 1", "Semester 2", "Semester 3", "Semester 4", "Semester 5", "Semester 6", "Semester 7", "Semester 8"]
-- "resource_type": one of ["lecture_note", "past_paper", "quiz", "syllabus", "assignment", "other"]
+- "resource_type": one of ["lecture_note", "past_paper", "assignment", "syllabus"]
 - "pii_warnings": list of strings describing any personal information found (e.g., phone numbers, emails, CNIC/SSN, student IDs, home addresses), or [] if none.
 ''';
     final raw = await _generateText(
