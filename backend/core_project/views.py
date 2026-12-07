@@ -46,12 +46,14 @@ class AdminReportResolveView(APIView):
     def post(self, request, pk, *args, **kwargs):
         try:
             report = Report.objects.get(pk=pk)
-            report.is_resolved = True
-            report.status = ReportStatus.RESOLVED
-            report.save()
+            Report.objects.filter(resource=report.resource, status=ReportStatus.PENDING).update(
+                status=ReportStatus.RESOLVED,
+                is_resolved=True,
+            )
+            report.refresh_from_db()
             return Response({
                 "success": True,
-                "message": "Report marked as resolved.",
+                "message": "Report and all pending reports for this resource marked as resolved.",
                 "data": ReportSerializer(report).data
             }, status=status.HTTP_200_OK)
         except Report.DoesNotExist:

@@ -287,3 +287,16 @@ class AIAssistantTests(TestCase):
         self.assertIn('items', res.data)
         self.assertGreaterEqual(len(res.data['items']), 1)
 
+    def test_08_extract_upload_validates_type_and_extracts_text(self):
+        self.client.force_authenticate(user=self.student1)
+        bad = self.client.post('/api/ai/extract-upload/', {
+            'file': SimpleUploadedFile('malware.exe', b'MZ', content_type='application/octet-stream'),
+        }, format='multipart')
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+        good = self.client.post('/api/ai/extract-upload/', {
+            'file': SimpleUploadedFile('notes.txt', b'Graph theory basics', content_type='text/plain'),
+        }, format='multipart')
+        self.assertEqual(good.status_code, status.HTTP_200_OK)
+        self.assertIn('Graph theory basics', good.data['full_text'])
+

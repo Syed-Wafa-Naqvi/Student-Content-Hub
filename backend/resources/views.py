@@ -128,18 +128,6 @@ class ResourceViewSet(viewsets.ModelViewSet):
         validated_data = upload_serializer.validated_data
         file_obj = validated_data["file"]
         file_hash = calculate_file_hash(file_obj)
-        existing_version = ResourceVersion.objects.filter(file_hash=file_hash).first()
-        if existing_version:
-            return Response(
-                {
-                    "success": False,
-                    "message": "Duplicate file detected.",
-                    "errors": {"file": ["This exact file has already been uploaded."]},
-                    "existing_resource": existing_version.resource.id,
-                    "duplicate_resource_id": existing_version.resource.id,
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
         raw_force = request.data.get("force_upload", False)
         requested_force = bool(validated_data.get("force_upload", False)) or (
             isinstance(raw_force, str) and raw_force.strip().lower() == "true"
@@ -308,17 +296,6 @@ class ResourceViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
 
         if resource.uploader == request.user:
-            return Response(
-                {"success": False, "message": "You cannot report your own resource."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        if Report.objects.filter(resource=resource, user=request.user, status='pending').exists():
-            return Response(
-                {"success": False, "message": "You already have a pending report for this resource."},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        if resource.uploader == request.user:
             return Response({"detail": "You cannot rate your own resource."}, status=status.HTTP_403_FORBIDDEN)
 
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
@@ -359,9 +336,6 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        if resource.uploader == request.user:
-            return Response({"detail": "You cannot rate your own resource."}, status=status.HTTP_403_FORBIDDEN)
-
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         data['resource'] = resource.id
         if 'reason' not in data or not data.get('reason'):
@@ -387,17 +361,6 @@ class ResourceViewSet(viewsets.ModelViewSet):
     def download(self, request, pk=None):
         if not request.user.is_authenticated:
             return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
-
-        if resource.uploader == request.user:
-            return Response(
-                {"success": False, "message": "You cannot report your own resource."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        if Report.objects.filter(resource=resource, user=request.user, status='pending').exists():
-            return Response(
-                {"success": False, "message": "You already have a pending report for this resource."},
-                status=status.HTTP_409_CONFLICT,
-            )
         resource = self.get_object()
         latest = resource.versions.order_by('-version_number').first()
         if not latest or not latest.file:

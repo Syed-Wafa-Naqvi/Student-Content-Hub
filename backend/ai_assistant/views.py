@@ -225,7 +225,15 @@ def extract_upload_view(request):
     if not uploaded:
         return Response({'error': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    suffix = os.path.splitext(uploaded.name or '')[1]
+    max_size = 20 * 1024 * 1024
+    if uploaded.size > max_size:
+        return Response({'error': 'File size exceeds the 20MB limit.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    allowed_extensions = {'.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.txt', '.md', '.csv'}
+    suffix = os.path.splitext(uploaded.name or '')[1].lower()
+    if suffix not in allowed_extensions:
+        return Response({'error': f'Unsupported file type: {suffix}'}, status=status.HTTP_400_BAD_REQUEST)
+
     tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
@@ -429,32 +437,7 @@ def admin_moderation_context_view(request):
     return Response({'success': True, 'items': items})
 
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def extract_upload_view(request):
-    """Extract text from an ad-hoc uploaded file for AI Tutor analysis."""
-    import os
-    import tempfile
 
-    uploaded = request.FILES.get('file')
-    if not uploaded:
-        return Response({'error': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
-
-    suffix = os.path.splitext(uploaded.name or '')[1]
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            for chunk in uploaded.chunks():
-                tmp.write(chunk)
-            tmp_path = tmp.name
-        result = extract_raw_file_text(tmp_path, uploaded.name or 'document')
-        return Response({'success': True, **result})
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
 
 
 @api_view(['POST'])
@@ -499,32 +482,7 @@ def admin_catalog_audit_context_view(request):
     return Response({'success': True, 'items': items})
 
 
-@api_view(['POST'])
-@permission_classes([permissions.IsAuthenticated])
-def extract_upload_view(request):
-    """Extract text from an ad-hoc uploaded file for AI Tutor analysis."""
-    import os
-    import tempfile
 
-    uploaded = request.FILES.get('file')
-    if not uploaded:
-        return Response({'error': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
-
-    suffix = os.path.splitext(uploaded.name or '')[1]
-    tmp_path = None
-    try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
-            for chunk in uploaded.chunks():
-                tmp.write(chunk)
-            tmp_path = tmp.name
-        result = extract_raw_file_text(tmp_path, uploaded.name or 'document')
-        return Response({'success': True, **result})
-    finally:
-        if tmp_path and os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
 
 
 @api_view(['POST'])

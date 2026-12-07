@@ -282,3 +282,49 @@ class ResourceTests(TestCase):
             'description': 'Test',
         }, format='json')
         self.assertEqual(bad_report.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_10_download_unique_self_rating_blocked_and_admin_force_upload(self):
+        ResourceVersion.objects.create(
+            resource=self.r_cs,
+            version_number=1,
+            file=SimpleUploadedFile('cs101.pdf', b'%PDF-1.4\ndl test', content_type='application/pdf'),
+            uploaded_by=self.r_cs.uploader,
+        )
+        # 1. Anonymous download -> 401
+        self.client.force_authenticate(user=None)
+        anon_dl = self.client.get(f'/api/resources/{self.r_cs.id}/download/')
+        self.assertEqual(anon_dl.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # 2. Authenticated download counts once per user
+        self.client.force_authenticate(user=self.user)
+        res1 = self.client.get(f'/api/resources/{self.r_cs.id}/download/')
+        self.assertEqual(res1.status_code, status.HTTP_200_OK)
+        res2 = self.client.get(f'/api/resources/{self.r_cs.id}/download/')
+        self.assertEqual(res2.status_code, status.HTTP_200_OK)
+        self.r_cs.refresh_from_db()
+        self.assertEqual(self.r_cs.download_count, 1)
+
+        # 3. Owner cannot rate their own resource
+        self.client.force_authenticate(user=self.r_cs.uploader)
+        self_rate = self.client.post(f'/api/resources/{self.r_cs.id}/ratings/', {'score': 5}, format='json')
+        self.assertEqual(self_rate.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self_rate.data.get('detail'), 'You cannot rate your own resource.')
+
+        # 4. Admin can force_upload a duplicate file
+        self.client.force_authenticate(user=self.admin)
+        dup_file = SimpleUploadedFile('dup.pdf', b'%PDF-1.4\nforce test', content_type='application/pdf')
+        first_up = self.client.post('/api/resources/', {
+            'title': 'First Copy',
+            'course_code': 'CS101',
+            'file': dup_file,
+        }, format='multipart')
+        self.assertEqual(first_up.status_code, status.HTTP_201_CREATED)
+
+        dup_file2 = SimpleUploadedFile('dup2.pdf', b'%PDF-1.4\nforce test', content_type='application/pdf')
+        forced_up = self.client.post('/api/resources/', {
+            'title': 'Forced Copy',
+            'course_code': 'CS101',
+            'file': dup_file2,
+            'force_upload': 'true',
+        }, format='multipart')
+        self.assertEqual(forced_up.status_code, status.HTTP_201_CREATED)

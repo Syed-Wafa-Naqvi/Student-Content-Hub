@@ -182,6 +182,17 @@ class FakeVaultAIService implements VaultAIService {
   String lastQuestion = '';
 
   @override
+  Future<String> analyzeUploadedDocument({
+    required String filename,
+    required String extractedText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    lastRequestedLanguage = language;
+    return 'Summary of $filename. What would you like me to do with this file?';
+  }
+
+  @override
   Future<SummaryResult> summarizePage({
     required String documentTitle,
     required String courseCode,

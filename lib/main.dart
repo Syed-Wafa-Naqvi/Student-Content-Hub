@@ -4349,36 +4349,72 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
-                icon: const Icon(Icons.upload_file_rounded, size: 16),
-                label: const Text('Upload New Version'),
-                onPressed: () async {
-                  final picked = await FilePicker.pickFiles(type: FileType.any);
-                  if (picked.isEmpty) return;
-                  final file = picked.first;
-                  final bytes = await file.readAsBytes();
-                  setDialogState(() => loading = true);
-                  try {
-                    final formData = FormData.fromMap({
-                      'file': MultipartFile.fromBytes(bytes, filename: file.name),
-                      'changelog': 'Updated via app',
-                    });
-                    await dio.post<dynamic>('resources/$resId/versions/', data: formData);
-                    final refreshed = await dio.get<dynamic>('resources/$resId/versions/');
-                    final list = refreshed.data is List ? refreshed.data as List : const <dynamic>[];
+              if (ref.read(userProvider).role == 'admin' ||
+                  ref.read(userProvider).id == widget.resource['uploader'])
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                  icon: const Icon(Icons.upload_file_rounded, size: 16),
+                  label: const Text('Upload New Version'),
+                  onPressed: () async {
+                    final picked = await FilePicker.pickFiles(type: FileType.any);
+                    if (picked.isEmpty) return;
+                    final file = picked.first;
+                    final bytes = await file.readAsBytes();
+                    if (!ctx.mounted) return;
+                    final changelogCtrl = TextEditingController(text: 'Updated via app');
+                    final confirmed = await showDialog<bool>(
+                      context: ctx,
+                      builder: (c) => AlertDialog(
+                        title: const Text('Version Change Log'),
+                        content: TextField(
+                          controller: changelogCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'What changed in this version?',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                          ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Upload')),
+                        ],
+                      ),
+                    );
+                    if (confirmed != true) return;
                     setDialogState(() {
-                      versions = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
-                      loading = false;
+                      loading = true;
+                      error = null;
                     });
-                  } catch (e) {
-                    setDialogState(() {
-                      error = 'Upload failed: $e';
-                      loading = false;
-                    });
-                  }
-                },
-              ),
+                    try {
+                      final formData = FormData.fromMap({
+                        'file': MultipartFile.fromBytes(bytes, filename: file.name),
+                        'changelog': changelogCtrl.text.trim().isEmpty ? 'Version update' : changelogCtrl.text.trim(),
+                      });
+                      await dio.post<dynamic>('resources/$resId/versions/', data: formData);
+                      final refreshed = await dio.get<dynamic>('resources/$resId/versions/');
+                      final list = refreshed.data is List ? refreshed.data as List : const <dynamic>[];
+                      setDialogState(() {
+                        versions = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+                        loading = false;
+                      });
+                    } on DioException catch (e) {
+                      final code = e.response?.statusCode;
+                      final msg = code == 403
+                          ? 'You do not have permission to upload a new version for this resource.'
+                          : code == 409
+                              ? 'This exact file has already been uploaded.'
+                              : 'Upload failed: ${e.message ?? e}';
+                      setDialogState(() {
+                        error = msg;
+                        loading = false;
+                      });
+                    } catch (e) {
+                      setDialogState(() {
+                        error = 'Upload failed: $e';
+                        loading = false;
+                      });
+                    }
+                  },
+                ),
             ],
           );
         },
