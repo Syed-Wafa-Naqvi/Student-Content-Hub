@@ -426,10 +426,19 @@ class ResourceViewSet(viewsets.ModelViewSet):
             resource.is_verified = val is True or (isinstance(val, str) and val.strip().lower() == 'true')
         else:
             resource.is_verified = not resource.is_verified
-        resource.save(update_fields=['is_verified'])
+        if resource.is_verified:
+            from django.utils import timezone
+            resource.verified_by = request.user
+            resource.verified_at = timezone.now()
+        else:
+            resource.verified_by = None
+            resource.verified_at = None
+        resource.save(update_fields=['is_verified', 'verified_by', 'verified_at'])
         return Response({
             "success": True,
             "is_verified": resource.is_verified,
+            "verified_by_name": resource.verified_by.username if resource.verified_by else '',
+            "verified_at": resource.verified_at.isoformat() if resource.verified_at else None,
             "trust_badge": resource.trust_badge,
         })
 

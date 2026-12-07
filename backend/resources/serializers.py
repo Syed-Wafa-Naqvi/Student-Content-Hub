@@ -77,6 +77,7 @@ class ResourceSerializer(serializers.ModelSerializer):
     versions = ResourceVersionSerializer(many=True, read_only=True)
     latest_version = serializers.SerializerMethodField()
     average_rating = serializers.FloatField(read_only=True)
+    verified_by_name = serializers.CharField(source='verified_by.username', read_only=True, default='')
     ratings_count = serializers.IntegerField(read_only=True)
     file = serializers.SerializerMethodField()
     file_url = serializers.SerializerMethodField()
@@ -102,6 +103,8 @@ class ResourceSerializer(serializers.ModelSerializer):
             'file_url',
             'average_rating',
             'is_verified',
+            'verified_by_name',
+            'verified_at',
             'trust_badge',
             'ratings_count',
             'total_ratings',
@@ -123,6 +126,8 @@ class ResourceSerializer(serializers.ModelSerializer):
             'file_url',
             'average_rating',
             'is_verified',
+            'verified_by_name',
+            'verified_at',
             'trust_badge',
             'ratings_count',
             'total_ratings',

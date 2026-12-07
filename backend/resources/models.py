@@ -52,6 +52,14 @@ class Resource(models.Model):
     # Global tracking metrics
     average_rating = models.DecimalField(max_digits=3, decimal_places=2, default=0.00)
     is_verified = models.BooleanField(default=False)
+    verified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='verified_resources',
+    )
+    verified_at = models.DateTimeField(null=True, blank=True)
     total_ratings = models.PositiveIntegerField(default=0)
     download_count = models.PositiveIntegerField(default=0)
     is_duplicate = models.BooleanField(default=False)
@@ -93,7 +101,7 @@ class Resource(models.Model):
     def trust_badge(self):
         if self.is_verified:
             return 'verified'
-        if self.reports.filter(status='pending').exists():
+        if self.reports.filter(status='pending').count() >= 2:
             return 'disputed'
         non_owner_ratings = self.ratings.exclude(user=self.uploader)
         count = non_owner_ratings.count()

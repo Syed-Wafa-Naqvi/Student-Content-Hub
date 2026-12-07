@@ -5316,14 +5316,30 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                               if (r.data is Map && mounted) {
                                 setState(() {
                                   widget.resource['is_verified'] = r.data['is_verified'];
+                                  widget.resource['verified_by_name'] = r.data['verified_by_name'];
+                                  widget.resource['verified_at'] = r.data['verified_at'];
                                   widget.resource['trust_badge'] = r.data['trust_badge'];
                                 });
                               }
-                            } catch (_) {}
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Verification failed: $e'), backgroundColor: Colors.red),
+                                );
+                              }
+                            }
                           },
                         ),
                     ],
                   ),
+                  if (widget.resource['is_verified'] == true &&
+                      (widget.resource['verified_by_name']?.toString().isNotEmpty ?? false)) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Verified by ${widget.resource['verified_by_name']} on ${(widget.resource['verified_at']?.toString().split('T').first ?? '')}',
+                      style: const TextStyle(fontSize: 11.5, color: VaultColors.forestGreen, fontWeight: FontWeight.w500),
+                    ),
+                  ],
                   const SizedBox(height: 20),
 
                   // Course Topics Expandable Section
