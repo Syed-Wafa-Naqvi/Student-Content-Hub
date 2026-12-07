@@ -645,18 +645,37 @@ def forgot_password_view(request):
     if not email:
         return format_response(success=False, message="Email is required.", status_code=status.HTTP_400_BAD_REQUEST)
 
+    generic_msg = "If that email is registered, a password reset code has been sent."
     user = User.objects.filter(email__iexact=email).first()
     if not user:
-        # Don't leak account existence, but return 200
-        return format_response(success=True, message="If that email exists, a reset OTP has been sent.", status_code=status.HTTP_200_OK)
+        return format_response(success=True, message=generic_msg, status_code=status.HTTP_200_OK)
 
     import random
     otp_code = f"{random.randint(100000, 999999)}"
     OTPVerification.objects.filter(email=email, is_verified=False).delete()
     OTPVerification.objects.create(email=email, otp=otp_code)
-    logger.info("Password reset OTP sent to %s", email)
 
-    payload = {"success": True, "message": "Password reset OTP sent to your email."}
+    subject = "Password Reset Code - Student Notes Vault"
+    message = (
+        f"Hello {user.first_name or user.username},\n\n"
+        f"Your 6-digit password reset code is: {otp_code}\n\n"
+        f"This code will expire in 1 minute.\n\n"
+        f"If you did not request this, please ignore this email.\n\n"
+        f"Best regards,\nStudent Notes Vault Team"
+    )
+    try:
+        send_mail(
+            subject,
+            message,
+            settings.DEFAULT_FROM_EMAIL,
+            [email],
+            fail_silently=False,
+        )
+        logger.info("Password reset OTP sent to %s", email)
+    except Exception as e:
+        logger.warning("SMTP error sending password reset OTP to %s: %s", email, e)
+
+    payload = {"success": True, "message": generic_msg}
     if settings.DEBUG:
         payload["debug_otp"] = otp_code
     return Response(payload, status=status.HTTP_200_OK)
@@ -665,28 +684,58 @@ def forgot_password_view(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def reset_password_view(request):
-    """Verify OTP and set a new password."""
+    """Verify OTP, validate new password, reset it, and blacklist outstanding refresh tokens."""
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError as DjangoValidationError
+    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
     email = (request.data.get("email") or "").strip().lower()
     otp = (request.data.get("otp") or "").strip()
     new_password = request.data.get("new_password") or ""
 
-    if not email or not otp or len(new_password) < 8:
+    if not email or not otp or not new_password:
         return format_response(
             success=False,
-            message="Email, OTP, and a new password (min 8 chars) are required.",
+            message="Email, OTP, and new password are required.",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
 
+    user = User.objects.filter(email__iexact=email).first()
     otp_record = OTPVerification.objects.filter(email=email, is_verified=False).order_by("-created_at").first()
-    if not otp_record or otp_record.otp != otp:
+    if not user or not otp_record:
         return format_response(success=False, message="Invalid or expired OTP.", status_code=status.HTTP_400_BAD_REQUEST)
 
-    user = User.objects.filter(email__iexact=email).first()
-    if not user:
-        return format_response(success=False, message="User not found.", status_code=status.HTTP_404_NOT_FOUND)
+    if otp_record.is_expired():
+        return format_response(success=False, message="Invalid or expired OTP.", status_code=status.HTTP_400_BAD_REQUEST)
+
+    if otp_record.attempts >= 5:
+        return format_response(
+            success=False,
+            message="Too many incorrect attempts. Please request a new code.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if otp_record.otp != otp:
+        otp_record.attempts += 1
+        otp_record.save(update_fields=["attempts"])
+        return format_response(success=False, message="Invalid or expired OTP.", status_code=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        validate_password(new_password, user)
+    except DjangoValidationError as e:
+        return format_response(
+            success=False,
+            message="Password validation failed.",
+            errors={"new_password": list(e.messages)},
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
 
     user.set_password(new_password)
     user.save()
     otp_record.is_verified = True
-    otp_record.save()
+    otp_record.save(update_fields=["is_verified"])
+
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)
+
     return format_response(success=True, message="Password has been reset successfully.", status_code=status.HTTP_200_OK)

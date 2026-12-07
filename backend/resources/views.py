@@ -149,23 +149,34 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        # Find or create Course (by code or name)
-        raw_course = (validated_data.get("course_code") or validated_data.get("course") or "GEN101").strip()
-        normalized_code = re.sub(r'[\s\-]+', '', raw_course).upper()
-        course_obj = (
-            Course.objects.filter(Q(code__iexact=normalized_code) | Q(name__iexact=raw_course)).first()
-        )
+        # Find or create Course (by code or course_name)
+        raw_course = (validated_data.get("course_code") or validated_data.get("course") or "").strip()
+        course_name = (validated_data.get("course_name") or "").strip()
+        normalized_code = re.sub(r'[\s\-]+', '', raw_course).upper() if raw_course else ""
+
+        course_obj = None
+        if normalized_code:
+            course_obj = Course.objects.filter(
+                Q(code__iexact=normalized_code) | Q(name__iexact=raw_course)
+            ).first()
+        if not course_obj and course_name:
+            course_obj = Course.objects.filter(name__iexact=course_name).first()
+
         if not course_obj:
-            if not re.match(r'^[A-Z0-9]{2,12}$', normalized_code):
-                return Response(
-                    {
-                        "success": False,
-                        "message": "Invalid course code or name.",
-                        "errors": {"course_code": ["Please select an existing course or enter a valid course code."]},
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            course_obj = Course.objects.create(code=normalized_code, name=f"Course {normalized_code}")
+            if course_name:
+                words = [w for w in re.split(r'\s+', course_name) if w and w[0].isalnum()]
+                initials = ''.join(w[0].upper() for w in words[:3]) or 'CRS'
+                if len(initials) == 1:
+                    initials = (words[0][:2].upper() if len(words[0]) >= 2 else f"{initials}C")
+                num = 101
+                candidate = f"{initials}{num}"
+                while Course.objects.filter(code__iexact=candidate).exists():
+                    num += 1
+                    candidate = f"{initials}{num}"
+                course_obj = Course.objects.create(code=candidate, name=course_name)
+            else:
+                code_to_use = normalized_code or "GEN101"
+                course_obj = Course.objects.create(code=code_to_use, name=f"Course {code_to_use}")
 
         parent_resource_id = validated_data.get("parent_resource_id")
         changelog = validated_data.get("changelog") or validated_data.get("change_log") or "Initial upload"

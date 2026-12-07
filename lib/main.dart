@@ -3068,29 +3068,39 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
   }
 
   Future<void> _handleAskOwnerToFix(int reportId) async {
-    await _handleResolveReport(reportId);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Marked resolved and owner notified to fix the resource.'),
-          backgroundColor: VaultColors.terracotta,
-        ),
-      );
+    try {
+      final dio = ref.read(dioProvider);
+      await dio.post<dynamic>('reports/$reportId/ask-owner-to-fix/', data: {
+        'admin_notes': 'Please review and fix the reported issue on this resource.',
+      });
+      widget.onRefresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Report marked as reviewed with owner fix note.'),
+            backgroundColor: VaultColors.terracotta,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
     }
   }
 
   Future<void> _handleRemoveReportedResource(int reportId, int? resourceId) async {
     try {
       final dio = ref.read(dioProvider);
+      await dio.post<dynamic>('reports/$reportId/resolve/');
       if (resourceId != null) {
         await dio.delete<dynamic>('resources/$resourceId/');
       }
-      await dio.post<dynamic>('reports/$reportId/resolve/');
-      widget.onRefresh();
-      widget.onRefresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Resource removed and report resolved.'), backgroundColor: Colors.red),
+          const SnackBar(content: Text('Report resolved and resource removed.'), backgroundColor: Colors.red),
         );
       }
     } catch (e) {
@@ -3099,6 +3109,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
           SnackBar(content: Text('Error removing resource: $e'), backgroundColor: Colors.red),
         );
       }
+    } finally {
+      widget.onRefresh();
     }
   }
 

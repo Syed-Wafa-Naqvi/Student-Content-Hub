@@ -99,6 +99,22 @@ class ReportViewSet(viewsets.ModelViewSet):
             "data": self.get_serializer(report).data
         })
 
+    @action(detail=True, methods=['post'], url_path='ask-owner-to-fix', permission_classes=[permissions.IsAuthenticated, IsPlatformAdmin])
+    def ask_owner_to_fix(self, request, pk=None):
+        report = self.get_object()
+        note = (request.data.get('admin_note') or request.data.get('admin_notes') or 'Owner asked to fix reported issue.').strip()
+        Report.objects.filter(resource=report.resource, status=ReportStatus.PENDING).update(
+            status=ReportStatus.REVIEWED,
+            is_resolved=True,
+            admin_notes=note,
+        )
+        report.refresh_from_db()
+        return Response({
+            "success": True,
+            "message": "Report marked as reviewed with owner fix note.",
+            "data": self.get_serializer(report).data
+        })
+
 
 class ReportListCreateView(generics.ListCreateAPIView):
     queryset = Report.objects.all().order_by('-created_at')

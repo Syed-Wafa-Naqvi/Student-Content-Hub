@@ -196,6 +196,7 @@ class UploadResourceSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=255)
     description = serializers.CharField(required=False, allow_blank=True, default='')
     course_code = serializers.CharField(required=False, allow_blank=True)
+    course_name = serializers.CharField(required=False, allow_blank=True, default='')
     course = serializers.CharField(required=False, allow_blank=True)
     subject_code = serializers.CharField(required=False, allow_blank=True, default='')
     department = serializers.ChoiceField(

@@ -338,3 +338,14 @@ class ResourceTests(TestCase):
         }, format='multipart')
         self.assertEqual(by_name_res.status_code, status.HTTP_201_CREATED)
         self.assertEqual(by_name_res.data['course_code'], self.cs_course.code)
+
+        # 6. Upload with new course_name creates course with that name and generated short code
+        new_name_file = SimpleUploadedFile('newname.pdf', b'%PDF-1.4\nnew name', content_type='application/pdf')
+        new_name_res = self.client.post('/api/resources/', {
+            'title': 'New Course By Name',
+            'course_name': 'Quantum Computing',
+            'file': new_name_file,
+        }, format='multipart')
+        self.assertEqual(new_name_res.status_code, status.HTTP_201_CREATED)
+        created_course = Course.objects.get(code=new_name_res.data['course_code'])
+        self.assertEqual(created_course.name, 'Quantum Computing')
