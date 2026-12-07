@@ -359,3 +359,42 @@ class ResourceTests(TestCase):
                 'file': f,
             }, format='multipart')
             self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_11_trust_badge_rules_and_admin_verify_permission(self):
+        from ratings.models import Rating
+        from reports.models import Report
+
+        # Initially unverified
+        self.assertEqual(self.r_cs.trust_badge, 'unverified')
+
+        # Owner's own rating is ignored for Trusted badge
+        Rating.objects.create(resource=self.r_cs, user=self.r_cs.uploader, score=5)
+        self.assertEqual(self.r_cs.trust_badge, 'unverified')
+
+        # 3 non-owner ratings >= 4.0 -> Trusted
+        for idx in range(3):
+            u = User.objects.create_user(username=f'rater_{idx}', email=f'r{idx}@u.edu', password='pw', role='student')
+            Rating.objects.create(resource=self.r_cs, user=u, score=5)
+        self.assertEqual(self.r_cs.trust_badge, 'trusted')
+
+        # Pending report -> Disputed
+        rep_user = User.objects.create_user(username='rep_u', email='repu@u.edu', password='pw', role='student')
+        Report.objects.create(resource=self.r_cs, user=rep_user, reason='inaccurate', status='pending')
+        self.assertEqual(self.r_cs.trust_badge, 'disputed')
+
+        # Student cannot verify -> 403
+        self.client.force_authenticate(user=self.user)
+        forbidden = self.client.post(f'/api/resources/{self.r_cs.id}/verify/', {'is_verified': True}, format='json')
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin can verify -> Verified (overrides disputed) and unverify
+        self.client.force_authenticate(user=self.admin)
+        ok = self.client.post(f'/api/resources/{self.r_cs.id}/verify/', {'is_verified': True}, format='json')
+        self.assertEqual(ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok.data['trust_badge'], 'verified')
+
+        # Filter by trust_badge=verified
+        filtered = self.client.get('/api/resources/?trust_badge=verified')
+        self.assertEqual(filtered.status_code, status.HTTP_200_OK)
+        results = filtered.data['results'] if isinstance(filtered.data, dict) else filtered.data
+        self.assertTrue(any(item['id'] == self.r_cs.id for item in results))

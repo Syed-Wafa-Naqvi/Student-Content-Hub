@@ -4461,6 +4461,50 @@ class DocInspectorModal extends ConsumerStatefulWidget {
   ConsumerState<DocInspectorModal> createState() => _DocInspectorModalState();
 }
 
+Widget _buildTrustBadgeChip(String? badge) {
+  final b = (badge ?? 'unverified').toLowerCase();
+  final Color color;
+  final IconData icon;
+  final String label;
+  switch (b) {
+    case 'verified':
+      color = VaultColors.forestGreen;
+      icon = Icons.verified_rounded;
+      label = 'Verified by Admin';
+      break;
+    case 'trusted':
+      color = Colors.blue;
+      icon = Icons.thumb_up_alt_rounded;
+      label = 'Trusted';
+      break;
+    case 'disputed':
+      color = Colors.deepOrange;
+      icon = Icons.warning_amber_rounded;
+      label = 'Disputed';
+      break;
+    default:
+      color = VaultColors.mutedText;
+      icon = Icons.help_outline_rounded;
+      label = 'Unverified';
+  }
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: color.withValues(alpha: 0.4)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+      ],
+    ),
+  );
+}
+
 class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
   Future<void> _showVersionHistoryDialog(BuildContext context) async {
     final resId = (widget.resource['id'] as num).toInt();
@@ -5240,6 +5284,43 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                               ),
                             );
                           }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      _buildTrustBadgeChip(widget.resource['trust_badge']?.toString()),
+                      if (ref.watch(userProvider).role == 'admin')
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: (widget.resource['is_verified'] == true) ? Colors.grey : VaultColors.forestGreen,
+                            side: BorderSide(color: (widget.resource['is_verified'] == true) ? Colors.grey : VaultColors.forestGreen),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          ),
+                          icon: Icon(
+                            (widget.resource['is_verified'] == true) ? Icons.verified_outlined : Icons.verified_user_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            (widget.resource['is_verified'] == true) ? 'Remove Verification' : 'Verify Resource',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                          ),
+                          onPressed: () async {
+                            try {
+                              final dio = ref.read(dioProvider);
+                              final r = await dio.post<dynamic>('resources/${widget.resource['id']}/verify/');
+                              if (r.data is Map && mounted) {
+                                setState(() {
+                                  widget.resource['is_verified'] = r.data['is_verified'];
+                                  widget.resource['trust_badge'] = r.data['trust_badge'];
+                                });
+                              }
+                            } catch (_) {}
+                          },
                         ),
                     ],
                   ),

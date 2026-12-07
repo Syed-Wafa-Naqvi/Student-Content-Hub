@@ -111,6 +111,20 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 qs = qs.filter(Q(department__iexact='IT') | Q(department__iexact='Information Technology'))
             else:
                 qs = qs.filter(department__iexact=dept_clean)
+        trust_badge = self.request.query_params.get('trust_badge')
+        if trust_badge:
+            badge_lower = trust_badge.strip().lower()
+            matching_ids = [r.id for r in qs if r.trust_badge == badge_lower]
+            qs = qs.filter(id__in=matching_ids)
+        ordering = self.request.query_params.get('ordering')
+        if ordering in ('trust_badge', '-trust_badge'):
+            rank = {'verified': 0, 'trusted': 1, 'unverified': 2, 'disputed': 3}
+            reverse = ordering.startswith('-')
+            ordered_ids = [r.id for r in sorted(qs, key=lambda r: rank.get(r.trust_badge, 4), reverse=reverse)]
+            from django.db.models import Case, When
+            if ordered_ids:
+                preserved = Case(*[When(pk=pk, then=pos) for pos, pk in enumerate(ordered_ids)])
+                qs = qs.order_by(preserved)
         return qs
 
     def create(self, request, *args, **kwargs):
@@ -400,6 +414,23 @@ class ResourceViewSet(viewsets.ModelViewSet):
             "success": True,
             "message": "Download link generated successfully.",
             "data": {"download_url": file_url, "file_name": latest.file.name}
+        })
+
+    @action(detail=True, methods=['post'], url_path='verify')
+    def verify(self, request, pk=None):
+        if not request.user.is_authenticated or not is_platform_admin(request.user):
+            return Response({"detail": "Only approved admins can verify resources."}, status=status.HTTP_403_FORBIDDEN)
+        resource = self.get_object()
+        if 'is_verified' in request.data:
+            val = request.data.get('is_verified')
+            resource.is_verified = val is True or (isinstance(val, str) and val.strip().lower() == 'true')
+        else:
+            resource.is_verified = not resource.is_verified
+        resource.save(update_fields=['is_verified'])
+        return Response({
+            "success": True,
+            "is_verified": resource.is_verified,
+            "trust_badge": resource.trust_badge,
         })
 
 
