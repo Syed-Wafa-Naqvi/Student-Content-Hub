@@ -93,13 +93,26 @@ def resource_content_view(request, pk):
 def resource_ocr_text_view(request, pk):
     """Store AI-transcribed OCR text for a resource (uploader or admin only)."""
     from core_project.permissions import is_platform_admin
+    from .extractor import _chunk_text_to_pages
 
     resource = get_object_or_404(Resource, pk=pk)
     if resource.uploader != request.user and not is_platform_admin(request.user):
         return Response({'detail': 'Only the uploader or an admin can submit OCR text.'}, status=status.HTTP_403_FORBIDDEN)
 
+    raw_pages = request.data.get('pages')
     text = (request.data.get('text') or '').strip()
-    if not text:
+    if isinstance(raw_pages, list) and raw_pages:
+        pages_json = [
+            {'page': int(p.get('page', idx + 1)), 'text': str(p.get('text', '')).strip()}
+            for idx, p in enumerate(raw_pages)
+            if isinstance(p, dict) and str(p.get('text', '')).strip()
+        ]
+        if not text:
+            text = '\n\n'.join(f"[Page {p['page']}]\n{p['text']}" for p in pages_json)
+    else:
+        pages_json = _chunk_text_to_pages(text, chunk_size=3000)
+
+    if not text or not pages_json:
         return Response({'detail': 'OCR text is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
     latest = resource.versions.order_by('-version_number').first()
@@ -109,8 +122,8 @@ def resource_ocr_text_view(request, pk):
             'file_hash': latest.file_hash if latest else '',
             'file_type': latest.file_type if latest else '',
             'full_text': text[:80000],
-            'pages_json': [{'page': 1, 'text': text[:8000]}],
-            'total_pages': 1,
+            'pages_json': pages_json,
+            'total_pages': len(pages_json),
             'extraction_status': 'ok',
             'extraction_method': 'ai_ocr',
         },

@@ -5312,6 +5312,23 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   bool _aiSuggesting = false;
   bool _isDuplicateFile = false;
   List<String> _piiWarnings = [];
+  String? _lastTranscribedImageText;
+
+  String _imageMimeType(String filename) {
+    final ext = filename.split('.').last.toLowerCase();
+    switch (ext) {
+      case 'png':
+        return 'image/png';
+      case 'webp':
+        return 'image/webp';
+      case 'gif':
+        return 'image/gif';
+      case 'bmp':
+        return 'image/bmp';
+      default:
+        return 'image/jpeg';
+    }
+  }
   String _selectedDepartment = kAvailableDepartments.first;
   String _selectedSemester = kAvailableSemesters.first;
   final _descCtrl = TextEditingController();
@@ -5394,9 +5411,11 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
       String text = '';
       Map<String, dynamic> extracted = const {};
       if (isImage) {
-        final ext = _pickedFileName!.split('.').last.toLowerCase();
-        final mime = ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
-        text = await ref.read(vaultAiServiceProvider).transcribeImage(bytes: _pickedFileBytes!, mimeType: mime);
+        text = await ref.read(vaultAiServiceProvider).transcribeImage(
+          bytes: _pickedFileBytes!,
+          mimeType: _imageMimeType(_pickedFileName!),
+        );
+        _lastTranscribedImageText = text;
       } else {
         extracted = await repo.extractUploadedFile(
           bytes: _pickedFileBytes!,
@@ -5537,6 +5556,26 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
 
       final res = await dio.post<dynamic>('resources/', data: formData);
       if (res.statusCode == 201 || res.statusCode == 200) {
+        final uploadedId = res.data is Map ? (res.data['id'] as num?)?.toInt() : null;
+        final fileName = _pickedFileName ?? '';
+        final fileBytes = _pickedFileBytes;
+        final cachedOcr = _lastTranscribedImageText;
+        final isImage = RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp)$', caseSensitive: false).hasMatch(fileName);
+        if (isImage && uploadedId != null && fileBytes != null) {
+          final ai = ref.read(vaultAiServiceProvider);
+          final repo = ref.read(aiRepositoryProvider);
+          final mime = _imageMimeType(fileName);
+          Future<void>(() async {
+            try {
+              final ocrText = (cachedOcr != null && cachedOcr.trim().isNotEmpty)
+                  ? cachedOcr
+                  : await ai.transcribeImage(bytes: fileBytes, mimeType: mime);
+              if (ocrText.trim().isNotEmpty) {
+                await repo.saveResourceOcrText(resourceId: uploadedId, text: ocrText);
+              }
+            } catch (_) {}
+          });
+        }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Note uploaded successfully to vault!')),

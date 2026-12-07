@@ -58,6 +58,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
   bool _loadingTranslate = false;
   String? _examRadarText;
   bool _loadingRadar = false;
+  String _extractionMethod = 'native';
 
   int get _resourceId => (widget.resource['id'] as num?)?.toInt() ?? 0;
   String get _title => widget.resource['title']?.toString() ?? 'Study Document';

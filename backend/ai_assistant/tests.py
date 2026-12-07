@@ -328,3 +328,12 @@ class AIAssistantTests(TestCase):
         self.assertEqual(content.data['extraction_method'], 'ai_ocr')
         self.assertIn('Handwritten calculus notes', content.data['full_text'])
 
+        # Multi-page OCR submission
+        multi = self.client.post(
+            f'/api/ai/resources/{self.pdf_res.id}/ocr-text/',
+            {'pages': [{'page': 1, 'text': 'Page one OCR'}, {'page': 2, 'text': 'Page two OCR'}]},
+            format='json',
+        )
+        self.assertEqual(multi.status_code, status.HTTP_200_OK)
+        self.assertEqual(multi.data['total_pages'], 2)
+
