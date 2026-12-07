@@ -7099,8 +7099,8 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
               _events = ev.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
             }
           }
-          final lbList = (lbResp.data is Map && lbResp.data['results'] is List)
-              ? lbResp.data['results'] as List<dynamic>
+          final lbList = (lbResp.data is Map && lbResp.data['leaders'] is List)
+              ? lbResp.data['leaders'] as List<dynamic>
               : (lbResp.data is List ? lbResp.data as List<dynamic> : const <dynamic>[]);
           _leaders = lbList.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
           _loading = false;
@@ -7158,8 +7158,8 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
                       child: Row(
                         children: [
                           Text('#$idx ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          Expanded(child: Text('${u['username'] ?? ''}', style: const TextStyle(fontSize: 12))),
-                          Text('${u['total_points'] ?? 0} pts', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          Expanded(child: Text('${u['name'] ?? ''}', style: const TextStyle(fontSize: 12))),
+                          Text('${u['points'] ?? 0} pts', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                         ],
                       ),
                     );

@@ -90,8 +90,9 @@ class MockDioAdapter implements HttpClientAdapter {
       };
     } else if (path.contains('points/leaderboard/')) {
       payload = {
-        'results': [
-          {'username': 'alice', 'total_points': 120},
+        'department': 'Computer Science',
+        'leaders': [
+          {'name': 'alice', 'points': 120},
         ],
       };
     } else if (path.contains('courses/') && !path.contains('ai/courses/')) {
@@ -1573,6 +1574,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('My Points: 45'), findsOneWidget);
     expect(find.textContaining('Top contributors'), findsOneWidget);
+    expect(find.text('alice'), findsOneWidget);
+    expect(find.text('120 pts'), findsOneWidget);
   });
 }
 
