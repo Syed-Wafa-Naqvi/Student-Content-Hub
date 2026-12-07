@@ -302,6 +302,17 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
               );
             }),
           ],
+          if (_weakTopics.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('Weak-Topic Report (Anonymous, >= 5 students)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            const SizedBox(height: 6),
+            ..._weakTopics.map((wt) => ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.analytics_outlined, size: 18, color: VaultColors.terracotta),
+                  title: Text('${wt['course_code']} • ${wt['topic']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  trailing: Text('${wt['student_count']} students (${wt['percentage']}%)', style: const TextStyle(fontSize: 12, color: VaultColors.mutedText)),
+                )),
+          ],
           if (_errorLogs.isNotEmpty) ...[
             const SizedBox(height: 12),
             const Text('Recent AI Error Logs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),

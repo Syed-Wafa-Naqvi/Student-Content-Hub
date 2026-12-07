@@ -31,7 +31,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
 
   // 1. Course Tutor state
   bool _courseQaMode = false;
-  final _courseQaCtrl = TextEditingController(text: 'CS101');
+  final _courseQaCtrl = TextEditingController();
   List<Map<String, dynamic>> _lastQaChunks = [];
   Map<String, dynamic>? _selectedResource;
   int? _tutorSessionId;
