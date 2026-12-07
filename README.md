@@ -85,12 +85,14 @@ cd ..
   - Document Upload modal (`UploadNoteModal`)
   - Profile Settings screen (`MySettingsScreen`, where students can view and update their department and semester)
 
-### 3. Resource Vault & Document Viewer
-- Upload documents (PDF, DOCX, PPTX, TXT) with title, course code, department, semester, and category.
-- Inline PDF reader & document download manager.
-- SHA-256 file hashing for instant duplicate detection and version history tracking.
-- Interactive 5-star rating system and bookmarking.
-- Community reporting modal for flagging inaccurate or corrupted files.
+### 3. Resource Vault, Trust Badges & Document Viewer
+- Upload documents (PDF, DOCX, PPTX, TXT, images) with title, course code/autocomplete, department, semester, and category.
+- **Trust Badges & Admin Verification**: Resources display `Verified`, `Trusted`, `Disputed`, or `Unverified` badges across the Feed, Vault, and Inspector; Feed supports filtering by trust badge and sorting by **Most trusted**. Approved admins can verify/unverify resources.
+- **Note Requests**: Students can browse open requests, filter by course/department, upvote (`+1`), close/reopen their own requests, and submit new requests (auto-fulfilled when a matching resource is uploaded).
+- **Notifications**: Top-bar bell icon with unread count badge, notifications list, mark one/all as read, and tap-to-open linked resources.
+- **Contributor Points & Leaderboard**: Track personal points and recent point events in Settings, alongside a per-department **Top contributors** leaderboard.
+- **Forgot Password**: 6-digit OTP password reset flow from the sign-in screen.
+- Inline PDF reader & document download manager with SHA-256 deduplication, version history, 5-star ratings, bookmarking, and community reporting.
 
 ### 4. Admin Hub & Moderation
 - Visible exclusively to approved administrators.
@@ -109,6 +111,10 @@ Powered by **Firebase AI Logic (Gemini Developer API on Spark free plan)** with 
 - **Practice Quizzes & Opt-in Weak Topics**: Custom MCQ + short-answer tests with instant AI feedback; weak-topic recording is **strictly opt-in**.
 - **AI Study Planner & Portal Helpdesk**: Revision schedules around exam dates, assignment deadlines, and class timetables, plus a 24/7 Portal Helpdesk Chatbot.
 - **AI Smart Search**: Natural-language semantic ranking alongside keyword search in the Feed.
+- **AI Upload Assistant & Handwriting OCR**: Suggests title, course, department, semester, and resource type from uploaded files, and transcribes handwritten/image notes via Gemini OCR (`/api/ai/resources/<id>/ocr-text/`).
+- **Course Q&A with Page Citations (`AIHubScreen`)**: "Ask This Course" mode retrieves relevant page chunks across a course (`/api/ai/courses/<course_code>/retrieve/`), answers strictly from the retrieved context with tappable `[Title – page N]` citations that open the viewer at that page, and saves conversations + sources per user.
+- **Explain This (`ViewerScreen`)**: Explain selected text or the current page (`Explain this page`) in the user's chosen language with a bottom sheet and Copy button.
+- **Admin Weak-Topic Report (`AdminAIPanel`)**: Anonymous k-anonymity (`>= 5` students) weak-topic report per course (`/api/ai/admin/weak-topics/`) with course filter.
 - **Admin AI Moderation & Catalog Audit (`AdminAIPanel`)**: AI report triage with draft moderation notes and AI metadata audit/auto-fix suggestions (restricted to approved admins).
 
 ---
