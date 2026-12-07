@@ -16,9 +16,11 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
   List<Map<String, dynamic>> _moderationItems = [];
   List<Map<String, dynamic>> _auditItems = [];
   List<Map<String, dynamic>> _errorLogs = [];
+  List<Map<String, dynamic>> _weakTopics = [];
   bool _loadingModeration = false;
   bool _loadingAudit = false;
   bool _loadingErrorLogs = false;
+  bool _loadingWeakTopics = false;
   final Set<int> _busyReports = {};
   final Set<int> _busyResources = {};
 
@@ -36,6 +38,24 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
       _showMsg(formatUserFacingAIError(e, contextTag: 'AdminErrorLogs'));
     } finally {
       if (mounted) setState(() => _loadingErrorLogs = false);
+    }
+  }
+
+  Future<void> _loadWeakTopics() async {
+    setState(() => _loadingWeakTopics = true);
+    try {
+      final res = await ref.read(dioProvider).get<dynamic>('ai/admin/weak-topics/');
+      final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
+      if (mounted) {
+        setState(() => _weakTopics = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList());
+        if (_weakTopics.isEmpty) {
+          _showMsg('No weak topics with >= 5 students yet.');
+        }
+      }
+    } catch (e) {
+      _showMsg('Error loading weak topics: $e');
+    } finally {
+      if (mounted) setState(() => _loadingWeakTopics = false);
     }
   }
 
@@ -174,6 +194,11 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
                 onPressed: _loadingErrorLogs ? null : _loadErrorLogs,
                 icon: const Icon(Icons.bug_report_outlined, size: 16),
                 label: const Text('Load AI Error Logs', style: TextStyle(fontSize: 12)),
+              ),
+              OutlinedButton.icon(
+                onPressed: _loadingWeakTopics ? null : _loadWeakTopics,
+                icon: const Icon(Icons.analytics_outlined, size: 16),
+                label: const Text('Weak-Topic Report', style: TextStyle(fontSize: 12)),
               ),
             ],
           ),

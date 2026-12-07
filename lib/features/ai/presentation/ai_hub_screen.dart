@@ -405,17 +405,36 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         );
       }
 
-      final reply = await ai.askGroundedTutor(
-        courseCode: courseCode,
-        documentTitle: resTitle,
-        groundedContext: _groundedContext.isNotEmpty
-            ? _groundedContext
-            : 'Resource: $resTitle ($courseCode)\nDescription: ${_selectedResource?['description'] ?? ''}',
-        history: _tutorMessages.length > 1 ? _tutorMessages.sublist(0, _tutorMessages.length - 1) : const [],
-        question: text,
-        language: lang,
-        customLanguage: _customLangCtrl.text.trim(),
-      );
+      final String reply;
+      if (_courseQaMode) {
+        final code = _courseQaCtrl.text.trim().isEmpty ? 'CS101' : _courseQaCtrl.text.trim();
+        final chunks = await repo.retrieveCourseChunks(courseCode: code, query: text);
+        _lastQaChunks = chunks;
+        if (chunks.isEmpty) {
+          reply = 'No course material found for this question.';
+        } else {
+          reply = await ai.askCourseQA(
+            courseCode: code,
+            chunks: chunks,
+            history: _tutorMessages.length > 1 ? _tutorMessages.sublist(0, _tutorMessages.length - 1) : const [],
+            question: text,
+            language: lang,
+            customLanguage: _customLangCtrl.text.trim(),
+          );
+        }
+      } else {
+        reply = await ai.askGroundedTutor(
+          courseCode: courseCode,
+          documentTitle: _uploadedFileName ?? resTitle,
+          groundedContext: _groundedContext.isNotEmpty
+              ? _groundedContext
+              : 'Resource: $resTitle ($courseCode)\nDescription: ${_selectedResource?['description'] ?? ''}',
+          history: _tutorMessages.length > 1 ? _tutorMessages.sublist(0, _tutorMessages.length - 1) : const [],
+          question: text,
+          language: lang,
+          customLanguage: _customLangCtrl.text.trim(),
+        );
+      }
 
       if (_tutorSessionId != null) {
         await repo.addTutorMessage(
