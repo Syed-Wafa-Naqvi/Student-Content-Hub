@@ -93,9 +93,20 @@ def note_requests_list_create_view(request):
         return Response({'detail': 'Course is required.'}, status=status.HTTP_400_BAD_REQUEST)
     course = Course.objects.filter(Q(code__iexact=raw_course) | Q(name__iexact=raw_course)).first()
     if not course:
+        if sum(c.isalpha() for c in raw_course) < 3:
+            return Response(
+                {'detail': 'Course name must have at least 3 letters.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         course = Course.objects.create(code=raw_course[:12].upper().replace(' ', ''), name=raw_course)
 
     rtype = (request.data.get('resource_type') or 'lecture_note').strip()
+    allowed_types = {'lecture_note', 'past_paper', 'assignment', 'syllabus'}
+    if rtype not in allowed_types:
+        return Response(
+            {'detail': f'Invalid resource_type. Must be one of: {", ".join(sorted(allowed_types))}.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
     desc = (request.data.get('description') or '').strip()
 
     existing = NoteRequest.objects.filter(course=course, resource_type=rtype, status='open').first()
@@ -121,6 +132,8 @@ def note_requests_list_create_view(request):
 @permission_classes([permissions.IsAuthenticated])
 def note_request_vote_view(request, pk):
     nr = get_object_or_404(NoteRequest, pk=pk)
+    if nr.requester == request.user:
+        return Response({'detail': 'You cannot vote on your own request.'}, status=status.HTTP_403_FORBIDDEN)
     _, created = NoteRequestVote.objects.get_or_create(request=nr, user=request.user)
     if not created:
         return Response({'detail': 'You have already voted for this request.'}, status=status.HTTP_409_CONFLICT)

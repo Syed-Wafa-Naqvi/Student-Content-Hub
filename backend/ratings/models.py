@@ -39,6 +39,9 @@ class Rating(models.Model):
         super().save(*args, **kwargs)
         if hasattr(self.resource, 'update_average_rating'):
             self.resource.update_average_rating()
+            if self.resource.trust_badge == 'trusted':
+                from resources.services import award_points
+                award_points(self.resource.uploader, self.resource, 'trusted', 5)
 
     def delete(self, *args, **kwargs):
         resource = self.resource

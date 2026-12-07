@@ -761,11 +761,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     String textToExplain = _selectedText;
     if (textToExplain.isEmpty && widget.resourceId != null) {
       try {
+        final currentPage = _pdfViewerController.pageNumber > 0
+            ? _pdfViewerController.pageNumber
+            : (_pageNumber > 0 ? _pageNumber : 1);
         final content = await ref.read(aiRepositoryProvider).fetchResourceContent(
               widget.resourceId!,
-              page: _pageNumber > 0 ? _pageNumber : 1,
+              page: currentPage,
             );
-        textToExplain = content.pages.isNotEmpty ? content.pages.first.text : content.fullText;
+        final matched = content.pages.where((p) => p.page == currentPage);
+        textToExplain = matched.isNotEmpty
+            ? matched.first.text
+            : (content.pages.isNotEmpty ? content.pages.first.text : content.fullText);
       } catch (_) {}
     }
     if (textToExplain.isEmpty) {

@@ -150,6 +150,7 @@ class AIRepository {
     required String content,
     int? pageRef,
     String? language,
+    List<Map<String, dynamic>>? sources,
   }) async {
     final res = await _dio.post<dynamic>(
       'ai/tutor/sessions/$sessionId/messages/',
@@ -158,6 +159,7 @@ class AIRepository {
         'content': content,
         'page_ref': pageRef,
         if (language != null) 'language': language,
+        if (sources != null) 'sources_json': sources,
       },
     );
     final data = (res.data is Map ? res.data['data'] : res.data) as Map? ?? const {};

@@ -101,13 +101,13 @@ class Resource(models.Model):
     def trust_badge(self):
         if self.is_verified:
             return 'verified'
-        pending_count = self.reports.filter(status='pending').count()
+        pending_count = sum(1 for r in self.reports.all() if r.status == 'pending')
         if pending_count >= 2:
             return 'disputed'
         if pending_count >= 1:
             return 'unverified'
-        non_owner_ratings = self.ratings.exclude(user=self.uploader)
-        count = non_owner_ratings.count()
+        non_owner_ratings = [r for r in self.ratings.all() if r.user_id != self.uploader_id]
+        count = len(non_owner_ratings)
         if count >= 3:
             avg = sum(r.score for r in non_owner_ratings) / count
             if avg >= 4.0:

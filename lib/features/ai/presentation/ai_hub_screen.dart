@@ -150,6 +150,17 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         _tutorMessages
           ..clear()
           ..addAll(msgs);
+        _messageChunks.clear();
+        final rawList = (session['messages'] as List? ?? const <dynamic>[]);
+        for (int i = 0; i < rawList.length; i++) {
+          final m = rawList[i];
+          if (m is Map && m['sources_json'] is List && (m['sources_json'] as List).isNotEmpty) {
+            _messageChunks[i] = (m['sources_json'] as List)
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+          }
+        }
         final resId = (session['resource'] as num?)?.toInt();
         if (resId != null) {
           final match = widget.resources
@@ -450,6 +461,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           role: 'assistant',
           content: reply,
           language: lang.code,
+          sources: qaChunks.isNotEmpty ? qaChunks : null,
         );
       }
 

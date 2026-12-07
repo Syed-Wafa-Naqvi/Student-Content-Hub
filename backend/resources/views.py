@@ -97,7 +97,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
         return super().get_permissions()
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        qs = super().get_queryset().prefetch_related('reports', 'ratings')
         course_param = self.request.query_params.get('course')
         if course_param:
             course_clean = course_param.strip()
@@ -464,6 +464,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if not request.user.is_authenticated or not is_platform_admin(request.user):
             return Response({"detail": "Only approved admins can verify resources."}, status=status.HTTP_403_FORBIDDEN)
         resource = self.get_object()
+        was_verified = resource.is_verified
         if 'is_verified' in request.data:
             val = request.data.get('is_verified')
             resource.is_verified = val is True or (isinstance(val, str) and val.strip().lower() == 'true')
@@ -478,13 +479,14 @@ class ResourceViewSet(viewsets.ModelViewSet):
             resource.verified_at = None
         resource.save(update_fields=['is_verified', 'verified_by', 'verified_at'])
         if resource.is_verified:
-            create_notification(
-                resource.uploader,
-                'resource_verified',
-                f"Your resource '{resource.title}' was verified by an admin.",
-                link_type='resource',
-                link_id=resource.id,
-            )
+            if not was_verified:
+                create_notification(
+                    resource.uploader,
+                    'resource_verified',
+                    f"Your resource '{resource.title}' was verified by an admin.",
+                    link_type='resource',
+                    link_id=resource.id,
+                )
             award_points(resource.uploader, resource, 'verified', 15)
         return Response({
             "success": True,

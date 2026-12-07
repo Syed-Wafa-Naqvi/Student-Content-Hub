@@ -246,8 +246,12 @@ def course_retrieve_view(request, course_code):
     query = (request.query_params.get('q') or '').strip()
     terms = [t.lower() for t in re.findall(r'\w+', query) if len(t) > 1]
 
+    from django.db.models import Q
+    course_obj = Course.objects.filter(Q(code__iexact=course_code) | Q(name__iexact=course_code)).first()
+    resolved_code = course_obj.code if course_obj else course_code
+
     resources = (
-        Resource.objects.filter(course_code__iexact=course_code)
+        Resource.objects.filter(course_code__iexact=resolved_code)
         .select_related('course')
         .prefetch_related('versions')
     )

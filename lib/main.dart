@@ -6835,7 +6835,10 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                     onPressed: () async {
                       final created = await showDialog<bool>(
                         context: context,
-                        builder: (_) => _RequestNotesDialog(dio: widget.dio),
+                        builder: (_) => _RequestNotesDialog(
+                          dio: widget.dio,
+                          currentUsername: widget.currentUsername,
+                        ),
                       );
                       if (created == true) _load();
                     },
@@ -6912,8 +6915,9 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
 
 class _RequestNotesDialog extends StatefulWidget {
   final Dio dio;
+  final String? currentUsername;
 
-  const _RequestNotesDialog({required this.dio});
+  const _RequestNotesDialog({required this.dio, this.currentUsername});
 
   @override
   State<_RequestNotesDialog> createState() => _RequestNotesDialogState();
@@ -6922,7 +6926,7 @@ class _RequestNotesDialog extends StatefulWidget {
 class _RequestNotesDialogState extends State<_RequestNotesDialog> {
   final _courseCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
-  String _type = 'notes';
+  String _type = 'lecture_note';
   bool _submitting = false;
   String? _error;
 
@@ -6945,11 +6949,36 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
       _error = null;
     });
     try {
-      await widget.dio.post('/note-requests/', data: {
+      final resp = await widget.dio.post('/note-requests/', data: {
         'course_code': code,
         'resource_type': _type,
         'description': desc,
       });
+      if (resp.data is Map && resp.data['already_exists'] == true) {
+        final existing = resp.data['request'];
+        final existingId = existing is Map ? (existing['id'] as num?)?.toInt() : null;
+        final isOwn = existing is Map &&
+            widget.currentUsername != null &&
+            existing['requester_username']?.toString() == widget.currentUsername;
+        if (existingId != null && !isOwn) {
+          try {
+            await widget.dio.post('/note-requests/$existingId/vote/');
+          } catch (_) {}
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                isOwn
+                    ? 'You already have an open request for this.'
+                    : 'A request already exists — we added your +1',
+              ),
+            ),
+          );
+          Navigator.pop(context, true);
+        }
+        return;
+      }
       if (mounted) Navigator.pop(context, true);
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -7002,12 +7031,12 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
             initialValue: _type,
             decoration: const InputDecoration(labelText: 'Resource Type'),
             items: const [
-              DropdownMenuItem(value: 'notes', child: Text('Notes')),
+              DropdownMenuItem(value: 'lecture_note', child: Text('Lecture Notes')),
               DropdownMenuItem(value: 'past_paper', child: Text('Past Paper')),
-              DropdownMenuItem(value: 'slides', child: Text('Slides')),
-              DropdownMenuItem(value: 'book', child: Text('Book')),
+              DropdownMenuItem(value: 'assignment', child: Text('Assignment')),
+              DropdownMenuItem(value: 'syllabus', child: Text('Syllabus')),
             ],
-            onChanged: (v) => setState(() => _type = v ?? 'notes'),
+            onChanged: (v) => setState(() => _type = v ?? 'lecture_note'),
           ),
           const SizedBox(height: 10),
           TextField(

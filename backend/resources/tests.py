@@ -461,3 +461,59 @@ class ResourceTests(TestCase):
         lb = self.client.get('/api/points/leaderboard/?department=Computer Science')
         self.assertEqual(lb.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(lb.data['leaders']), 1)
+
+    def test_13_bugfix_round_validations_notifications_and_feed_queries(self):
+        from .models import Notification, PointEvent
+        from ratings.models import Rating
+
+        self.client.force_authenticate(user=self.user)
+        # 1. Invalid resource_type & short course name rejected
+        bad_type = self.client.post('/api/note-requests/', {
+            'course_code': 'CS101',
+            'resource_type': 'notes',
+            'description': 'bad type',
+        }, format='json')
+        self.assertEqual(bad_type.status_code, status.HTTP_400_BAD_REQUEST)
+
+        bad_course = self.client.post('/api/note-requests/', {
+            'course_code': 'X',
+            'resource_type': 'lecture_note',
+            'description': 'junk course',
+        }, format='json')
+        self.assertEqual(bad_course.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Self-vote returns 403
+        created = self.client.post('/api/note-requests/', {
+            'course_code': 'CS101',
+            'resource_type': 'lecture_note',
+            'description': 'valid request',
+        }, format='json')
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        req_id = created.data['request']['id']
+        self_vote = self.client.post(f'/api/note-requests/{req_id}/vote/')
+        self.assertEqual(self_vote.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 3. Re-verifying does not send a second notification
+        course_obj, _ = Course.objects.get_or_create(code='CS101', defaults={'name': 'Intro to CS'})
+        res = Resource.objects.create(
+            title='Bugfix Test Note',
+            course=course_obj,
+            course_code='CS101',
+            uploader=self.user,
+            resource_type='lecture_note',
+        )
+        self.client.force_authenticate(user=self.admin)
+        self.client.post(f'/api/resources/{res.id}/verify/', {'is_verified': True}, format='json')
+        self.client.post(f'/api/resources/{res.id}/verify/', {'is_verified': True}, format='json')
+        self.assertEqual(
+            Notification.objects.filter(user=self.user, type='resource_verified', link_id=res.id).count(),
+            1,
+        )
+
+        # 4. Rating a resource to trusted awards +5 trusted points
+        res.is_verified = False
+        res.save(update_fields=['is_verified'])
+        for i in range(3):
+            rater = User.objects.create_user(username=f'rater_{i}', email=f'r{i}@u.edu', password='pw')
+            Rating.objects.create(resource=res, user=rater, score=5)
+        self.assertTrue(PointEvent.objects.filter(user=self.user, resource=res, reason='trusted').exists())

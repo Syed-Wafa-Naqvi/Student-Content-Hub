@@ -36,7 +36,7 @@ class AIStudyArtifactSerializer(serializers.ModelSerializer):
 class TutorMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = TutorMessage
-        fields = ['id', 'session', 'role', 'content', 'page_ref', 'created_at']
+        fields = ['id', 'session', 'role', 'content', 'page_ref', 'sources_json', 'created_at']
         read_only_fields = ['id', 'session', 'created_at']
 
 

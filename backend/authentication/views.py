@@ -487,6 +487,16 @@ def approve_admin_view(request, pk):
         target_user.is_active = True
         target_user.save()
 
+        try:
+            from resources.services import create_notification
+            create_notification(
+                target_user,
+                'admin_approved',
+                'Your admin account request has been approved.',
+            )
+        except Exception:
+            pass
+
         # Send confirmation email to approved admin
         subject = "Admin Account Approved - Student Vault Portal"
         message = (
