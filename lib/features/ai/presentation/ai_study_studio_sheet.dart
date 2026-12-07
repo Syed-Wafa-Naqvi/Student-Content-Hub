@@ -89,6 +89,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
     try {
       final repo = ref.read(aiRepositoryProvider);
       final content = await repo.fetchResourceContent(_resourceId);
+      _extractionMethod = content.extractionMethod;
       final artifacts = await repo.fetchArtifacts(_resourceId, language: _language.code);
 
       SummaryResult? loadedSummary;
@@ -434,6 +435,13 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text('AI Study Studio', style: TextStyle(fontFamily: 'serif', fontSize: 19, fontWeight: FontWeight.bold)),
+                      if (_extractionMethod == 'ai_ocr') ...[
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Text read by AI from handwriting',
+                          style: TextStyle(fontSize: 11.5, color: VaultColors.terracotta, fontWeight: FontWeight.w600),
+                        ),
+                      ],
                       Text(
                         '$_courseCode • $_title',
                         maxLines: 1,

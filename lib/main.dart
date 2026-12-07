@@ -5392,6 +5392,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         setState(() {
           _pickedFileName = fileName;
           _pickedFileBytes = bytes;
+          _lastTranscribedImageText = null;
+          _isDuplicateFile = false;
+          _piiWarnings = [];
           _errorMessage = null;
         });
       }
@@ -5501,6 +5504,17 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
             }
           }
         }
+        if (isImage && text.isNotEmpty) {
+          if (RegExp(r'(?<!\d)(?:\d{5}-\d{7}-\d|\d{13})(?!\d)').hasMatch(text)) {
+            mergedWarnings.add('CNIC detected in image');
+          }
+          if (RegExp(r'(?<!\d)(?:\+92[\s-]?|0)3\d{2}[\s-]?\d{7}(?!\d)').hasMatch(text)) {
+            mergedWarnings.add('Phone Number detected in image');
+          }
+          if (RegExp(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b').hasMatch(text)) {
+            mergedWarnings.add('Email Address detected in image');
+          }
+        }
         final warnings = suggestion['pii_warnings'];
         if (warnings is List) {
           for (final w in warnings) {
@@ -5575,7 +5589,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               if (ocrText.trim().isNotEmpty) {
                 await repo.saveResourceOcrText(resourceId: uploadedId, text: ocrText);
               }
-            } catch (_) {}
+            } catch (e) {
+              debugPrint('Background OCR save failed: $e');
+            }
           });
         }
         if (mounted) {

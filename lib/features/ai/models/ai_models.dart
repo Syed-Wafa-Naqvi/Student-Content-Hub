@@ -61,6 +61,7 @@ class ResourceContentData {
   final String fileUrl;
   final int totalPages;
   final String extractionStatus;
+  final String extractionMethod;
   final List<ResourcePageText> pages;
   final String fullText;
 
@@ -76,6 +77,7 @@ class ResourceContentData {
     required this.fileUrl,
     required this.totalPages,
     required this.extractionStatus,
+    this.extractionMethod = 'native',
     required this.pages,
     required this.fullText,
   });
@@ -95,6 +97,7 @@ class ResourceContentData {
       fileUrl: json['file_url']?.toString() ?? '',
       totalPages: (json['total_pages'] as num?)?.toInt() ?? 0,
       extractionStatus: json['extraction_status']?.toString() ?? 'ok',
+      extractionMethod: json['extraction_method']?.toString() ?? 'native',
       pages: rawPages.whereType<Map<String, dynamic>>().map(ResourcePageText.fromJson).toList(),
       fullText: json['full_text']?.toString() ?? '',
     );
