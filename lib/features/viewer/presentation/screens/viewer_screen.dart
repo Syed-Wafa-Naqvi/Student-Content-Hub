@@ -1,8 +1,11 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:academia_sync/features/ai/ai_providers.dart';
+import 'package:academia_sync/features/ai/models/ai_models.dart';
 import 'package:academia_sync/features/ai/presentation/page_summary_sheet.dart';
 
 class ViewerScreen extends ConsumerStatefulWidget {
@@ -11,6 +14,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
   final String? resourceType;
   final String? courseCode;
   final int? resourceId;
+  final int? initialPage;
   final Dio? dio;
 
   const ViewerScreen({
@@ -20,6 +24,7 @@ class ViewerScreen extends ConsumerStatefulWidget {
     this.resourceType,
     this.courseCode,
     this.resourceId,
+    this.initialPage,
     this.dio,
   });
 
@@ -38,6 +43,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   bool _hasError = false;
   String _errorMessage = '';
   int _pageNumber = 1;
+  String _selectedText = '';
   int _totalPages = 0;
   bool _isPresentationMode = false;
 
@@ -280,6 +286,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                     },
                   ),
 
+                // Explain this page
+                IconButton(
+                  icon: const Icon(Icons.psychology_alt_outlined),
+                  color: const Color(0xFFD97757),
+                  tooltip: 'Explain this page',
+                  onPressed: _explainCurrentPage,
+                ),
                 // AI Page / Document Summary
                 IconButton(
                   icon: const Icon(Icons.auto_awesome_rounded),
@@ -324,6 +337,17 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   setState(() {
                     _isLoading = false;
                     _totalPages = details.document.pages.count;
+                  });
+                  if (widget.initialPage != null &&
+                      widget.initialPage! > 1 &&
+                      widget.initialPage! <= details.document.pages.count) {
+                    _pdfViewerController.jumpToPage(widget.initialPage!);
+                  }
+                },
+                onTextSelectionChanged: (PdfTextSelectionChangedDetails details) {
+                  if (!mounted) return;
+                  setState(() {
+                    _selectedText = details.selectedText?.trim() ?? '';
                   });
                 },
                 onPageChanged: (PdfPageChangedDetails details) {
@@ -728,6 +752,119 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               label: const Text('Open / Download File'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _explainCurrentPage() async {
+    String textToExplain = _selectedText;
+    if (textToExplain.isEmpty && widget.resourceId != null) {
+      try {
+        final content = await ref.read(aiRepositoryProvider).fetchResourceContent(
+              widget.resourceId!,
+              page: _pageNumber > 0 ? _pageNumber : 1,
+            );
+        textToExplain = content.pages.isNotEmpty ? content.pages.first.text : content.fullText;
+      } catch (_) {}
+    }
+    if (textToExplain.isEmpty) {
+      textToExplain = _textContent ?? '';
+    }
+    if (textToExplain.trim().isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No text available on this page to explain.')),
+        );
+      }
+      return;
+    }
+    if (mounted) {
+      _openExplainSheet(textToExplain);
+    }
+  }
+
+  void _openExplainSheet(String textToExplain) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _ExplainBottomSheet(
+        textToExplain: textToExplain,
+        courseCode: widget.courseCode ?? 'COURSE',
+        explainFuture: ref.read(vaultAiServiceProvider).explainSnippet(
+              snippet: textToExplain,
+              language: StudyLanguage.english,
+            ),
+      ),
+    );
+  }
+}
+
+class _ExplainBottomSheet extends StatefulWidget {
+  final String textToExplain;
+  final String courseCode;
+  final Future<String> explainFuture;
+
+  const _ExplainBottomSheet({
+    required this.textToExplain,
+    required this.courseCode,
+    required this.explainFuture,
+  });
+
+  @override
+  State<_ExplainBottomSheet> createState() => _ExplainBottomSheetState();
+}
+
+class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: FutureBuilder<String>(
+          future: widget.explainFuture,
+          builder: (ctx, snap) {
+            final answer = snap.data ?? '';
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Explain', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    ),
+                    if (snap.connectionState == ConnectionState.done && answer.isNotEmpty)
+                      TextButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: answer));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Copied to clipboard')),
+                          );
+                        },
+                        icon: const Icon(Icons.copy, size: 16),
+                        label: const Text('Copy'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (snap.connectionState == ConnectionState.waiting)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (snap.hasError)
+                  Text('Failed to explain: ${snap.error}', style: const TextStyle(color: Colors.red))
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.45),
+                    child: SingleChildScrollView(
+                      child: SelectableText(answer, style: const TextStyle(fontSize: 14, height: 1.5)),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );

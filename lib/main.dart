@@ -1119,6 +1119,8 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
   String? _fetchError;
   String _activeSearchQuery = '';
   String _activeTypeFilter = 'all';
+  String _activeTrustBadge = 'all';
+  bool _sortByTrusted = false;
 
   // Local storage for bookmarked resources and downloads
   final Set<int> _bookmarkedIds = {};
@@ -1217,6 +1219,12 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       }
       if (type != null && type != 'all') {
         params['resource_type'] = type;
+      }
+      if (_activeTrustBadge != 'all') {
+        params['trust_badge'] = _activeTrustBadge;
+      }
+      if (_sortByTrusted) {
+        params['ordering'] = 'trust_badge';
       }
       final res = await dio.get<dynamic>('resources/', queryParameters: params);
       if (res.statusCode == 200 && res.data != null) {
@@ -1437,6 +1445,15 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
             _fetchResources(query, type);
           }
         },
+        initialTrustBadge: _activeTrustBadge,
+        sortByTrusted: _sortByTrusted,
+        onTrustFilterChanged: (badge, sortTrusted) {
+          setState(() {
+            _activeTrustBadge = badge;
+            _sortByTrusted = sortTrusted;
+          });
+          _fetchResources(_activeSearchQuery, _activeTypeFilter);
+        },
         onNoteTap: (res) => _openDocInspector(res),
       ),
       // AI Hub (Course Tutor, Quizzes & Weak Topics, Study Planner, Portal Helpdesk)
@@ -1632,6 +1649,10 @@ class VaultHomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              const Padding(
+                padding: EdgeInsets.only(right: 6),
+                child: NotificationsBellButton(),
+              ),
               if (onOpenAIHubTap != null)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -2326,6 +2347,8 @@ class VaultHomeScreen extends StatelessWidget {
                       Text(rating.toStringAsFixed(1), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                       const SizedBox(width: 8),
                       Text('$dls downloads', style: const TextStyle(fontSize: 11, color: VaultColors.forestGreen)),
+                      const SizedBox(width: 6),
+                      _buildTrustBadgeChip(note['trust_badge']?.toString()),
                     ],
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded, color: VaultColors.mutedText),
@@ -2353,6 +2376,9 @@ class SearchFeedScreen extends StatefulWidget {
   final ValueChanged<bool>? onAISearchModeChanged;
   final Map<int, String> aiSearchReasons;
   final void Function(String query, String type) onFilterChanged;
+  final String initialTrustBadge;
+  final bool sortByTrusted;
+  final void Function(String badge, bool sortTrusted)? onTrustFilterChanged;
   final ValueChanged<Map<String, dynamic>> onNoteTap;
 
   const SearchFeedScreen({
@@ -2366,6 +2392,9 @@ class SearchFeedScreen extends StatefulWidget {
     this.onAISearchModeChanged,
     this.aiSearchReasons = const <int, String>{},
     required this.onFilterChanged,
+    this.initialTrustBadge = 'all',
+    this.sortByTrusted = false,
+    this.onTrustFilterChanged,
     required this.onNoteTap,
   });
 
@@ -2418,13 +2447,34 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Student Vault',
-                style: TextStyle(
-                  fontFamily: 'serif',
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Student Vault',
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Consumer(
+                    builder: (ctx, ref, _) => OutlinedButton.icon(
+                      onPressed: () {
+                        showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          builder: (_) => _NoteRequestsSheet(
+                            dio: ref.read(dioProvider),
+                            currentUsername: ref.read(userProvider)?.username,
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.campaign_outlined, size: 18),
+                      label: const Text('Requests'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
 
@@ -2465,6 +2515,41 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
               ),
               const SizedBox(height: 12),
 
+              if (widget.onTrustFilterChanged != null) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final entry in const [
+                        ('all', 'All'),
+                        ('verified', 'Verified'),
+                        ('trusted', 'Trusted'),
+                        ('disputed', 'Disputed'),
+                        ('unverified', 'Unverified'),
+                      ]) ...[
+                        ChoiceChip(
+                          label: Text(entry.$2, style: const TextStyle(fontSize: 11)),
+                          selected: widget.initialTrustBadge == entry.$1,
+                          onSelected: (selected) {
+                            if (selected) {
+                              widget.onTrustFilterChanged!(entry.$1, widget.sortByTrusted);
+                            }
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      FilterChip(
+                        label: const Text('Most trusted', style: TextStyle(fontSize: 11)),
+                        selected: widget.sortByTrusted,
+                        onSelected: (selected) {
+                          widget.onTrustFilterChanged!(widget.initialTrustBadge, selected);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (widget.onAISearchModeChanged != null) ...[
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -2721,6 +2806,8 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           '$downloadCount Downloads',
                           style: const TextStyle(fontSize: 12, color: VaultColors.forestGreen, fontWeight: FontWeight.w600),
                         ),
+                        const SizedBox(width: 8),
+                        _buildTrustBadgeChip(item['trust_badge']?.toString()),
                       ],
                     ),
                     if (aiReason != null && aiReason.isNotEmpty) ...[
@@ -4397,6 +4484,12 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
           ),
           const SizedBox(height: 12),
 
+          _PointsAndLeaderboardCard(
+            dio: ref.read(dioProvider),
+            department: _selectedDepartment,
+          ),
+          const SizedBox(height: 16),
+
           // Logout Button
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
@@ -4435,6 +4528,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
     );
   }
 }
+
 
 // ============================================================================
 // 02 / DOC INSPECTOR (Detail View Modal)
@@ -6230,6 +6324,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
   }
 }
 
+
 class _ReportDocumentDialog extends StatefulWidget {
   final dynamic resourceId;
   final Dio dio;
@@ -6342,6 +6437,7 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
   }
 }
 
+
 class _EditDocumentDialog extends StatefulWidget {
   final Map<String, dynamic> resource;
   final Dio dio;
@@ -6436,6 +6532,609 @@ class _EditDocumentDialogState extends State<_EditDocumentDialog> {
               : const Text('Save'),
         ),
       ],
+    );
+  }
+}
+
+class NotificationsBellButton extends ConsumerStatefulWidget {
+  const NotificationsBellButton({super.key});
+
+  @override
+  ConsumerState<NotificationsBellButton> createState() => _NotificationsBellButtonState();
+}
+
+class _NotificationsBellButtonState extends ConsumerState<NotificationsBellButton> {
+  int _unreadCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchUnreadCount();
+  }
+
+  Future<void> _fetchUnreadCount() async {
+    try {
+      final resp = await ref.read(dioProvider).get('/notifications/unread-count/');
+      if (resp.data is Map && mounted) {
+        setState(() {
+          _unreadCount = (resp.data['unread_count'] as num?)?.toInt() ?? 0;
+        });
+      }
+    } catch (_) {}
+  }
+
+  void _openSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _NotificationsSheet(
+        dio: ref.read(dioProvider),
+        onChanged: _fetchUnreadCount,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: 'Notifications',
+      child: InkWell(
+        onTap: _openSheet,
+        borderRadius: BorderRadius.circular(18),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.25)),
+              ),
+              child: const Icon(Icons.notifications_none_rounded, size: 18, color: VaultColors.terracotta),
+            ),
+            if (_unreadCount > 0)
+              Positioned(
+                right: -3,
+                top: -3,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: Colors.redAccent,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    _unreadCount > 99 ? '99+' : '$_unreadCount',
+                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationsSheet extends StatefulWidget {
+  final Dio dio;
+  final VoidCallback onChanged;
+
+  const _NotificationsSheet({required this.dio, required this.onChanged});
+
+  @override
+  State<_NotificationsSheet> createState() => _NotificationsSheetState();
+}
+
+class _NotificationsSheetState extends State<_NotificationsSheet> {
+  List<Map<String, dynamic>> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final resp = await widget.dio.get('/notifications/');
+      final list = (resp.data is Map && resp.data['results'] is List)
+          ? resp.data['results'] as List
+          : (resp.data is List ? resp.data as List : const []);
+      if (mounted) {
+        setState(() {
+          _items = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _markAllRead() async {
+    try {
+      await widget.dio.post('/notifications/read-all/');
+      widget.onChanged();
+      await _load();
+    } catch (_) {}
+  }
+
+  Future<void> _onTapItem(Map<String, dynamic> item) async {
+    final id = (item['id'] as num?)?.toInt();
+    if (id != null && item['is_read'] != true) {
+      try {
+        await widget.dio.post('/notifications/$id/read/');
+        widget.onChanged();
+      } catch (_) {}
+    }
+    if (item['link_type'] == 'resource' && item['link_id'] != null) {
+      try {
+        final resId = (item['link_id'] as num).toInt();
+        final resp = await widget.dio.get('/resources/$resId/');
+        if (resp.data is Map && mounted) {
+          final res = Map<String, dynamic>.from(resp.data as Map);
+          final rawUrl = (res['file_url'] ?? res['file'])?.toString() ?? '';
+          if (rawUrl.isNotEmpty) {
+            Navigator.pop(context);
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => ViewerScreen(
+                  fileUrl: resolveMediaUrl(rawUrl.trim()),
+                  title: res['title']?.toString() ?? 'Document',
+                  resourceId: resId,
+                  dio: widget.dio,
+                ),
+              ),
+            );
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.65,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('Notifications', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  ),
+                  TextButton(
+                    onPressed: _markAllRead,
+                    child: const Text('Mark all as read'),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _items.isEmpty
+                      ? const Center(child: Text('No notifications yet.'))
+                      : ListView.builder(
+                          itemCount: _items.length,
+                          itemBuilder: (ctx, i) {
+                            final item = _items[i];
+                            final isRead = item['is_read'] == true;
+                            return ListTile(
+                              tileColor: isRead ? null : VaultColors.terracotta.withValues(alpha: 0.08),
+                              leading: Icon(
+                                isRead ? Icons.notifications_none : Icons.notifications_active,
+                                color: isRead ? Colors.grey : VaultColors.terracotta,
+                              ),
+                              title: Text(
+                                item['title']?.toString() ?? '',
+                                style: TextStyle(fontWeight: isRead ? FontWeight.normal : FontWeight.bold),
+                              ),
+                              subtitle: Text(item['body']?.toString() ?? ''),
+                              onTap: () => _onTapItem(item),
+                            );
+                          },
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoteRequestsSheet extends StatefulWidget {
+  final Dio dio;
+  final String? currentUsername;
+
+  const _NoteRequestsSheet({required this.dio, this.currentUsername});
+
+  @override
+  State<_NoteRequestsSheet> createState() => _NoteRequestsSheetState();
+}
+
+class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
+  List<Map<String, dynamic>> _requests = [];
+  bool _loading = true;
+  final _courseFilterCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _courseFilterCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final params = <String, dynamic>{};
+      final c = _courseFilterCtrl.text.trim();
+      if (c.isNotEmpty) params['course_code'] = c;
+      final resp = await widget.dio.get('/note-requests/', queryParameters: params);
+      final list = (resp.data is Map && resp.data['results'] is List)
+          ? resp.data['results'] as List
+          : (resp.data is List ? resp.data as List : const []);
+      if (mounted) {
+        setState(() {
+          _requests = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _vote(int id) async {
+    try {
+      await widget.dio.post('/note-requests/$id/vote/');
+      await _load();
+    } catch (_) {}
+  }
+
+  Future<void> _toggleClose(int id, String status) async {
+    try {
+      final action = status == 'open' ? 'close' : 'reopen';
+      await widget.dio.post('/note-requests/$id/$action/');
+      await _load();
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.78,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text('Note Requests', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final created = await showDialog<bool>(
+                        context: context,
+                        builder: (_) => _RequestNotesDialog(dio: widget.dio),
+                      );
+                      if (created == true) _load();
+                    },
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('Request notes'),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: TextField(
+                controller: _courseFilterCtrl,
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: 'Filter by course code (e.g. CS101)',
+                  suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _load),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onSubmitted: (_) => _load(),
+              ),
+            ),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _requests.isEmpty
+                      ? const Center(child: Text('No note requests yet.'))
+                      : ListView.builder(
+                          itemCount: _requests.length,
+                          itemBuilder: (ctx, i) {
+                            final req = _requests[i];
+                            final id = (req['id'] as num?)?.toInt() ?? 0;
+                            final status = req['status']?.toString() ?? 'open';
+                            final votes = (req['vote_count'] as num?)?.toInt() ?? 0;
+                            final isOwner = widget.currentUsername != null &&
+                                req['requester_username']?.toString() == widget.currentUsername;
+                            return Card(
+                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                              child: ListTile(
+                                title: Text('${req['course_code'] ?? ''} • ${req['resource_type'] ?? 'notes'}'),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(req['description']?.toString() ?? ''),
+                                    const SizedBox(height: 4),
+                                    Text('Status: $status • $votes votes', style: const TextStyle(fontSize: 11)),
+                                  ],
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () => _vote(id),
+                                      child: Text('+1 ($votes)'),
+                                    ),
+                                    if (isOwner)
+                                      TextButton(
+                                        onPressed: () => _toggleClose(id, status),
+                                        child: Text(status == 'open' ? 'Close' : 'Reopen'),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RequestNotesDialog extends StatefulWidget {
+  final Dio dio;
+
+  const _RequestNotesDialog({required this.dio});
+
+  @override
+  State<_RequestNotesDialog> createState() => _RequestNotesDialogState();
+}
+
+class _RequestNotesDialogState extends State<_RequestNotesDialog> {
+  final _courseCtrl = TextEditingController();
+  final _descCtrl = TextEditingController();
+  String _type = 'notes';
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _courseCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final code = _courseCtrl.text.trim();
+    final desc = _descCtrl.text.trim();
+    if (code.isEmpty || desc.isEmpty) {
+      setState(() => _error = 'Course and description are required.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.dio.post('/note-requests/', data: {
+        'course_code': code,
+        'resource_type': _type,
+        'description': desc,
+      });
+      if (mounted) Navigator.pop(context, true);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      setState(() {
+        _error = (data is Map && data['detail'] != null)
+            ? data['detail'].toString()
+            : 'Could not submit request.';
+        _submitting = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = 'Error: $e';
+        _submitting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Request notes'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Autocomplete<Map<String, dynamic>>(
+            displayStringForOption: (opt) => '${opt['name']} (${opt['code']})',
+            optionsBuilder: (val) async {
+              final q = val.text.trim();
+              _courseCtrl.text = q;
+              if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
+              try {
+                final resp = await widget.dio.get('/courses/', queryParameters: {'search': q});
+                final list = (resp.data is Map && resp.data['results'] is List)
+                    ? resp.data['results'] as List
+                    : (resp.data is List ? resp.data as List : const []);
+                return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e));
+              } catch (_) {
+                return const Iterable<Map<String, dynamic>>.empty();
+              }
+            },
+            onSelected: (opt) => _courseCtrl.text = opt['code']?.toString() ?? '',
+            fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextField(
+              controller: ctrl,
+              focusNode: focus,
+              decoration: const InputDecoration(labelText: 'Course (e.g. CS101)'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String>(
+            initialValue: _type,
+            decoration: const InputDecoration(labelText: 'Resource Type'),
+            items: const [
+              DropdownMenuItem(value: 'notes', child: Text('Notes')),
+              DropdownMenuItem(value: 'past_paper', child: Text('Past Paper')),
+              DropdownMenuItem(value: 'slides', child: Text('Slides')),
+              DropdownMenuItem(value: 'book', child: Text('Book')),
+            ],
+            onChanged: (v) => setState(() => _type = v ?? 'notes'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _descCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(labelText: 'Description'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: _submitting ? null : _submit,
+          child: _submitting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Submit'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PointsAndLeaderboardCard extends StatefulWidget {
+  final Dio dio;
+  final String department;
+
+  const _PointsAndLeaderboardCard({required this.dio, required this.department});
+
+  @override
+  State<_PointsAndLeaderboardCard> createState() => _PointsAndLeaderboardCardState();
+}
+
+class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
+  int _totalPoints = 0;
+  List<Map<String, dynamic>> _events = [];
+  List<Map<String, dynamic>> _leaders = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final meResp = await widget.dio.get('/points/me/');
+      final lbResp = await widget.dio.get('/points/leaderboard/', queryParameters: {'department': widget.department});
+      if (mounted) {
+        setState(() {
+          if (meResp.data is Map) {
+            _totalPoints = (meResp.data['total_points'] as num?)?.toInt() ?? 0;
+            final ev = meResp.data['events'];
+            if (ev is List) {
+              _events = ev.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+            }
+          }
+          final lbList = (lbResp.data is Map && lbResp.data['results'] is List)
+              ? lbResp.data['results'] as List
+              : (lbResp.data is List ? lbResp.data as List : const []);
+          _leaders = lbList.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+      ),
+      child: _loading
+          ? const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.emoji_events_outlined, color: VaultColors.terracotta, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('My Points: $_totalPoints', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    ),
+                    IconButton(icon: const Icon(Icons.refresh, size: 18), onPressed: _load),
+                  ],
+                ),
+                if (_events.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  const Text('Recent Activity', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ..._events.take(5).map((e) => Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('+${e['points']} • ${e['reason'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                      )),
+                ],
+                const SizedBox(height: 12),
+                Text('Top contributors (${widget.department})', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                if (_leaders.isEmpty)
+                  const Text('No contributors yet.', style: TextStyle(fontSize: 12))
+                else
+                  ..._leaders.take(5).toList().asMap().entries.map((entry) {
+                    final idx = entry.key + 1;
+                    final u = entry.value;
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        children: [
+                          Text('#$idx ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          Expanded(child: Text('${u['username'] ?? ''}', style: const TextStyle(fontSize: 12))),
+                          Text('${u['total_points'] ?? 0} pts', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
     );
   }
 }

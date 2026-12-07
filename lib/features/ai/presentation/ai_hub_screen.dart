@@ -5,6 +5,7 @@ import 'package:academia_sync/core/app_core.dart';
 import 'package:academia_sync/features/ai/ai_providers.dart';
 import 'package:academia_sync/features/ai/models/ai_models.dart';
 import 'package:academia_sync/features/ai/presentation/language_picker.dart';
+import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
 
 class AIHubScreen extends ConsumerStatefulWidget {
   final List<dynamic> resources;
@@ -32,7 +33,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
   // 1. Course Tutor state
   bool _courseQaMode = false;
   final _courseQaCtrl = TextEditingController();
-  List<Map<String, dynamic>> _lastQaChunks = [];
+  final Map<int, List<Map<String, dynamic>>> _messageChunks = {};
   Map<String, dynamic>? _selectedResource;
   int? _tutorSessionId;
   final List<ChatTurn> _tutorMessages = [];
@@ -406,6 +407,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
       }
 
       final String reply;
+      List<Map<String, dynamic>> qaChunks = const [];
       if (_courseQaMode) {
         final code = _courseQaCtrl.text.trim();
         if (code.isEmpty) {
@@ -415,14 +417,13 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           });
           return;
         }
-        final chunks = await repo.retrieveCourseChunks(courseCode: code, query: text);
-        _lastQaChunks = chunks;
-        if (chunks.isEmpty) {
+        qaChunks = await repo.retrieveCourseChunks(courseCode: code, query: text);
+        if (qaChunks.isEmpty) {
           reply = 'No course material found for this question.';
         } else {
           reply = await ai.askCourseQA(
             courseCode: code,
-            chunks: chunks,
+            chunks: qaChunks,
             history: _tutorMessages.length > 1 ? _tutorMessages.sublist(0, _tutorMessages.length - 1) : const [],
             question: text,
             language: lang,
@@ -455,6 +456,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
       if (mounted) {
         setState(() {
           _tutorMessages.add(ChatTurn(role: 'assistant', content: reply));
+          if (qaChunks.isNotEmpty) {
+            _messageChunks[_tutorMessages.length - 1] = qaChunks;
+          }
           _tutorLoading = false;
         });
       }
@@ -464,6 +468,56 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           _tutorMessages.add(ChatTurn(role: 'assistant', content: formatUserFacingAIError(e, contextTag: 'CourseTutor')));
           _tutorLoading = false;
         });
+      }
+    }
+  }
+
+  Future<void> _openChunkInViewer(Map<String, dynamic> chunk) async {
+    final resId = (chunk['resource_id'] as num?)?.toInt();
+    final page = (chunk['page'] as num?)?.toInt() ?? 1;
+    final title = chunk['resource_title']?.toString() ?? 'Document Viewer';
+    if (resId == null) return;
+    try {
+      String? rawFileUrl;
+      for (final r in widget.resources) {
+        if (r is Map && (r['id'] as num?)?.toInt() == resId) {
+          rawFileUrl = (r['file_url'] ?? r['file'])?.toString();
+          break;
+        }
+      }
+      if (rawFileUrl == null || rawFileUrl.isEmpty) {
+        final resp = await ref.read(dioProvider).get('/resources/$resId/');
+        if (resp.data is Map) {
+          rawFileUrl = (resp.data['file_url'] ?? resp.data['file'])?.toString();
+        }
+      }
+      if (rawFileUrl == null || rawFileUrl.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not open document file.')),
+          );
+        }
+        return;
+      }
+      final resolved = resolveMediaUrl(rawFileUrl.trim());
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (ctx) => ViewerScreen(
+            fileUrl: resolved,
+            title: title,
+            resourceId: resId,
+            initialPage: page,
+            dio: ref.read(dioProvider),
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open document.')),
+        );
       }
     }
   }
@@ -844,13 +898,36 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         if (_courseQaMode)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: TextField(
-              controller: _courseQaCtrl,
-              decoration: InputDecoration(
-                isDense: true,
-                labelText: 'Course Code (e.g. CS101)',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
+            child: Autocomplete<Map<String, dynamic>>(
+              displayStringForOption: (opt) => '${opt['name']} (${opt['code']})',
+              optionsBuilder: (textEditingValue) async {
+                final q = textEditingValue.text.trim();
+                _courseQaCtrl.text = q;
+                if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
+                try {
+                  final resp = await ref.read(dioProvider).get('/courses/', queryParameters: {'search': q});
+                  final list = (resp.data is Map && resp.data['results'] is List)
+                      ? resp.data['results'] as List
+                      : (resp.data is List ? resp.data as List : const []);
+                  return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e));
+                } catch (_) {
+                  return const Iterable<Map<String, dynamic>>.empty();
+                }
+              },
+              onSelected: (opt) {
+                _courseQaCtrl.text = opt['code']?.toString() ?? '';
+              },
+              fieldViewBuilder: (ctx, ctrl, focusNode, onSubmitted) {
+                return TextField(
+                  controller: ctrl,
+                  focusNode: focusNode,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Course (e.g. Data Structures (CS101))',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                );
+              },
             ),
           ),
         if (!_courseQaMode)
@@ -977,28 +1054,32 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               : ListView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   itemCount: _tutorMessages.length,
-                  itemBuilder: (ctx, i) => _buildChatBubble(_tutorMessages[i], isDark),
+                  itemBuilder: (ctx, i) {
+                    final chunks = _messageChunks[i];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildChatBubble(_tutorMessages[i], isDark),
+                        if (chunks != null && chunks.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: chunks.map((c) {
+                                return ActionChip(
+                                  label: Text('${c['resource_title']} – page ${c['page']}', style: const TextStyle(fontSize: 11)),
+                                  onPressed: () => _openChunkInViewer(c),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
         ),
         if (_tutorLoading) const LinearProgressIndicator(color: VaultColors.terracotta),
-        if (_courseQaMode && _lastQaChunks.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: _lastQaChunks.map((c) {
-                return ActionChip(
-                  label: Text('${c['resource_title']} – page ${c['page']}', style: const TextStyle(fontSize: 11)),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Source: ${c['resource_title']} (page ${c['page']})')),
-                    );
-                  },
-                );
-              }).toList(),
-            ),
-          ),
         if (_uploadedFileName != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),

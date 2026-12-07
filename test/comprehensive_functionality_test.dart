@@ -52,6 +52,65 @@ class MockDioAdapter implements HttpClientAdapter {
         ],
         'full_text': 'Page 1 covers partial derivatives and gradients.\nPage 2 covers double integrals and Jacobians.',
       };
+    } else if (path.contains('notifications/unread-count/')) {
+      payload = {'unread_count': 2};
+    } else if (path.endsWith('notifications/') || path.contains('/notifications/')) {
+      payload = {
+        'results': [
+          {
+            'id': 1,
+            'title': 'Resource Verified',
+            'body': 'Your note was verified',
+            'is_read': false,
+            'link_type': 'resource',
+            'link_id': 101,
+          }
+        ],
+      };
+    } else if (path.contains('note-requests/')) {
+      payload = {
+        'results': [
+          {
+            'id': 1,
+            'course_code': 'CS101',
+            'resource_type': 'notes',
+            'description': 'Need lecture 3 notes',
+            'status': 'open',
+            'vote_count': 3,
+            'requester_username': 'student1',
+          }
+        ],
+      };
+    } else if (path.contains('points/me/')) {
+      payload = {
+        'total_points': 45,
+        'events': [
+          {'points': 10, 'reason': 'Uploaded resource'},
+        ],
+      };
+    } else if (path.contains('points/leaderboard/')) {
+      payload = {
+        'results': [
+          {'username': 'alice', 'total_points': 120},
+        ],
+      };
+    } else if (path.contains('courses/') && !path.contains('ai/courses/')) {
+      payload = {
+        'results': [
+          {'id': 1, 'code': 'CS101', 'name': 'Intro to CS'},
+        ],
+      };
+    } else if (path.contains('ai/courses/') && path.contains('/retrieve/')) {
+      payload = {
+        'chunks': [
+          {
+            'resource_id': 101,
+            'resource_title': 'Lecture 1',
+            'page': 2,
+            'text': 'Binary search runs in O(log n).',
+          }
+        ],
+      };
     } else if (path.endsWith('ai/tutor/sessions/') && method == 'GET') {
       payload = {
         'results': [
@@ -699,6 +758,9 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(Dio()..httpClientAdapter = MockDioAdapter()),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: MySettingsScreen(
@@ -1431,6 +1493,86 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Old archived tutor prompt'), findsOneWidget);
     expect(find.text('Old archived tutor answer'), findsOneWidget);
+  });
+
+  testWidgets('21. NotificationsBellButton shows unread badge and opens notifications sheet', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(Dio()..httpClientAdapter = MockDioAdapter()),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: Center(child: NotificationsBellButton())),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.notifications_none_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.text('Resource Verified'), findsOneWidget);
+    expect(find.text('Mark all as read'), findsOneWidget);
+  });
+
+  testWidgets('22. SearchFeedScreen shows trust badge, filter/sort chips, and Note Requests sheet', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(Dio()..httpClientAdapter = MockDioAdapter()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SearchFeedScreen(
+              resources: const [
+                {
+                  'id': 1,
+                  'title': 'Verified Notes',
+                  'course_code': 'CS101',
+                  'trust_badge': 'verified',
+                  'download_count': 5,
+                  'average_rating': 4.8,
+                }
+              ],
+              loading: false,
+              initialQuery: '',
+              initialType: 'all',
+              onFilterChanged: (_, __) {},
+              onTrustFilterChanged: (_, __) {},
+              onNoteTap: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Verified'), findsWidgets);
+    expect(find.text('Most trusted'), findsOneWidget);
+    expect(find.text('Requests'), findsOneWidget);
+
+    await tester.tap(find.text('Requests'));
+    await tester.pumpAndSettle();
+    expect(find.text('Note Requests'), findsOneWidget);
+    expect(find.text('Need lecture 3 notes'), findsOneWidget);
+  });
+
+  testWidgets('23. MySettingsScreen displays My Points and Top contributors', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(Dio()..httpClientAdapter = MockDioAdapter()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: MySettingsScreen(onProfileUpdated: () {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('My Points: 45'), findsOneWidget);
+    expect(find.textContaining('Top contributors'), findsOneWidget);
   });
 }
 
