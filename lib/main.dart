@@ -5294,7 +5294,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       _buildTrustBadgeChip(widget.resource['trust_badge']?.toString()),
-                      if (ref.watch(userProvider).role == 'admin')
+                      if (ref.watch(userProvider).isAdmin)
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: (widget.resource['is_verified'] == true) ? Colors.grey : VaultColors.forestGreen,

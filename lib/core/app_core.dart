@@ -478,6 +478,7 @@ class AuthUser {
   final String studentId;
   final String role;
   final bool isApproved;
+  final bool isSuperuser;
   final bool isAuthenticated;
 
   const AuthUser({
@@ -491,6 +492,7 @@ class AuthUser {
     required this.studentId,
     required this.role,
     required this.isApproved,
+    this.isSuperuser = false,
     required this.isAuthenticated,
   });
 
@@ -515,7 +517,7 @@ class AuthUser {
     return full.isNotEmpty ? full : (username.isNotEmpty ? username : email);
   }
 
-  bool get isAdmin => (role.toLowerCase() == 'admin') && isApproved;
+  bool get isAdmin => ((role.toLowerCase() == 'admin') && isApproved) || isSuperuser;
 }
 
 class UserNotifier extends StateNotifier<AuthUser> {
@@ -582,6 +584,7 @@ class UserNotifier extends StateNotifier<AuthUser> {
       studentId: data['student_id']?.toString() ?? data['university_id']?.toString() ?? '',
       role: data['role']?.toString() ?? 'student',
       isApproved: data['is_approved'] == true || data['is_approved'] == 1,
+      isSuperuser: data['is_superuser'] == true || data['is_superuser'] == 1,
       isAuthenticated: true,
     );
   }

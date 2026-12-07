@@ -26,6 +26,7 @@ class UserSerializer(serializers.ModelSerializer):
             'university_id',
             'role',
             'is_approved',
+            'is_superuser',
             'is_active',
             'created_at',
             'date_joined',

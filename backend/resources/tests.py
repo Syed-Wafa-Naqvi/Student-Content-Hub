@@ -377,10 +377,10 @@ class ResourceTests(TestCase):
             Rating.objects.create(resource=self.r_cs, user=u, score=5)
         self.assertEqual(self.r_cs.trust_badge, 'trusted')
 
-        # 1 pending report is not enough for Disputed; 2+ pending reports -> Disputed
+        # 1 pending report -> Unverified (cannot be Trusted); 2+ pending reports -> Disputed
         rep_user = User.objects.create_user(username='rep_u', email='repu@u.edu', password='pw', role='student')
         Report.objects.create(resource=self.r_cs, user=rep_user, reason='inaccurate', status='pending')
-        self.assertEqual(self.r_cs.trust_badge, 'trusted')
+        self.assertEqual(self.r_cs.trust_badge, 'unverified')
         rep_user2 = User.objects.create_user(username='rep_u2', email='repu2@u.edu', password='pw', role='student')
         Report.objects.create(resource=self.r_cs, user=rep_user2, reason='spam', status='pending')
         self.assertEqual(self.r_cs.trust_badge, 'disputed')
