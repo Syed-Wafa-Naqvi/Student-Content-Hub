@@ -21,6 +21,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
   bool _loadingAudit = false;
   bool _loadingErrorLogs = false;
   bool _loadingWeakTopics = false;
+  bool _weakTopicsLoaded = false;
   final _weakTopicCourseCtrl = TextEditingController();
   final Set<int> _busyReports = {};
   final Set<int> _busyResources = {};
@@ -52,10 +53,10 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
           );
       final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
       if (mounted) {
-        setState(() => _weakTopics = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList());
-        if (_weakTopics.isEmpty) {
-          _showMsg('No weak topics with >= 5 students yet.');
-        }
+        setState(() {
+          _weakTopics = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _weakTopicsLoaded = true;
+        });
       }
     } catch (e) {
       _showMsg('Error loading weak topics: $e');
@@ -205,6 +206,14 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
                 icon: const Icon(Icons.analytics_outlined, size: 16),
                 label: const Text('Weak-Topic Report', style: TextStyle(fontSize: 12)),
               ),
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  controller: _weakTopicCourseCtrl,
+                  decoration: const InputDecoration(isDense: true, hintText: 'Course', border: OutlineInputBorder()),
+                  onSubmitted: (_) => _loadWeakTopics(),
+                ),
+              ),
             ],
           ),
           if (_loadingModeration || _loadingAudit || _loadingErrorLogs)
@@ -307,23 +316,13 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
               );
             }),
           ],
+          if (_weakTopicsLoaded && _weakTopics.isEmpty) ...[
+            const SizedBox(height: 12),
+            const Text('No topics yet for this course.', style: TextStyle(fontSize: 12.5, color: VaultColors.mutedText)),
+          ],
           if (_weakTopics.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Row(
-              children: [
-                const Expanded(
-                  child: Text('Weak-Topic Report (Anonymous, >= 5 students)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                ),
-                SizedBox(
-                  width: 110,
-                  child: TextField(
-                    controller: _weakTopicCourseCtrl,
-                    decoration: const InputDecoration(isDense: true, hintText: 'Course', border: OutlineInputBorder()),
-                    onSubmitted: (_) => _loadWeakTopics(),
-                  ),
-                ),
-              ],
-            ),
+            const Text('Weak-Topic Report (Anonymous, >= 5 students)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
             const SizedBox(height: 6),
             ..._weakTopics.map((wt) => ListTile(
                   dense: true,
