@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:firebase_ai/firebase_ai.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -14,6 +15,11 @@ class AIServiceException implements Exception {
 }
 
 abstract class VaultAIService {
+  Future<String> transcribeImage({
+    required Uint8List bytes,
+    required String mimeType,
+  });
+
   Future<Map<String, dynamic>> suggestUploadMetadata({
     required String filename,
     required String extractedText,
@@ -493,6 +499,22 @@ Rules:
     ];
 
     return _generateText(systemPrompt: systemPrompt, contents: contents);
+  }
+
+  @override
+  Future<String> transcribeImage({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    return _generateText(
+      systemPrompt: 'Transcribe all handwritten or printed text from this study note image accurately. Return only the transcribed text.',
+      contents: [
+        Content.multi([
+          InlineDataPart(mimeType, bytes),
+          TextPart('Transcribe the text in this image.'),
+        ]),
+      ],
+    );
   }
 
   @override

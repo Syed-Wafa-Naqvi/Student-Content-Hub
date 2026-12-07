@@ -18,6 +18,7 @@ class ResourceTextCache(models.Model):
     pages_json = models.JSONField(default=list, blank=True)
     full_text = models.TextField(blank=True, default='')
     extraction_status = models.CharField(max_length=30, default='ok')
+    extraction_method = models.CharField(max_length=32, default='native')
     extracted_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

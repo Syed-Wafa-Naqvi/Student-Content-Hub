@@ -89,6 +89,13 @@ class AIRepository {
     return Map<String, dynamic>.from(res.data as Map);
   }
 
+  Future<void> saveResourceOcrText({
+    required int resourceId,
+    required String text,
+  }) async {
+    await _dio.post<dynamic>('ai/resources/$resourceId/ocr-text/', data: {'text': text});
+  }
+
   // Tutor & Helpdesk Sessions
   Future<List<Map<String, dynamic>>> fetchTutorSessions({String? mode}) async {
     final res = await _dio.get<dynamic>(

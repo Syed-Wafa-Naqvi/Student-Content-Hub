@@ -82,9 +82,40 @@ def resource_content_view(request, pk):
         'file_url': file_url,
         'total_pages': cache.total_pages,
         'extraction_status': cache.extraction_status,
+        'extraction_method': cache.extraction_method,
         'pages': [selected_page] if selected_page is not None else pages,
         'full_text': selected_page.get('text', '') if selected_page is not None else cache.full_text,
     })
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def resource_ocr_text_view(request, pk):
+    """Store AI-transcribed OCR text for a resource (uploader or admin only)."""
+    from core_project.permissions import is_platform_admin
+
+    resource = get_object_or_404(Resource, pk=pk)
+    if resource.uploader != request.user and not is_platform_admin(request.user):
+        return Response({'detail': 'Only the uploader or an admin can submit OCR text.'}, status=status.HTTP_403_FORBIDDEN)
+
+    text = (request.data.get('text') or '').strip()
+    if not text:
+        return Response({'detail': 'OCR text is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    latest = resource.versions.order_by('-version_number').first()
+    cache, _ = ResourceTextCache.objects.update_or_create(
+        resource=resource,
+        defaults={
+            'file_hash': latest.file_hash if latest else '',
+            'file_type': latest.file_type if latest else '',
+            'full_text': text[:80000],
+            'pages_json': [{'page': 1, 'text': text[:8000]}],
+            'total_pages': 1,
+            'extraction_status': 'ok',
+            'extraction_method': 'ai_ocr',
+        },
+    )
+    return Response({'success': True, 'extraction_method': cache.extraction_method, 'total_pages': cache.total_pages})
 
 
 class ResourceArtifactListCreateView(APIView):

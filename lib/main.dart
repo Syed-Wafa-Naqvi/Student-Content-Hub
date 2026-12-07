@@ -5390,11 +5390,20 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
     });
     try {
       final repo = ref.read(aiRepositoryProvider);
-      final extracted = await repo.extractUploadedFile(
-        bytes: _pickedFileBytes!,
-        filename: _pickedFileName!,
-      );
-      final text = (extracted['full_text']?.toString() ?? '').trim();
+      final isImage = RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp)$', caseSensitive: false).hasMatch(_pickedFileName!);
+      String text = '';
+      Map<String, dynamic> extracted = const {};
+      if (isImage) {
+        final ext = _pickedFileName!.split('.').last.toLowerCase();
+        final mime = ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
+        text = await ref.read(vaultAiServiceProvider).transcribeImage(bytes: _pickedFileBytes!, mimeType: mime);
+      } else {
+        extracted = await repo.extractUploadedFile(
+          bytes: _pickedFileBytes!,
+          filename: _pickedFileName!,
+        );
+        text = (extracted['full_text']?.toString() ?? '').trim();
+      }
 
       final dio = ref.read(dioProvider);
       final allCourses = <Map<String, dynamic>>[];
@@ -5641,7 +5650,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 final deptDropdown = DropdownButtonFormField<String>(
                   key: const Key('upload_department_dropdown'),
                   isExpanded: true,
-                  value: _selectedDepartment,
+                  initialValue: _selectedDepartment,
                   decoration: InputDecoration(
                     labelText: 'Department *',
                     prefixIcon: const Icon(Icons.school_outlined),
@@ -5727,8 +5736,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               onChanged: (v) => setState(() => _resourceType = v ?? 'lecture_note'),
             ),
             const SizedBox(height: 12),
-            if (_pickedFileBytes != null &&
-                !RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp|svg)$', caseSensitive: false).hasMatch(_pickedFileName ?? '')) ...[
+            if (_pickedFileBytes != null) ...[
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: VaultColors.terracotta,

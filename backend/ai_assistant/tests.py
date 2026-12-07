@@ -310,3 +310,21 @@ class AIAssistantTests(TestCase):
         self.assertIn('Phone Number', types)
         self.assertIn('CNIC', types)
 
+    def test_09_ocr_text_endpoint_permissions_and_storage(self):
+        # Non-owner student2 cannot submit OCR text
+        self.client.force_authenticate(user=self.student2)
+        forbidden = self.client.post(f'/api/ai/resources/{self.pdf_res.id}/ocr-text/', {'text': 'Handwritten note'}, format='json')
+        self.assertEqual(forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Owner student1 can submit OCR text
+        self.client.force_authenticate(user=self.student1)
+        ok = self.client.post(f'/api/ai/resources/{self.pdf_res.id}/ocr-text/', {'text': 'Handwritten calculus notes'}, format='json')
+        self.assertEqual(ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok.data['extraction_method'], 'ai_ocr')
+
+        # Content endpoint returns extraction_method='ai_ocr'
+        content = self.client.get(f'/api/ai/resources/{self.pdf_res.id}/content/')
+        self.assertEqual(content.status_code, status.HTTP_200_OK)
+        self.assertEqual(content.data['extraction_method'], 'ai_ocr')
+        self.assertIn('Handwritten calculus notes', content.data['full_text'])
+

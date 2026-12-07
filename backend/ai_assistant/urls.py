@@ -19,6 +19,7 @@ from .views import (
     extract_upload_view,
     quiz_submit_attempt_view,
     resource_content_view,
+    resource_ocr_text_view,
     save_course_exam_pattern_view,
     study_plan_delete_view,
     study_plan_item_toggle_view,
@@ -28,6 +29,7 @@ from .views import (
 
 urlpatterns = [
     path('resources/<int:pk>/content/', resource_content_view, name='ai-resource-content'),
+    path('resources/<int:pk>/ocr-text/', resource_ocr_text_view, name='ai-resource-ocr-text'),
     path('resources/<int:pk>/artifacts/', ResourceArtifactListCreateView.as_view(), name='ai-resource-artifacts'),
     path('courses/<str:course_code>/past-papers-context/', course_past_papers_context_view, name='ai-course-past-papers'),
     path('courses/<str:course_code>/exam-pattern/', save_course_exam_pattern_view, name='ai-course-exam-pattern'),

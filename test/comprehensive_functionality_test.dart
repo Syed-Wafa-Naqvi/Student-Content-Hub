@@ -182,6 +182,14 @@ class FakeVaultAIService implements VaultAIService {
   String lastQuestion = '';
 
   @override
+  Future<String> transcribeImage({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    return 'Transcribed handwritten note text.';
+  }
+
+  @override
   Future<Map<String, dynamic>> suggestUploadMetadata({
     required String filename,
     required String extractedText,
