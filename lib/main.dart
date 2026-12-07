@@ -281,6 +281,95 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
     });
   }
 
+  Future<void> _showForgotPasswordDialog() async {
+    final emailCtrl = TextEditingController();
+    final otpCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    bool otpSent = false;
+    bool busy = false;
+    String? msg;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Reset Password'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: emailCtrl,
+                enabled: !otpSent,
+                decoration: const InputDecoration(labelText: 'University Email', border: OutlineInputBorder()),
+              ),
+              if (otpSent) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  controller: otpCtrl,
+                  decoration: const InputDecoration(labelText: '6-digit OTP', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newPassCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'New Password (min 8 chars)', border: OutlineInputBorder()),
+                ),
+              ],
+              if (msg != null) ...[
+                const SizedBox(height: 10),
+                Text(msg!, style: const TextStyle(fontSize: 12, color: VaultColors.terracotta)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        busy = true;
+                        msg = null;
+                      });
+                      try {
+                        final dio = ref.read(dioProvider);
+                        if (!otpSent) {
+                          final res = await dio.post<dynamic>('auth/forgot-password/', data: {'email': emailCtrl.text.trim()});
+                          final debugOtp = res.data is Map ? res.data['debug_otp']?.toString() : null;
+                          setDialogState(() {
+                            otpSent = true;
+                            busy = false;
+                            msg = debugOtp != null ? 'OTP sent (Debug OTP: $debugOtp)' : 'OTP sent to your email.';
+                          });
+                        } else {
+                          await dio.post<dynamic>('auth/reset-password/', data: {
+                            'email': emailCtrl.text.trim(),
+                            'otp': otpCtrl.text.trim(),
+                            'new_password': newPassCtrl.text,
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Password reset! You can now sign in.'), backgroundColor: VaultColors.forestGreen),
+                            );
+                          }
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          busy = false;
+                          msg = 'Error: $e';
+                        });
+                      }
+                    },
+              child: Text(otpSent ? 'Reset Password' : 'Send OTP'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _handleLogin() async {
     if (_loginUserCtrl.text.trim().isEmpty || _loginPassCtrl.text.trim().isEmpty) {
       setState(() => _errorMsg = 'Please enter username/email and password.');
@@ -646,6 +735,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
           child: _loading
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
               : const Text('Sign In to Vault', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            onPressed: _showForgotPasswordDialog,
+            child: const Text('Forgot Password?', style: TextStyle(color: VaultColors.terracotta, fontSize: 13)),
+          ),
         ),
       ],
     );
@@ -2951,6 +3048,60 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     }
   }
 
+  Future<void> _handleDismissReport(int reportId) async {
+    try {
+      final dio = ref.read(dioProvider);
+      await dio.post<dynamic>('reports/$reportId/dismiss/');
+      widget.onRefresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Report dismissed.'), backgroundColor: VaultColors.mutedText),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleAskOwnerToFix(int reportId) async {
+    await _handleResolveReport(reportId);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Marked resolved and owner notified to fix the resource.'),
+          backgroundColor: VaultColors.terracotta,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleRemoveReportedResource(int reportId, int? resourceId) async {
+    try {
+      final dio = ref.read(dioProvider);
+      if (resourceId != null) {
+        await dio.delete<dynamic>('resources/$resourceId/');
+      }
+      await dio.post<dynamic>('reports/$reportId/resolve/');
+      widget.onRefresh();
+      widget.onRefresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Resource removed and report resolved.'), backgroundColor: Colors.red),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error removing resource: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
   Future<void> _handleResolveReport(int reportId) async {
     try {
       final dio = ref.read(dioProvider);
@@ -3376,18 +3527,33 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                         style: const TextStyle(fontSize: 12),
                       ),
                       trailing: isResolved
-                          ? const Chip(
-                              label: Text('Resolved', style: TextStyle(fontSize: 10, color: VaultColors.forestGreen)),
+                          ? Chip(
+                              label: Text(
+                                (rep['status']?.toString() ?? 'resolved') == 'dismissed' ? 'Dismissed' : 'Resolved',
+                                style: const TextStyle(fontSize: 10, color: VaultColors.forestGreen),
+                              ),
                               backgroundColor: VaultColors.softPeach,
                             )
-                          : ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: VaultColors.forestGreen,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              ),
-                              onPressed: () => _handleResolveReport(reportId),
-                              child: const Text('Resolve', style: TextStyle(fontSize: 12)),
+                          : PopupMenuButton<String>(
+                              icon: const Icon(Icons.more_vert, size: 20),
+                              onSelected: (val) {
+                                final resId = (rep['resource'] as num?)?.toInt();
+                                if (val == 'resolve') {
+                                  _handleResolveReport(reportId);
+                                } else if (val == 'dismiss') {
+                                  _handleDismissReport(reportId);
+                                } else if (val == 'ask_owner') {
+                                  _handleAskOwnerToFix(reportId);
+                                } else if (val == 'remove') {
+                                  _handleRemoveReportedResource(reportId, resId);
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'resolve', child: Text('Resolve')),
+                                PopupMenuItem(value: 'dismiss', child: Text('Dismiss')),
+                                PopupMenuItem(value: 'ask_owner', child: Text('Ask owner to fix')),
+                                PopupMenuItem(value: 'remove', child: Text('Remove resource', style: TextStyle(color: Colors.red))),
+                              ],
                             ),
                     ),
                   );
@@ -5047,19 +5213,20 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           ),
                         ],
                       ),
-                      // 5 Stars interactive
-                      Row(
-                        children: List.generate(5, (starIdx) {
-                          return GestureDetector(
-                            onTap: () => _submitRating(starIdx + 1),
-                            child: Icon(
-                              starIdx < _userRating ? Icons.star : Icons.star_border,
-                              color: VaultColors.amberOrange,
-                              size: 18,
-                            ),
-                          );
-                        }),
-                      ),
+                      // 5 Stars interactive (hidden for resource owner)
+                      if (ref.read(userProvider).id != widget.resource['uploader'])
+                        Row(
+                          children: List.generate(5, (starIdx) {
+                            return GestureDetector(
+                              onTap: () => _submitRating(starIdx + 1),
+                              child: Icon(
+                                starIdx < _userRating ? Icons.star : Icons.star_border,
+                                color: VaultColors.amberOrange,
+                                size: 18,
+                              ),
+                            );
+                          }),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 20),

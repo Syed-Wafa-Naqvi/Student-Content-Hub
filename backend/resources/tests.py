@@ -328,3 +328,13 @@ class ResourceTests(TestCase):
             'force_upload': 'true',
         }, format='multipart')
         self.assertEqual(forced_up.status_code, status.HTTP_201_CREATED)
+
+        # 5. Upload by course name matches existing course
+        by_name_file = SimpleUploadedFile('byname.pdf', b'%PDF-1.4\nby name', content_type='application/pdf')
+        by_name_res = self.client.post('/api/resources/', {
+            'title': 'By Course Name',
+            'course_code': self.cs_course.name,
+            'file': by_name_file,
+        }, format='multipart')
+        self.assertEqual(by_name_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(by_name_res.data['course_code'], self.cs_course.code)

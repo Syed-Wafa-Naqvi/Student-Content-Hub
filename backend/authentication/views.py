@@ -635,3 +635,58 @@ class ChangePasswordView(APIView):
 
     def post(self, request, *args, **kwargs):
         return change_password_view(request._request if hasattr(request, '_request') else request)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def forgot_password_view(request):
+    """Send a password-reset OTP to an existing user's email."""
+    email = (request.data.get("email") or "").strip().lower()
+    if not email:
+        return format_response(success=False, message="Email is required.", status_code=status.HTTP_400_BAD_REQUEST)
+
+    user = User.objects.filter(email__iexact=email).first()
+    if not user:
+        # Don't leak account existence, but return 200
+        return format_response(success=True, message="If that email exists, a reset OTP has been sent.", status_code=status.HTTP_200_OK)
+
+    import random
+    otp_code = f"{random.randint(100000, 999999)}"
+    OTPVerification.objects.filter(email=email, is_verified=False).delete()
+    OTPVerification.objects.create(email=email, otp=otp_code)
+    logger.info("Password reset OTP sent to %s", email)
+
+    payload = {"success": True, "message": "Password reset OTP sent to your email."}
+    if settings.DEBUG:
+        payload["debug_otp"] = otp_code
+    return Response(payload, status=status.HTTP_200_OK)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def reset_password_view(request):
+    """Verify OTP and set a new password."""
+    email = (request.data.get("email") or "").strip().lower()
+    otp = (request.data.get("otp") or "").strip()
+    new_password = request.data.get("new_password") or ""
+
+    if not email or not otp or len(new_password) < 8:
+        return format_response(
+            success=False,
+            message="Email, OTP, and a new password (min 8 chars) are required.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    otp_record = OTPVerification.objects.filter(email=email, is_verified=False).order_by("-created_at").first()
+    if not otp_record or otp_record.otp != otp:
+        return format_response(success=False, message="Invalid or expired OTP.", status_code=status.HTTP_400_BAD_REQUEST)
+
+    user = User.objects.filter(email__iexact=email).first()
+    if not user:
+        return format_response(success=False, message="User not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+    user.set_password(new_password)
+    user.save()
+    otp_record.is_verified = True
+    otp_record.save()
+    return format_response(success=True, message="Password has been reset successfully.", status_code=status.HTTP_200_OK)

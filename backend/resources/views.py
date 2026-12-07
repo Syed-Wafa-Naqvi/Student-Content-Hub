@@ -149,21 +149,23 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        # Find or create Course
-        raw_course_code = validated_data.get("course_code") or validated_data.get("course") or "GEN101"
-        course_code = re.sub(r'[\s\-]+', '', raw_course_code).upper()
-        if not re.match(r'^[A-Z]{2,4}\d{3}$', course_code):
-            return Response(
-                {
-                    "success": False,
-                    "message": "Invalid course code format. Expected format like CS201.",
-                    "errors": {"course_code": ["Course code must be 2-4 letters followed by 3 digits (e.g. CS201)."]},
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        course_obj = Course.objects.filter(code__iexact=course_code).first()
+        # Find or create Course (by code or name)
+        raw_course = (validated_data.get("course_code") or validated_data.get("course") or "GEN101").strip()
+        normalized_code = re.sub(r'[\s\-]+', '', raw_course).upper()
+        course_obj = (
+            Course.objects.filter(Q(code__iexact=normalized_code) | Q(name__iexact=raw_course)).first()
+        )
         if not course_obj:
-            course_obj = Course.objects.create(code=course_code, name=f"Course {course_code}")
+            if not re.match(r'^[A-Z0-9]{2,12}$', normalized_code):
+                return Response(
+                    {
+                        "success": False,
+                        "message": "Invalid course code or name.",
+                        "errors": {"course_code": ["Please select an existing course or enter a valid course code."]},
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            course_obj = Course.objects.create(code=normalized_code, name=f"Course {normalized_code}")
 
         parent_resource_id = validated_data.get("parent_resource_id")
         changelog = validated_data.get("changelog") or validated_data.get("change_log") or "Initial upload"

@@ -13,6 +13,8 @@ from .views import (
     register_admin_view,
     list_pending_admins_view,
     approve_admin_view,
+    forgot_password_view,
+    reset_password_view,
 )
 
 urlpatterns = [
@@ -25,6 +27,8 @@ urlpatterns = [
     # Student OTP Registration Flow
     path("send-otp/", send_otp_view, name="send_otp"),
     path("verify-otp-register/", verify_otp_and_register_view, name="verify_otp_register"),
+    path("forgot-password/", forgot_password_view, name="forgot_password"),
+    path("reset-password/", reset_password_view, name="reset_password"),
 
     # Admin Registration & Super Admin Approval
     path("register-admin/", register_admin_view, name="register_admin"),
