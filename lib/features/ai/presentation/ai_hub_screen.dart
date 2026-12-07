@@ -30,6 +30,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
   final _customLangCtrl = TextEditingController();
 
   // 1. Course Tutor state
+  bool _courseQaMode = false;
+  final _courseQaCtrl = TextEditingController(text: 'CS101');
+  List<Map<String, dynamic>> _lastQaChunks = [];
   Map<String, dynamic>? _selectedResource;
   int? _tutorSessionId;
   final List<ChatTurn> _tutorMessages = [];
@@ -293,6 +296,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     _tabController.dispose();
     _customLangCtrl.dispose();
     _tutorInputCtrl.dispose();
+    _courseQaCtrl.dispose();
     _quizTopicCtrl.dispose();
     _quizCourseCtrl.dispose();
     _examCourseCtrl.dispose();
@@ -793,6 +797,37 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: const Text('Note / General Tutor', style: TextStyle(fontSize: 12)),
+                selected: !_courseQaMode,
+                onSelected: (_) => setState(() => _courseQaMode = false),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Ask This Course', style: TextStyle(fontSize: 12)),
+                selected: _courseQaMode,
+                onSelected: (_) => setState(() => _courseQaMode = true),
+              ),
+            ],
+          ),
+        ),
+        if (_courseQaMode)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+            child: TextField(
+              controller: _courseQaCtrl,
+              decoration: InputDecoration(
+                isDense: true,
+                labelText: 'Course Code (e.g. CS101)',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        if (!_courseQaMode)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: Row(
@@ -1301,6 +1336,37 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
   Widget _buildHelpdeskTab(bool isDark) {
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: const Text('Note / General Tutor', style: TextStyle(fontSize: 12)),
+                selected: !_courseQaMode,
+                onSelected: (_) => setState(() => _courseQaMode = false),
+              ),
+              const SizedBox(width: 8),
+              ChoiceChip(
+                label: const Text('Ask This Course', style: TextStyle(fontSize: 12)),
+                selected: _courseQaMode,
+                onSelected: (_) => setState(() => _courseQaMode = true),
+              ),
+            ],
+          ),
+        ),
+        if (_courseQaMode)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+            child: TextField(
+              controller: _courseQaCtrl,
+              decoration: InputDecoration(
+                isDense: true,
+                labelText: 'Course Code (e.g. CS101)',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+        if (!_courseQaMode)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
           child: Row(
