@@ -163,8 +163,10 @@ class ResourceViewSet(viewsets.ModelViewSet):
             course_obj = Course.objects.filter(name__iexact=course_name).first()
 
         if not course_obj:
-            if course_name:
-                words = [w for w in re.split(r'\s+', course_name) if w and w[0].isalnum()]
+            is_real_code = bool(normalized_code and re.match(r'^[A-Z]{2,6}\d{2,4}[A-Z]?$', normalized_code))
+            effective_name = course_name or (raw_course if raw_course and not is_real_code else "")
+            if effective_name:
+                words = [w for w in re.split(r'\s+', effective_name) if w and w[0].isalnum()]
                 initials = ''.join(w[0].upper() for w in words[:3]) or 'CRS'
                 if len(initials) == 1:
                     initials = (words[0][:2].upper() if len(words[0]) >= 2 else f"{initials}C")
@@ -173,7 +175,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 while Course.objects.filter(code__iexact=candidate).exists():
                     num += 1
                     candidate = f"{initials}{num}"
-                course_obj = Course.objects.create(code=candidate, name=course_name)
+                course_obj = Course.objects.create(code=candidate, name=effective_name)
             else:
                 code_to_use = normalized_code or "GEN101"
                 course_obj = Course.objects.create(code=code_to_use, name=f"Course {code_to_use}")

@@ -5307,6 +5307,7 @@ class UploadNoteModal extends ConsumerStatefulWidget {
 class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   final _titleCtrl = TextEditingController();
   final _courseCtrl = TextEditingController(text: 'CS101');
+  String? _selectedCourseCode;
   String _selectedDepartment = kAvailableDepartments.first;
   String _selectedSemester = kAvailableSemesters.first;
   final _descCtrl = TextEditingController();
@@ -5394,9 +5395,16 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
 
     try {
       final dio = ref.read(dioProvider);
+      final rawCourse = _courseCtrl.text.trim();
+      final isCode = RegExp(r'^[A-Za-z]{2,6}[\s\-]?\d{2,4}[A-Za-z]?$').hasMatch(rawCourse);
       final formData = FormData.fromMap({
         'title': _titleCtrl.text.trim(),
-        'course_code': _courseCtrl.text.trim().toUpperCase(),
+        if (_selectedCourseCode != null)
+          'course_code': _selectedCourseCode!
+        else if (isCode)
+          'course_code': rawCourse.replaceAll(RegExp(r'[\s\-]+'), '').toUpperCase()
+        else
+          'course_name': rawCourse,
         'department': _selectedDepartment,
         'semester': _selectedSemester,
         'resource_type': _resourceType,
@@ -5471,13 +5479,41 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _courseCtrl,
-              decoration: InputDecoration(
-                labelText: 'Course Code *',
-                hintText: 'e.g. CS101',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-              ),
+            Autocomplete<Map<String, dynamic>>(
+              initialValue: TextEditingValue(text: _courseCtrl.text),
+              displayStringForOption: (opt) => '${opt['name'] ?? ''} (${opt['code'] ?? ''})',
+              optionsBuilder: (TextEditingValue textEditingValue) async {
+                final q = textEditingValue.text.trim();
+                try {
+                  final dio = ref.read(dioProvider);
+                  final res = await dio.get<dynamic>('courses/', queryParameters: q.isNotEmpty ? {'search': q} : null);
+                  final list = res.data is Map && res.data['results'] is List
+                      ? res.data['results'] as List
+                      : (res.data is List ? res.data as List : const <dynamic>[]);
+                  return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+                } catch (_) {
+                  return const Iterable<Map<String, dynamic>>.empty();
+                }
+              },
+              onSelected: (opt) {
+                _selectedCourseCode = opt['code']?.toString();
+                _courseCtrl.text = '${opt['name'] ?? ''} (${opt['code'] ?? ''})';
+              },
+              fieldViewBuilder: (ctx, controller, focusNode, onFieldSubmitted) {
+                return TextField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  onChanged: (val) {
+                    _courseCtrl.text = val;
+                    _selectedCourseCode = null;
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Course *',
+                    hintText: 'Search by course name or code (e.g. CS101 or Deep Learning)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 12),
             LayoutBuilder(

@@ -349,3 +349,15 @@ class ResourceTests(TestCase):
         self.assertEqual(new_name_res.status_code, status.HTTP_201_CREATED)
         created_course = Course.objects.get(code=new_name_res.data['course_code'])
         self.assertEqual(created_course.name, 'Quantum Computing')
+
+        # 7. Non-code inputs like "cs 201!!" and "x" are treated as course_name
+        for raw_input in ('cs 201!!', 'x'):
+            f = SimpleUploadedFile(f'{raw_input}.pdf', f'%PDF-1.4\n{raw_input}'.encode(), content_type='application/pdf')
+            r = self.client.post('/api/resources/', {
+                'title': f'Title {raw_input}',
+                'course_code': raw_input,
+                'file': f,
+            }, format='multipart')
+            self.assertEqual(r.status_code, status.HTTP_201_CREATED)
+            c = Course.objects.get(code=r.data['course_code'])
+            self.assertEqual(c.name, raw_input)
