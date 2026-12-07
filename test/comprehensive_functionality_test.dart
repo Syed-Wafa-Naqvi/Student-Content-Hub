@@ -59,11 +59,12 @@ class MockDioAdapter implements HttpClientAdapter {
         'results': [
           {
             'id': 1,
-            'title': 'Resource Verified',
-            'body': 'Your note was verified',
+            'type': 'resource_verified',
+            'message': 'Your note was verified',
             'is_read': false,
             'link_type': 'resource',
             'link_id': 101,
+            'created_at': '2026-12-08T00:00:00Z',
           }
         ],
       };
@@ -72,12 +73,17 @@ class MockDioAdapter implements HttpClientAdapter {
         'results': [
           {
             'id': 1,
+            'requester_id': 99,
+            'requester_name': 'student1',
             'course_code': 'CS101',
-            'resource_type': 'notes',
+            'course_name': 'Intro to CS',
+            'resource_type': 'lecture_note',
             'description': 'Need lecture 3 notes',
             'status': 'open',
             'vote_count': 3,
-            'requester_username': 'student1',
+            'has_voted': false,
+            'fulfilled_resource_id': null,
+            'created_at': '2026-12-08T00:00:00Z',
           }
         ],
       };
@@ -1513,7 +1519,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.notifications_none_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Notifications'), findsOneWidget);
-    expect(find.text('Resource Verified'), findsOneWidget);
+    expect(find.text('Your note was verified'), findsOneWidget);
     expect(find.text('Mark all as read'), findsOneWidget);
   });
 

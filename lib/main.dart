@@ -6732,6 +6732,8 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                           itemBuilder: (ctx, i) {
                             final item = _items[i];
                             final isRead = item['is_read'] == true;
+                            final typeLabel = (item['type']?.toString() ?? 'notification').replaceAll('_', ' ');
+                            final createdAt = (item['created_at']?.toString() ?? '').split('T').first;
                             return ListTile(
                               tileColor: isRead ? null : VaultColors.terracotta.withValues(alpha: 0.08),
                               leading: Icon(
@@ -6739,10 +6741,10 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                                 color: isRead ? Colors.grey : VaultColors.terracotta,
                               ),
                               title: Text(
-                                item['title']?.toString() ?? '',
+                                item['message']?.toString() ?? '',
                                 style: TextStyle(fontWeight: isRead ? FontWeight.normal : FontWeight.bold),
                               ),
-                              subtitle: Text(item['body']?.toString() ?? ''),
+                              subtitle: Text(createdAt.isNotEmpty ? '$typeLabel • $createdAt' : typeLabel),
                               onTap: () => _onTapItem(item),
                             );
                           },
@@ -6875,27 +6877,57 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                             final id = (req['id'] as num?)?.toInt() ?? 0;
                             final status = req['status']?.toString() ?? 'open';
                             final votes = (req['vote_count'] as num?)?.toInt() ?? 0;
-                            final isOwner = widget.currentUsername != null &&
-                                req['requester_username']?.toString() == widget.currentUsername;
+                            final hasVoted = req['has_voted'] == true;
+                            final fulfilledId = (req['fulfilled_resource_id'] as num?)?.toInt();
+                            final isOwner = widget.currentUserId != null &&
+                                (req['requester_id'] as num?)?.toInt() == widget.currentUserId;
                             return Card(
                               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                               child: ListTile(
-                                title: Text('${req['course_code'] ?? ''} • ${req['resource_type'] ?? 'notes'}'),
+                                title: Text('${req['course_code'] ?? ''} • ${req['resource_type'] ?? 'lecture_note'}'),
                                 subtitle: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(req['description']?.toString() ?? ''),
                                     const SizedBox(height: 4),
                                     Text('Status: $status • $votes votes', style: const TextStyle(fontSize: 11)),
+                                    if (fulfilledId != null)
+                                      TextButton(
+                                        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28)),
+                                        onPressed: () async {
+                                          try {
+                                            final resp = await widget.dio.get<dynamic>('/resources/$fulfilledId/');
+                                            if (resp.data is Map && mounted) {
+                                              final res = Map<String, dynamic>.from(resp.data as Map<dynamic, dynamic>);
+                                              final rawUrl = (res['file_url'] ?? res['file'])?.toString() ?? '';
+                                              if (rawUrl.isNotEmpty) {
+                                                Navigator.push(
+                                                  context,
+                                                  MaterialPageRoute<void>(
+                                                    builder: (_) => ViewerScreen(
+                                                      fileUrl: resolveMediaUrl(rawUrl.trim()),
+                                                      title: res['title']?.toString() ?? 'Document',
+                                                      resourceId: fulfilledId,
+                                                      dio: widget.dio,
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          } catch (_) {}
+                                        },
+                                        child: const Text('View uploaded file', style: TextStyle(fontSize: 12)),
+                                      ),
                                   ],
                                 ),
                                 trailing: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    TextButton(
-                                      onPressed: () => _vote(id),
-                                      child: Text('+1 ($votes)'),
-                                    ),
+                                    if (!isOwner)
+                                      TextButton(
+                                        onPressed: hasVoted ? null : () => _vote(id),
+                                        child: Text('+1 ($votes)'),
+                                      ),
                                     if (isOwner)
                                       TextButton(
                                         onPressed: () => _toggleClose(id, status),
