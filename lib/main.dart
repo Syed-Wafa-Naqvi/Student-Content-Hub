@@ -2467,6 +2467,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           builder: (_) => _NoteRequestsSheet(
                             dio: ref.read(dioProvider),
                             currentUsername: ref.read(userProvider)?.username,
+                            currentUserId: ref.read(userProvider)?.id,
                           ),
                         );
                       },
@@ -6757,8 +6758,9 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
 class _NoteRequestsSheet extends StatefulWidget {
   final Dio dio;
   final String? currentUsername;
+  final int? currentUserId;
 
-  const _NoteRequestsSheet({required this.dio, this.currentUsername});
+  const _NoteRequestsSheet({required this.dio, this.currentUsername, this.currentUserId});
 
   @override
   State<_NoteRequestsSheet> createState() => _NoteRequestsSheetState();
@@ -6837,7 +6839,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                         context: context,
                         builder: (_) => _RequestNotesDialog(
                           dio: widget.dio,
-                          currentUsername: widget.currentUsername,
+                          currentUserId: widget.currentUserId,
                         ),
                       );
                       if (created == true) _load();
@@ -6915,9 +6917,9 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
 
 class _RequestNotesDialog extends StatefulWidget {
   final Dio dio;
-  final String? currentUsername;
+  final int? currentUserId;
 
-  const _RequestNotesDialog({required this.dio, this.currentUsername});
+  const _RequestNotesDialog({required this.dio, this.currentUserId});
 
   @override
   State<_RequestNotesDialog> createState() => _RequestNotesDialogState();
@@ -6958,8 +6960,8 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
         final existing = resp.data['request'];
         final existingId = existing is Map ? (existing['id'] as num?)?.toInt() : null;
         final isOwn = existing is Map &&
-            widget.currentUsername != null &&
-            existing['requester_username']?.toString() == widget.currentUsername;
+            widget.currentUserId != null &&
+            (existing['requester_id'] as num?)?.toInt() == widget.currentUserId;
         if (existingId != null && !isOwn) {
           try {
             await widget.dio.post('/note-requests/$existingId/vote/');

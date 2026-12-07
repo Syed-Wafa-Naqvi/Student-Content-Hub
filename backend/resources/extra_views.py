@@ -93,12 +93,22 @@ def note_requests_list_create_view(request):
         return Response({'detail': 'Course is required.'}, status=status.HTTP_400_BAD_REQUEST)
     course = Course.objects.filter(Q(code__iexact=raw_course) | Q(name__iexact=raw_course)).first()
     if not course:
+        import re
         if sum(c.isalpha() for c in raw_course) < 3:
             return Response(
                 {'detail': 'Course name must have at least 3 letters.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        course = Course.objects.create(code=raw_course[:12].upper().replace(' ', ''), name=raw_course)
+        words = [w for w in re.split(r'\s+', raw_course) if w and w[0].isalnum()]
+        initials = ''.join(w[0].upper() for w in words[:3]) or 'CRS'
+        if len(initials) == 1:
+            initials = (words[0][:2].upper() if len(words[0]) >= 2 else f"{initials}C")
+        num = 101
+        candidate = f"{initials}{num}"
+        while Course.objects.filter(code__iexact=candidate).exists():
+            num += 1
+            candidate = f"{initials}{num}"
+        course = Course.objects.create(code=candidate, name=raw_course)
 
     rtype = (request.data.get('resource_type') or 'lecture_note').strip()
     allowed_types = {'lecture_note', 'past_paper', 'assignment', 'syllabus'}

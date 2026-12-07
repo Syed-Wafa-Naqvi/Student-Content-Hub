@@ -479,7 +479,10 @@ class ResourceViewSet(viewsets.ModelViewSet):
             resource.verified_at = None
         resource.save(update_fields=['is_verified', 'verified_by', 'verified_at'])
         if resource.is_verified:
-            if not was_verified:
+            from .models import Notification
+            if not was_verified and not Notification.objects.filter(
+                user=resource.uploader, type='resource_verified', link_id=resource.id
+            ).exists():
                 create_notification(
                     resource.uploader,
                     'resource_verified',

@@ -516,4 +516,7 @@ class ResourceTests(TestCase):
         for i in range(3):
             rater = User.objects.create_user(username=f'rater_{i}', email=f'r{i}@u.edu', password='pw')
             Rating.objects.create(resource=res, user=rater, score=5)
-        self.assertTrue(PointEvent.objects.filter(user=self.user, resource=res, reason='trusted').exists())
+        self.assertEqual(
+            PointEvent.objects.filter(user=self.user, resource=res, reason='trusted').count(),
+            1,
+        )
