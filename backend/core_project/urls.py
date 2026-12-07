@@ -4,6 +4,18 @@ from django.conf import settings
 from django.conf.urls.static import static
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from resources.views import CourseViewSet
+from resources.extra_views import (
+    mark_all_notifications_read_view,
+    mark_notification_read_view,
+    my_notifications_view,
+    my_points_view,
+    note_request_close_view,
+    note_request_reopen_view,
+    note_request_vote_view,
+    note_requests_list_create_view,
+    points_leaderboard_view,
+    unread_notifications_count_view,
+)
 from .views import AdminStatsView, AdminReportsView, AdminReportResolveView
 
 course_list = CourseViewSet.as_view({'get': 'list', 'post': 'create'})
@@ -28,6 +40,22 @@ api_patterns = [
     path('admin/stats/', AdminStatsView.as_view(), name='admin-stats'),
     path('admin/reports/', AdminReportsView.as_view(), name='admin-reports'),
     path('admin/reports/<int:pk>/resolve/', AdminReportResolveView.as_view(), name='admin-report-resolve'),
+
+    # Notifications
+    path('notifications/', my_notifications_view, name='my-notifications'),
+    path('notifications/unread-count/', unread_notifications_count_view, name='notifications-unread-count'),
+    path('notifications/read-all/', mark_all_notifications_read_view, name='notifications-read-all'),
+    path('notifications/<int:pk>/read/', mark_notification_read_view, name='notification-read'),
+
+    # Note Requests
+    path('note-requests/', note_requests_list_create_view, name='note-requests'),
+    path('note-requests/<int:pk>/vote/', note_request_vote_view, name='note-request-vote'),
+    path('note-requests/<int:pk>/close/', note_request_close_view, name='note-request-close'),
+    path('note-requests/<int:pk>/reopen/', note_request_reopen_view, name='note-request-reopen'),
+
+    # Contributor Points & Leaderboard
+    path('points/me/', my_points_view, name='my-points'),
+    path('points/leaderboard/', points_leaderboard_view, name='points-leaderboard'),
 ]
 
 urlpatterns = [

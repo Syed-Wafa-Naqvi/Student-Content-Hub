@@ -337,3 +337,38 @@ class AIAssistantTests(TestCase):
         self.assertEqual(multi.status_code, status.HTTP_200_OK)
         self.assertEqual(multi.data['total_pages'], 2)
 
+    def test_10_course_retrieve_returns_matching_chunks(self):
+        self.client.force_authenticate(user=self.student1)
+        res = self.client.get(f'/api/ai/courses/{self.course.code}/retrieve/?q=Hello')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn('chunks', res.data)
+        self.assertGreaterEqual(len(res.data['chunks']), 1)
+        chunk = res.data['chunks'][0]
+        self.assertIn('resource_id', chunk)
+        self.assertIn('page', chunk)
+        self.assertIn('extraction_method', chunk)
+
+    def test_11_admin_weak_topics_k_anonymity_and_permissions(self):
+        # 4 students with "Hidden Topic", 5 students with "Visible Topic"
+        for i in range(5):
+            u = User.objects.create_user(username=f'wt_u_{i}', email=f'wt{i}@u.edu', password='pw', role='student')
+            WeakTopic.objects.create(user=u, course_code='AI301', topic='Visible Topic')
+            if i < 4:
+                WeakTopic.objects.create(user=u, course_code='AI301', topic='Hidden Topic')
+
+        # Student gets 403
+        self.client.force_authenticate(user=self.student1)
+        self.assertEqual(self.client.get('/api/ai/admin/weak-topics/').status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin gets 200, sees Visible Topic (5) and NOT Hidden Topic (4), no user identifiers
+        self.client.force_authenticate(user=self.admin)
+        res = self.client.get('/api/ai/admin/weak-topics/?course_code=AI301')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        topics = [item['topic'] for item in res.data['items']]
+        self.assertIn('Visible Topic', topics)
+        self.assertNotIn('Hidden Topic', topics)
+        for item in res.data['items']:
+            self.assertNotIn('user', item)
+            self.assertNotIn('email', item)
+            self.assertNotIn('username', item)
+

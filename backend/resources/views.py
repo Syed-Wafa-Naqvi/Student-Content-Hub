@@ -13,7 +13,8 @@ from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Course, Resource, ResourceDownload, ResourceVersion
+from .models import Course, NoteRequest, Resource, ResourceDownload, ResourceVersion
+from .services import award_points, create_notification
 from .serializers import (
     CourseSerializer,
     ResourceSerializer,
@@ -250,6 +251,38 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 )
 
             serializer = ResourceSerializer(resource, context={"request": request})
+            if not parent_resource_id:
+                award_points(request.user, resource, 'upload', 10)
+                matching_reqs = NoteRequest.objects.filter(
+                    course=course_obj,
+                    resource_type=resource.resource_type,
+                    status='open',
+                ).prefetch_related('votes__user')
+                for nr in matching_reqs:
+                    nr.status = 'fulfilled'
+                    nr.fulfilled_resource = resource
+                    nr.save(update_fields=['status', 'fulfilled_resource'])
+                    award_points(request.user, resource, 'fulfill_request', 5)
+                    notified_ids = set()
+                    if nr.requester_id != request.user.id:
+                        create_notification(
+                            nr.requester,
+                            'note_request_fulfilled',
+                            f"Your note request for {course_obj.code} was fulfilled by '{resource.title}'.",
+                            link_type='resource',
+                            link_id=resource.id,
+                        )
+                        notified_ids.add(nr.requester_id)
+                    for vote in nr.votes.all():
+                        if vote.user_id not in notified_ids and vote.user_id != request.user.id:
+                            create_notification(
+                                vote.user,
+                                'note_request_fulfilled',
+                                f"A note request you voted on ({course_obj.code}) was fulfilled by '{resource.title}'.",
+                                link_type='resource',
+                                link_id=resource.id,
+                            )
+                            notified_ids.add(vote.user_id)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
 
         except Http404:
@@ -266,6 +299,12 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+    def destroy(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if is_platform_admin(request.user) and instance.uploader != request.user:
+            award_points(instance.uploader, None, 'moderation_removal', -20, unique_per_resource=False)
+        return super().destroy(request, *args, **kwargs)
 
     @action(detail=True, methods=['get', 'post'], url_path='versions')
     def versions(self, request, pk=None):
@@ -350,6 +389,8 @@ class ResourceViewSet(viewsets.ModelViewSet):
             defaults={'score': score, 'comment': comment}
         )
         # Rating.save() automatically recalculates resource.update_average_rating()
+        if resource.trust_badge == 'trusted':
+            award_points(resource.uploader, resource, 'trusted', 5)
         out_serializer = RatingSerializer(rating, context={'request': request})
         return Response(out_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
@@ -408,6 +449,8 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if created:
             Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
             resource.refresh_from_db(fields=['download_count'])
+            if request.user != resource.uploader:
+                award_points(resource.uploader, resource, 'download', 2, unique_per_resource=False, max_per_resource=20)
 
         file_url = request.build_absolute_uri(latest.file.url)
         return Response({
@@ -434,6 +477,15 @@ class ResourceViewSet(viewsets.ModelViewSet):
             resource.verified_by = None
             resource.verified_at = None
         resource.save(update_fields=['is_verified', 'verified_by', 'verified_at'])
+        if resource.is_verified:
+            create_notification(
+                resource.uploader,
+                'resource_verified',
+                f"Your resource '{resource.title}' was verified by an admin.",
+                link_type='resource',
+                link_id=resource.id,
+            )
+            award_points(resource.uploader, resource, 'verified', 15)
         return Response({
             "success": True,
             "is_verified": resource.is_verified,
@@ -465,6 +517,8 @@ class ResourceDownloadView(APIView):
         if created:
             Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
             resource.refresh_from_db(fields=['download_count'])
+            if request.user != resource.uploader:
+                award_points(resource.uploader, resource, 'download', 2, unique_per_resource=False, max_per_resource=20)
 
         file_url = request.build_absolute_uri(version.file.url)
         return Response({

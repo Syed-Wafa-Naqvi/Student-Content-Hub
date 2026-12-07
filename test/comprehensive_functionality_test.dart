@@ -182,6 +182,27 @@ class FakeVaultAIService implements VaultAIService {
   String lastQuestion = '';
 
   @override
+  Future<String> askCourseQA({
+    required String courseCode,
+    required List<Map<String, dynamic>> chunks,
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return 'Answer from $courseCode [Lecture 1 – page 1].';
+  }
+
+  @override
+  Future<String> explainSnippet({
+    required String snippet,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    return 'Simple explanation with one example.';
+  }
+
+  @override
   Future<String> transcribeImage({
     required Uint8List bytes,
     required String mimeType,

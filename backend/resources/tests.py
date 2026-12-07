@@ -401,3 +401,63 @@ class ResourceTests(TestCase):
         self.assertEqual(filtered.status_code, status.HTTP_200_OK)
         results = filtered.data['results'] if isinstance(filtered.data, dict) else filtered.data
         self.assertTrue(any(item['id'] == self.r_cs.id for item in results))
+
+    def test_12_notifications_note_requests_and_points_leaderboard(self):
+        from resources.models import Notification
+
+        # 1. Note request: create, duplicate returns existing, double vote -> 409, other user cannot close -> 403
+        self.client.force_authenticate(user=self.user)
+        nr1 = self.client.post('/api/note-requests/', {
+            'course_code': 'CS101',
+            'resource_type': 'past_paper',
+            'description': 'Need 2024 midterm',
+        }, format='json')
+        self.assertEqual(nr1.status_code, status.HTTP_201_CREATED)
+        req_id = nr1.data['request']['id']
+
+        dup_nr = self.client.post('/api/note-requests/', {
+            'course_code': 'CS101',
+            'resource_type': 'past_paper',
+            'description': 'Duplicate',
+        }, format='json')
+        self.assertEqual(dup_nr.status_code, status.HTTP_200_OK)
+        self.assertTrue(dup_nr.data['already_exists'])
+
+        other = User.objects.create_user(username='voter_u', email='voter@u.edu', password='pw', role='student')
+        self.client.force_authenticate(user=other)
+        v1 = self.client.post(f'/api/note-requests/{req_id}/vote/')
+        self.assertEqual(v1.status_code, status.HTTP_200_OK)
+        v2 = self.client.post(f'/api/note-requests/{req_id}/vote/')
+        self.assertEqual(v2.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(self.client.post(f'/api/note-requests/{req_id}/close/').status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. Uploading matching resource fulfills request, awards +10 +5 points, and notifies requester & voter
+        uploader = User.objects.create_user(username='hero_u', email='hero@u.edu', password='pw', role='student', department='Computer Science')
+        self.client.force_authenticate(user=uploader)
+        up = self.client.post('/api/resources/', {
+            'title': 'CS101 2024 Midterm',
+            'course_code': 'CS101',
+            'resource_type': 'past_paper',
+            'file': SimpleUploadedFile('mid.pdf', b'%PDF-1.4\nmidterm', content_type='application/pdf'),
+        }, format='multipart')
+        self.assertEqual(up.status_code, status.HTTP_201_CREATED)
+        res_id = up.data['id']
+
+        # Requester & voter received notifications
+        self.assertTrue(Notification.objects.filter(user=self.user, type='note_request_fulfilled').exists())
+        self.assertTrue(Notification.objects.filter(user=other, type='note_request_fulfilled').exists())
+
+        # 3. Admin verifies -> +15 points & notification
+        self.client.force_authenticate(user=self.admin)
+        self.client.post(f'/api/resources/{res_id}/verify/', {'is_verified': True}, format='json')
+        self.assertTrue(Notification.objects.filter(user=uploader, type='resource_verified').exists())
+
+        # 4. Points & leaderboard
+        self.client.force_authenticate(user=uploader)
+        pts = self.client.get('/api/points/me/')
+        self.assertEqual(pts.status_code, status.HTTP_200_OK)
+        self.assertEqual(pts.data['total_points'], 30)  # 10 upload + 5 fulfill + 15 verified
+
+        lb = self.client.get('/api/points/leaderboard/?department=Computer Science')
+        self.assertEqual(lb.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(lb.data['leaders']), 1)

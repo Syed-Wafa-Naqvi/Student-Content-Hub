@@ -13,9 +13,11 @@ from .views import (
     admin_moderation_context_view,
     admin_save_catalog_audit_view,
     admin_save_report_insight_view,
+    admin_weak_topics_report_view,
     ai_report_error_log_view,
     ai_search_context_view,
     course_past_papers_context_view,
+    course_retrieve_view,
     extract_upload_view,
     quiz_submit_attempt_view,
     resource_content_view,
@@ -32,6 +34,7 @@ urlpatterns = [
     path('resources/<int:pk>/ocr-text/', resource_ocr_text_view, name='ai-resource-ocr-text'),
     path('resources/<int:pk>/artifacts/', ResourceArtifactListCreateView.as_view(), name='ai-resource-artifacts'),
     path('courses/<str:course_code>/past-papers-context/', course_past_papers_context_view, name='ai-course-past-papers'),
+    path('courses/<str:course_code>/retrieve/', course_retrieve_view, name='ai-course-retrieve'),
     path('courses/<str:course_code>/exam-pattern/', save_course_exam_pattern_view, name='ai-course-exam-pattern'),
     path('search-context/', ai_search_context_view, name='ai-search-context'),
     path('extract-upload/', extract_upload_view, name='ai-extract-upload'),
@@ -59,5 +62,6 @@ urlpatterns = [
 
     path('logs/error/', ai_report_error_log_view, name='ai-error-log-report'),
     path('admin/error-logs/', admin_error_logs_view, name='ai-admin-error-logs'),
+    path('admin/weak-topics/', admin_weak_topics_report_view, name='ai-admin-weak-topics'),
 ]
 

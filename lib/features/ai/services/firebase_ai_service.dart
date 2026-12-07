@@ -15,6 +15,21 @@ class AIServiceException implements Exception {
 }
 
 abstract class VaultAIService {
+  Future<String> askCourseQA({
+    required String courseCode,
+    required List<Map<String, dynamic>> chunks,
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
+  Future<String> explainSnippet({
+    required String snippet,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
   Future<String> transcribeImage({
     required Uint8List bytes,
     required String mimeType,
@@ -499,6 +514,50 @@ Rules:
     ];
 
     return _generateText(systemPrompt: systemPrompt, contents: contents);
+  }
+
+  @override
+  Future<String> askCourseQA({
+    required String courseCode,
+    required List<Map<String, dynamic>> chunks,
+    required List<ChatTurn> history,
+    required String question,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final contextText = chunks
+        .map((c) => '[${c['resource_title']} – page ${c['page']}]\n${c['text']}')
+        .join('\n\n');
+    final systemPrompt = '''
+You are a Course Q&A Assistant for $courseCode.
+Rules:
+1. Answer ONLY using the provided course chunks below.
+2. Cite sources inline like [Resource Title – page N].
+3. If the chunks do not contain the answer, clearly say "I could not find the answer in the available course materials." Do NOT guess.
+4. ${language.promptDirective(customLanguage)}
+
+Course Chunks:
+${_clip(contextText, 12000)}
+''';
+    final contents = <Content>[
+      for (final turn in history.take(12))
+        turn.role == 'assistant' ? Content.model([TextPart(turn.content)]) : Content.text(_sanitizeForPrivacy(turn.content)),
+      Content.text(_sanitizeForPrivacy(question)),
+    ];
+    return _generateText(systemPrompt: systemPrompt, contents: contents);
+  }
+
+  @override
+  Future<String> explainSnippet({
+    required String snippet,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final systemPrompt = '''
+Explain the following study excerpt simply and clearly, with exactly ONE concrete example.
+${language.promptDirective(customLanguage)}
+''';
+    return _generateText(systemPrompt: systemPrompt, contents: [Content.text(_clip(snippet, 6000))]);
   }
 
   @override

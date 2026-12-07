@@ -101,6 +101,8 @@ class ReportViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'], url_path='ask-owner-to-fix', permission_classes=[permissions.IsAuthenticated, IsPlatformAdmin])
     def ask_owner_to_fix(self, request, pk=None):
+        from resources.services import create_notification
+
         report = self.get_object()
         note = (request.data.get('admin_note') or request.data.get('admin_notes') or 'Owner asked to fix reported issue.').strip()
         Report.objects.filter(resource=report.resource, status=ReportStatus.PENDING).update(
@@ -109,6 +111,13 @@ class ReportViewSet(viewsets.ModelViewSet):
             admin_notes=note,
         )
         report.refresh_from_db()
+        create_notification(
+            report.resource.uploader,
+            'moderation_fix',
+            f"Admin requested a fix on '{report.resource.title}': {note}",
+            link_type='resource',
+            link_id=report.resource_id,
+        )
         return Response({
             "success": True,
             "message": "Report marked as reviewed with owner fix note.",

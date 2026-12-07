@@ -240,6 +240,85 @@ def save_course_exam_pattern_view(request, course_code):
 
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
+def course_retrieve_view(request, course_code):
+    """Retrieve top matching page-level text chunks across all resources of a course."""
+    import re
+    query = (request.query_params.get('q') or '').strip()
+    terms = [t.lower() for t in re.findall(r'\w+', query) if len(t) > 1]
+
+    resources = (
+        Resource.objects.filter(course_code__iexact=course_code)
+        .select_related('course')
+        .prefetch_related('versions')
+    )
+    scored_chunks = []
+    for res in resources:
+        cache = extract_resource_content(res)
+        latest = res.versions.order_by('-version_number').first()
+        ver_num = latest.version_number if latest else 1
+        for p in (cache.pages_json or []):
+            page_text = (p.get('text') or '').strip()
+            if not page_text:
+                continue
+            lower_text = page_text.lower()
+            score = sum(lower_text.count(t) for t in terms) if terms else 1
+            if not terms or score > 0:
+                scored_chunks.append({
+                    'score': score,
+                    'resource_id': res.id,
+                    'resource_title': res.title,
+                    'version': ver_num,
+                    'page': p.get('page', 1),
+                    'text': page_text[:2000],
+                    'extraction_method': cache.extraction_method,
+                })
+
+    scored_chunks.sort(key=lambda c: c['score'], reverse=True)
+    selected = []
+    total_chars = 0
+    for c in scored_chunks[:8]:
+        if total_chars + len(c['text']) > 12000 and selected:
+            break
+        total_chars += len(c['text'])
+        c_out = {k: v for k, v in c.items() if k != 'score'}
+        selected.append(c_out)
+
+    return Response({'success': True, 'course_code': course_code.upper(), 'chunks': selected})
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
+def admin_weak_topics_report_view(request):
+    """Anonymous course-level weak-topic report for admins (k-anonymity >= 5)."""
+    from django.db.models import Count
+
+    course_code = (request.query_params.get('course_code') or '').strip()
+    qs = WeakTopic.objects.all()
+    if course_code:
+        qs = qs.filter(course_code__iexact=course_code)
+
+    total_students = qs.values('user_id').distinct().count()
+    aggregated = (
+        qs.values('course_code', 'topic')
+        .annotate(student_count=Count('user_id', distinct=True))
+        .filter(student_count__gte=5)
+        .order_by('-student_count', 'course_code', 'topic')
+    )
+
+    items = [
+        {
+            'course_code': row['course_code'],
+            'topic': row['topic'],
+            'student_count': row['student_count'],
+            'percentage': round((row['student_count'] / total_students) * 100, 1) if total_students else 0.0,
+        }
+        for row in aggregated
+    ]
+    return Response({'success': True, 'total_opt_in_students': total_students, 'items': items})
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
 def ai_search_context_view(request):
     """
     Returns anonymized catalog summaries & excerpts for Firebase AI semantic ranking.

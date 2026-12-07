@@ -96,6 +96,18 @@ class AIRepository {
     await _dio.post<dynamic>('ai/resources/$resourceId/ocr-text/', data: {'text': text});
   }
 
+  Future<List<Map<String, dynamic>>> retrieveCourseChunks({
+    required String courseCode,
+    required String query,
+  }) async {
+    final res = await _dio.get<dynamic>(
+      'ai/courses/${Uri.encodeComponent(courseCode)}/retrieve/',
+      queryParameters: {'q': query},
+    );
+    final list = (res.data is Map ? res.data['chunks'] : const <dynamic>[]) as List? ?? const <dynamic>[];
+    return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
   // Tutor & Helpdesk Sessions
   Future<List<Map<String, dynamic>>> fetchTutorSessions({String? mode}) async {
     final res = await _dio.get<dynamic>(
