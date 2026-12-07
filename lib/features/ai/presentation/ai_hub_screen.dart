@@ -407,7 +407,14 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
 
       final String reply;
       if (_courseQaMode) {
-        final code = _courseQaCtrl.text.trim().isEmpty ? 'CS101' : _courseQaCtrl.text.trim();
+        final code = _courseQaCtrl.text.trim();
+        if (code.isEmpty) {
+          setState(() {
+            _tutorMessages.add(const ChatTurn(role: 'assistant', content: 'Please choose a course first.'));
+            _tutorLoading = false;
+          });
+          return;
+        }
         final chunks = await repo.retrieveCourseChunks(courseCode: code, query: text);
         _lastQaChunks = chunks;
         if (chunks.isEmpty) {
@@ -974,6 +981,24 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                 ),
         ),
         if (_tutorLoading) const LinearProgressIndicator(color: VaultColors.terracotta),
+        if (_courseQaMode && _lastQaChunks.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: _lastQaChunks.map((c) {
+                return ActionChip(
+                  label: Text('${c['resource_title']} – page ${c['page']}', style: const TextStyle(fontSize: 11)),
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Source: ${c['resource_title']} (page ${c['page']})')),
+                    );
+                  },
+                );
+              }).toList(),
+            ),
+          ),
         if (_uploadedFileName != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
