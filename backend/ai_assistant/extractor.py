@@ -209,3 +209,44 @@ def extract_resource_content(resource) -> ResourceTextCache:
     )
     return cache
 
+
+def extract_raw_file_text(file_path: str, filename: str) -> Dict[str, Any]:
+    """Extract text from an ad-hoc uploaded document (PDF, DOCX, PPTX, XLSX, or text)."""
+    ext = os.path.splitext(filename or file_path)[1].lower().lstrip('.')
+    pages: List[Dict[str, Any]] = []
+    status_flag = 'ok'
+
+    try:
+        if ext == 'pdf':
+            pages = _extract_pdf(file_path)
+        elif ext in {'docx', 'doc'}:
+            pages = _extract_docx(file_path)
+        elif ext in {'pptx', 'ppt'}:
+            pages = _extract_pptx(file_path)
+        elif ext in {'xlsx', 'xls'}:
+            pages = _extract_xlsx(file_path)
+        elif ext in TEXT_EXTENSIONS:
+            with open(file_path, 'rb') as f:
+                raw_bytes = f.read(MAX_FULL_TEXT_CHARS * 2)
+            decoded = raw_bytes.decode('utf-8', errors='replace')
+            pages = _chunk_text_to_pages(decoded)
+        elif ext in IMAGE_EXTENSIONS:
+            status_flag = 'image_only'
+        else:
+            status_flag = 'unsupported_binary'
+    except Exception:
+        status_flag = 'error'
+
+    if status_flag == 'ok' and not any(p.get('text') for p in pages):
+        status_flag = 'no_extractable_text'
+
+    combined_parts = [f"[Page {p['page']}]\n{p['text']}" for p in pages if p.get('text')]
+    full_text = '\n\n'.join(combined_parts)[:MAX_FULL_TEXT_CHARS]
+    return {
+        'filename': filename,
+        'file_type': ext,
+        'total_pages': len(pages),
+        'extraction_status': status_flag,
+        'full_text': full_text,
+    }
+

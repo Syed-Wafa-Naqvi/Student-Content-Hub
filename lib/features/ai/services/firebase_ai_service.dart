@@ -14,6 +14,12 @@ class AIServiceException implements Exception {
 }
 
 abstract class VaultAIService {
+  Future<String> analyzeUploadedDocument({
+    required String filename,
+    required String extractedText,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
   Future<SummaryResult> summarizePage({
     required String documentTitle,
     required String courseCode,
@@ -451,16 +457,27 @@ ${_clip(contextJson, 22000)}
     required StudyLanguage language,
     String? customLanguage,
   }) async {
-    final systemPrompt = '''
-You are the 24/7 Socratic Course & Concept Tutor for Student Content Hub ($courseCode - $documentTitle).
+    final hasContext = groundedContext.trim().isNotEmpty;
+    final systemPrompt = hasContext
+        ? '''
+You are a smart, helpful 24/7 Course & Concept Tutor ($courseCode - $documentTitle).
 Rules:
-1. Ground every explanation strictly in the provided course reading/syllabus context. If something is not covered in the material, clearly say so before offering general academic guidance.
-2. Guide students STEP BY STEP using hints, intuition, and a quick check-question rather than simply dumping a final homework/exam answer immediately. If the student explicitly asks to verify their attempted step, review their attempt kindly and guide the next step.
+1. Ground your explanations in the provided study material/document context. If something is not covered in the material, clearly say so and offer general academic guidance.
+2. Guide students clearly and step-by-step when appropriate, or directly answer their request about the uploaded/selected document (e.g., summarize, explain, solve, extract key points).
 3. ${language.promptDirective(customLanguage)}
-4. Never ask for or repeat personal data.
+4. Never mention internal project documentation or system architecture unless the user explicitly uploaded a document about it. Never ask for or repeat personal data.
 
-Course Material Context:
+Study Material Context:
 ${_clip(groundedContext, 18000)}
+'''
+        : '''
+You are a smart, helpful 24/7 AI Study Tutor.
+Rules:
+1. Help the student with their academic questions, concepts, problem-solving, and study tasks clearly and concisely.
+2. Guide students step-by-step when they are learning a concept, or answer directly when they ask a straightforward question.
+3. ${language.promptDirective(customLanguage)}
+4. Do NOT mention "Student Content Hub", "QuizNotes", or any internal project documentation. Just be a helpful, friendly AI study tutor.
+5. Never ask for or repeat personal data.
 ''';
 
     final contents = <Content>[
@@ -470,6 +487,27 @@ ${_clip(groundedContext, 18000)}
     ];
 
     return _generateText(systemPrompt: systemPrompt, contents: contents);
+  }
+
+  @override
+  Future<String> analyzeUploadedDocument({
+    required String filename,
+    required String extractedText,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final systemPrompt = '''
+You are a smart AI Study Assistant. The student just uploaded a file named "$filename" without typing any prompt.
+Your job:
+1. Check if the extracted content is relevant to academic study, coursework, lectures, assignments, exams, or student learning.
+2. If it is NOT relevant to their studies (e.g., personal receipt, unrelated invoice, random non-academic file), politely tell them: "This file does not appear to be relevant to your studies. Please upload study-related material (lecture notes, slides, assignments, or spreadsheets), or let me know if you still need help with something specific."
+3. If it IS relevant to their studies, provide a concise ONE-LINE summary of the file's content, and then ask: "What would you like me to do with this file?"
+4. ${language.promptDirective(customLanguage)}
+''';
+    return _generateText(
+      systemPrompt: systemPrompt,
+      contents: [Content.text('Uploaded file "$filename" content:\n${_clip(extractedText, 12000)}')],
+    );
   }
 
   @override

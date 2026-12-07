@@ -78,6 +78,17 @@ class AIRepository {
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
+  Future<Map<String, dynamic>> extractUploadedFile({
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    final formData = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: filename),
+    });
+    final res = await _dio.post<dynamic>('ai/extract-upload/', data: formData);
+    return Map<String, dynamic>.from(res.data as Map);
+  }
+
   // Tutor & Helpdesk Sessions
   Future<List<Map<String, dynamic>>> fetchTutorSessions({String? mode}) async {
     final res = await _dio.get<dynamic>(

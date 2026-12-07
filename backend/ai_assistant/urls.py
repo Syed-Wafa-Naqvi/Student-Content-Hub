@@ -16,6 +16,7 @@ from .views import (
     ai_report_error_log_view,
     ai_search_context_view,
     course_past_papers_context_view,
+    extract_upload_view,
     quiz_submit_attempt_view,
     resource_content_view,
     save_course_exam_pattern_view,
@@ -31,6 +32,7 @@ urlpatterns = [
     path('courses/<str:course_code>/past-papers-context/', course_past_papers_context_view, name='ai-course-past-papers'),
     path('courses/<str:course_code>/exam-pattern/', save_course_exam_pattern_view, name='ai-course-exam-pattern'),
     path('search-context/', ai_search_context_view, name='ai-search-context'),
+    path('extract-upload/', extract_upload_view, name='ai-extract-upload'),
 
     path('tutor/sessions/', TutorSessionListCreateView.as_view(), name='ai-tutor-sessions'),
     path('tutor/sessions/<int:pk>/', TutorSessionDetailView.as_view(), name='ai-tutor-session-detail'),

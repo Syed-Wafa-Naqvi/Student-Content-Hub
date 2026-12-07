@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:academia_sync/core/app_core.dart';
 import 'package:academia_sync/features/ai/ai_providers.dart';
+import 'package:academia_sync/features/ai/models/ai_models.dart';
 import 'package:academia_sync/features/ai/presentation/admin_ai_panel.dart';
 import 'package:academia_sync/features/ai/presentation/ai_hub_screen.dart';
 import 'package:academia_sync/features/ai/presentation/ai_study_studio_sheet.dart';
@@ -3474,6 +3475,96 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     );
   }
 
+  void _showTaskAIHelpDialog(String title, String code, String noteTitle) {
+    final promptCtrl = TextEditingController(
+      text: 'Help me with my study task: "$title"${code.isNotEmpty ? ' for $code' : ''}${noteTitle.isNotEmpty ? ' (Note: $noteTitle)' : ''}. Give me a clear step-by-step plan.',
+    );
+    String? aiReply;
+    bool loading = false;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.auto_awesome, color: VaultColors.terracotta),
+              SizedBox(width: 8),
+              Expanded(child: Text('AI Task Helper')),
+            ],
+          ),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: promptCtrl,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      labelText: 'What do you need help with?',
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (loading) const LinearProgressIndicator(color: VaultColors.terracotta),
+                  if (aiReply != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: VaultColors.terracotta.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: SelectableText(aiReply!, style: const TextStyle(fontSize: 13.5, height: 1.4)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+              onPressed: loading
+                  ? null
+                  : () async {
+                      final q = promptCtrl.text.trim();
+                      if (q.isEmpty) return;
+                      setDialogState(() => loading = true);
+                      try {
+                        final ai = ref.read(vaultAiServiceProvider);
+                        final res = await ai.askGroundedTutor(
+                          courseCode: code.isNotEmpty ? code : 'General',
+                          documentTitle: noteTitle.isNotEmpty ? noteTitle : title,
+                          groundedContext: '',
+                          history: const <ChatTurn>[],
+                          question: q,
+                          language: StudyLanguage.english,
+                        );
+                        setDialogState(() {
+                          aiReply = res;
+                          loading = false;
+                        });
+                      } catch (e) {
+                        setDialogState(() {
+                          aiReply = 'Error: $e';
+                          loading = false;
+                        });
+                      }
+                    },
+              icon: const Icon(Icons.send_rounded, size: 16),
+              label: const Text('Get AI Help'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildTaskCard(Map<String, dynamic> task, bool isDark) {
     final id = task['id']?.toString() ?? '';
     final title = task['title']?.toString() ?? 'Study Task';
@@ -3551,13 +3642,25 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 icon: const Icon(Icons.more_vert, size: 20, color: VaultColors.mutedText),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 onSelected: (val) {
-                  if (val == 'complete') {
+                  if (val == 'ai_help') {
+                    _showTaskAIHelpDialog(title, code, noteTitle);
+                  } else if (val == 'complete') {
                     _completeTask(id);
                   } else if (val == 'delete') {
                     _deleteTask(id);
                   }
                 },
                 itemBuilder: (ctx) => [
+                  const PopupMenuItem<String>(
+                    value: 'ai_help',
+                    child: Row(
+                      children: [
+                        Icon(Icons.auto_awesome, color: VaultColors.terracotta, size: 18),
+                        SizedBox(width: 10),
+                        Text('Ask AI for Help', style: TextStyle(fontWeight: FontWeight.w600, color: VaultColors.terracotta)),
+                      ],
+                    ),
+                  ),
                   if (!isCompleted)
                     const PopupMenuItem<String>(
                       value: 'complete',
@@ -4181,6 +4284,107 @@ class DocInspectorModal extends ConsumerStatefulWidget {
 }
 
 class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
+  Future<void> _showVersionHistoryDialog(BuildContext context) async {
+    final resId = (widget.resource['id'] as num).toInt();
+    final dio = ref.read(dioProvider);
+    List<Map<String, dynamic>> versions = [];
+    bool loading = true;
+    String? error;
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          if (loading && error == null && versions.isEmpty) {
+            dio.get<dynamic>('resources/$resId/versions/').then((res) {
+              final list = res.data is List ? res.data as List : const <dynamic>[];
+              setDialogState(() {
+                versions = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+                loading = false;
+              });
+            }).catchError((Object e) {
+              setDialogState(() {
+                error = '$e';
+                loading = false;
+              });
+            });
+          }
+
+          return AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.history_rounded, color: VaultColors.terracotta),
+                SizedBox(width: 8),
+                Expanded(child: Text('Version History')),
+              ],
+            ),
+            content: SizedBox(
+              width: 420,
+              child: loading
+                  ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+                  : error != null
+                      ? Text('Error loading versions: $error')
+                      : versions.isEmpty
+                          ? const Text('No versions found.')
+                          : SizedBox(
+                              height: 260,
+                              child: ListView.separated(
+                                itemCount: versions.length,
+                                separatorBuilder: (_, __) => const Divider(height: 1),
+                                itemBuilder: (_, i) {
+                                  final v = versions[i];
+                                  return ListTile(
+                                    dense: true,
+                                    leading: CircleAvatar(
+                                      radius: 14,
+                                      backgroundColor: VaultColors.terracotta.withValues(alpha: 0.15),
+                                      child: Text('v${v['version_number'] ?? i + 1}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: VaultColors.terracotta)),
+                                    ),
+                                    title: Text(v['changelog']?.toString() ?? 'Version update', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    subtitle: Text('${v['file_type']?.toString().toUpperCase() ?? ''} • ${v['created_at']?.toString().split('T').first ?? ''}', style: const TextStyle(fontSize: 12)),
+                                  );
+                                },
+                              ),
+                            ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                icon: const Icon(Icons.upload_file_rounded, size: 16),
+                label: const Text('Upload New Version'),
+                onPressed: () async {
+                  final picked = await FilePicker.pickFiles(type: FileType.any);
+                  if (picked.isEmpty) return;
+                  final file = picked.first;
+                  final bytes = await file.readAsBytes();
+                  setDialogState(() => loading = true);
+                  try {
+                    final formData = FormData.fromMap({
+                      'file': MultipartFile.fromBytes(bytes, filename: file.name),
+                      'changelog': 'Updated via app',
+                    });
+                    await dio.post<dynamic>('resources/$resId/versions/', data: formData);
+                    final refreshed = await dio.get<dynamic>('resources/$resId/versions/');
+                    final list = refreshed.data is List ? refreshed.data as List : const <dynamic>[];
+                    setDialogState(() {
+                      versions = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+                      loading = false;
+                    });
+                  } catch (e) {
+                    setDialogState(() {
+                      error = 'Upload failed: $e';
+                      loading = false;
+                    });
+                  }
+                },
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
   int _userRating = 0;
 
   @override
@@ -4699,6 +4903,18 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: VaultColors.terracotta,
+                            side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.5)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          icon: const Icon(Icons.history_rounded, size: 18),
+                          label: const Text('Version History & Upload New Version', style: TextStyle(fontWeight: FontWeight.bold)),
+                          onPressed: () => _showVersionHistoryDialog(context),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: VaultColors.terracotta,
                             side: const BorderSide(color: VaultColors.terracotta),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             padding: const EdgeInsets.symmetric(vertical: 11),
@@ -4724,6 +4940,18 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                               ),
                             );
                           },
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: VaultColors.terracotta,
+                            side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.5)),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          icon: const Icon(Icons.history_rounded, size: 18),
+                          label: const Text('Version History & Upload New Version', style: TextStyle(fontWeight: FontWeight.bold)),
+                          onPressed: () => _showVersionHistoryDialog(context),
                         ),
                         const SizedBox(height: 10),
                         Row(

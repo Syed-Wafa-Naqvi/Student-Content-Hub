@@ -280,3 +280,10 @@ class AIAssistantTests(TestCase):
         self.assertEqual(len(admin_logs.data['items']), 1)
         self.assertEqual(admin_logs.data['items'][0]['context_tag'], 'CourseTutor')
 
+    def test_07_search_context_returns_200_with_resources(self):
+        self.client.force_authenticate(user=self.student1)
+        res = self.client.get('/api/ai/search-context/')
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn('items', res.data)
+        self.assertGreaterEqual(len(res.data['items']), 1)
+

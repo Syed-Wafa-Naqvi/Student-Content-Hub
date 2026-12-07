@@ -7,7 +7,7 @@ class RatingSerializer(serializers.ModelSerializer):
     user_id = serializers.PrimaryKeyRelatedField(source='user', read_only=True)
     user_name = serializers.CharField(source='user.username', read_only=True)
     username = serializers.CharField(source='user.username', read_only=True)
-    score = serializers.IntegerField(required=False)
+    score = serializers.IntegerField(required=True)
 
     class Meta:
         model = Rating

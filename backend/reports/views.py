@@ -33,6 +33,19 @@ class ReportViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
+            resource = serializer.validated_data.get('resource')
+            if resource and resource.uploader == request.user:
+                return Response(
+                    {"success": False, "message": "You cannot report your own resource."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if resource and Report.objects.filter(
+                resource=resource, user=request.user, status=ReportStatus.PENDING
+            ).exists():
+                return Response(
+                    {"success": False, "message": "You already have a pending report for this resource."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             self.perform_create(serializer)
             return Response(
                 {
@@ -51,15 +64,38 @@ class ReportViewSet(viewsets.ModelViewSet):
             status=status.HTTP_400_BAD_REQUEST
         )
 
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        if instance.status != ReportStatus.PENDING:
+            return Response(
+                {"success": False, "message": "Cannot edit a report that is no longer pending."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().update(request, *args, **kwargs)
+
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated, IsPlatformAdmin])
     def resolve(self, request, pk=None):
         report = self.get_object()
+        Report.objects.filter(resource=report.resource, status=ReportStatus.PENDING).update(
+            status=ReportStatus.RESOLVED,
+            is_resolved=True,
+        )
+        report.refresh_from_db()
+        return Response({
+            "success": True,
+            "message": "Report and all pending reports for this resource marked as resolved.",
+            "data": self.get_serializer(report).data
+        })
+
+    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated, IsPlatformAdmin])
+    def dismiss(self, request, pk=None):
+        report = self.get_object()
         report.is_resolved = True
-        report.status = ReportStatus.RESOLVED
+        report.status = ReportStatus.DISMISSED
         report.save()
         return Response({
             "success": True,
-            "message": "Report marked as resolved.",
+            "message": "Report dismissed.",
             "data": self.get_serializer(report).data
         })
 
@@ -83,6 +119,19 @@ class ReportListCreateView(generics.ListCreateAPIView):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         if serializer.is_valid():
+            resource = serializer.validated_data.get('resource')
+            if resource and resource.uploader == request.user:
+                return Response(
+                    {"success": False, "message": "You cannot report your own resource."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if resource and Report.objects.filter(
+                resource=resource, user=request.user, status=ReportStatus.PENDING
+            ).exists():
+                return Response(
+                    {"success": False, "message": "You already have a pending report for this resource."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             self.perform_create(serializer)
             return Response(
                 {

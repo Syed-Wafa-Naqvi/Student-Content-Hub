@@ -190,3 +190,23 @@ class UserActivityLog(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.action} at {self.created_at}"
+
+
+class ResourceDownload(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='resource_downloads',
+    )
+    resource = models.ForeignKey(
+        Resource,
+        on_delete=models.CASCADE,
+        related_name='user_downloads',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'resource')
+
+    def __str__(self):
+        return f"{self.user} downloaded {self.resource}"

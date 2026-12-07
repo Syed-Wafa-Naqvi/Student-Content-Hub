@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:academia_sync/core/app_core.dart';
@@ -35,6 +36,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
   final _tutorInputCtrl = TextEditingController();
   bool _tutorLoading = false;
   String _groundedContext = '';
+  String? _uploadedFileName;
 
   // 2. Quizzes & Weak Topics state
   final _quizTopicCtrl = TextEditingController();
@@ -71,8 +73,6 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     _tabController = TabController(length: 4, vsync: this, initialIndex: widget.initialTab.clamp(0, 3));
     if (widget.initialTutorResource != null) {
       _selectedResource = widget.initialTutorResource;
-    } else if (widget.resources.isNotEmpty && widget.resources.first is Map) {
-      _selectedResource = Map<String, dynamic>.from(widget.resources.first as Map);
     }
     _loadInitialData();
   }
@@ -96,9 +96,6 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
       _resetTutorChat();
       _loadSelectedResourceContext();
       _tabController.animateTo(0);
-    } else if (_selectedResource == null && widget.resources.isNotEmpty && widget.resources.first is Map) {
-      _selectedResource = Map<String, dynamic>.from(widget.resources.first as Map);
-      _loadSelectedResourceContext();
     }
 
     if (widget.initialTab != oldWidget.initialTab || (reopened && widget.initialTab != _tabController.index)) {
@@ -110,6 +107,10 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     _tutorSessionId = null;
     _tutorMessages.clear();
     _tutorInputCtrl.clear();
+    _uploadedFileName = null;
+    if (_selectedResource == null) {
+      _groundedContext = '';
+    }
   }
 
   void _resetHelpdeskChat() {
@@ -718,6 +719,73 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     );
   }
 
+  Future<void> _pickAndAnalyzeDocument() async {
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'md', 'csv'],
+      );
+      if (files.isEmpty) return;
+      final file = files.first;
+      final bytes = await file.readAsBytes();
+
+      setState(() {
+        _tutorLoading = true;
+        _selectedResource = null;
+        _uploadedFileName = file.name;
+      });
+
+      final repo = ref.read(aiRepositoryProvider);
+      final extracted = await repo.extractUploadedFile(
+        bytes: bytes,
+        filename: file.name,
+      );
+      final text = (extracted['full_text']?.toString() ?? '').trim();
+      setState(() {
+        _groundedContext = text;
+      });
+
+      final pendingQuestion = _tutorInputCtrl.text.trim();
+      if (pendingQuestion.isNotEmpty) {
+        await _sendTutorMessage();
+        return;
+      }
+
+      if (text.isEmpty) {
+        setState(() {
+          _tutorMessages.add(ChatTurn(
+            role: 'assistant',
+            content: 'I uploaded **${file.name}**, but could not extract readable text from it. Please try another document or ask me a question directly.',
+          ));
+          _tutorLoading = false;
+        });
+        return;
+      }
+
+      final ai = ref.read(vaultAiServiceProvider);
+      final reply = await ai.analyzeUploadedDocument(
+        filename: file.name,
+        extractedText: text,
+        language: _language,
+        customLanguage: _customLangCtrl.text,
+      );
+      if (mounted) {
+        setState(() {
+          _tutorMessages.add(ChatTurn(role: 'user', content: 'Uploaded: ${file.name}'));
+          _tutorMessages.add(ChatTurn(role: 'assistant', content: reply));
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _tutorMessages.add(ChatTurn(role: 'assistant', content: 'Could not process the uploaded file: $e'));
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _tutorLoading = false);
+    }
+  }
+
   Widget _buildTutorTab(bool isDark) {
     final resourceItems = widget.resources.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
     final selectedId = (_selectedResource?['id'] as num?)?.toInt();
@@ -730,31 +798,59 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           child: Row(
             children: [
               Expanded(
-                child: DropdownButtonFormField<int>(
+                child: DropdownButtonFormField<int?>(
                   isExpanded: true,
                   initialValue: currentMatch != null ? selectedId : null,
+                  hint: const Text(
+                    'Select a Syllabus / Note (Optional)',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13),
+                  ),
                   decoration: InputDecoration(
                     isDense: true,
                     labelText: 'Ground Tutor in Syllabus / Note',
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  items: resourceItems.map((r) {
-                    final id = (r['id'] as num).toInt();
-                    return DropdownMenuItem<int>(
-                      value: id,
-                      child: Text(
-                        '${r['course_code'] ?? ''} • ${r['title'] ?? ''}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
+                  items: [
+                    if (_selectedResource != null)
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text(
+                          'Clear selection',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 13),
+                        ),
                       ),
-                    );
-                  }).toList(),
+                    ...resourceItems.map((r) {
+                      final id = (r['id'] as num).toInt();
+                      return DropdownMenuItem<int?>(
+                        value: id,
+                        child: Text(
+                          '${r['course_code'] ?? ''} • ${r['title'] ?? ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      );
+                    }),
+                  ],
                   onChanged: (val) {
-                    if (val == null) return;
+                    if (val == null) {
+                      setState(() {
+                        _selectedResource = null;
+                        _uploadedFileName = null;
+                        _groundedContext = '';
+                        _tutorSessionId = null;
+                        _tutorMessages.clear();
+                      });
+                      return;
+                    }
                     final found = resourceItems.firstWhere((r) => (r['id'] as num).toInt() == val);
                     setState(() {
                       _selectedResource = found;
+                      _uploadedFileName = null;
                       _groundedContext = '';
                       _tutorSessionId = null;
                       _tutorMessages.clear();
@@ -824,10 +920,42 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                 ),
         ),
         if (_tutorLoading) const LinearProgressIndicator(color: VaultColors.terracotta),
-        _buildChatInput(
-          controller: _tutorInputCtrl,
-          hint: 'Ask your tutor step-by-step (or request Roman / Nastaliq Urdu)...',
-          onSend: () => _sendTutorMessage(),
+        if (_uploadedFileName != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Row(
+              children: [
+                Chip(
+                  avatar: const Icon(Icons.description_outlined, size: 16, color: VaultColors.terracotta),
+                  label: Text(_uploadedFileName!, style: const TextStyle(fontSize: 12)),
+                  onDeleted: () => setState(() {
+                    _uploadedFileName = null;
+                    _groundedContext = '';
+                  }),
+                ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            IconButton(
+              tooltip: _selectedResource != null
+                  ? 'Clear selected note to upload a custom file'
+                  : 'Upload PDF, Word, PPT, Excel, or text file',
+              icon: Icon(
+                Icons.attach_file_rounded,
+                color: _selectedResource != null ? VaultColors.mutedText : VaultColors.terracotta,
+              ),
+              onPressed: (_tutorLoading || _selectedResource != null) ? null : _pickAndAnalyzeDocument,
+            ),
+            Expanded(
+              child: _buildChatInput(
+                controller: _tutorInputCtrl,
+                hint: 'Ask your tutor or upload a document...',
+                onSend: () => _sendTutorMessage(),
+              ),
+            ),
+          ],
         ),
       ],
     );

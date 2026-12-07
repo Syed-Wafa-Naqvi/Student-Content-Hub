@@ -1,8 +1,10 @@
 import hashlib
 import logging
 import os
+import re
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, ProtectedError, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, generics, permissions, status, viewsets
@@ -11,7 +13,7 @@ from rest_framework.parsers import FormParser, MultiPartParser, JSONParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Course, Resource, ResourceVersion
+from .models import Course, Resource, ResourceDownload, ResourceVersion
 from .serializers import (
     CourseSerializer,
     ResourceSerializer,
@@ -56,6 +58,15 @@ class CourseViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrReadOnly]
     filter_backends = [filters.SearchFilter]
     search_fields = ['name', 'code', 'department']
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            return Response(
+                {"detail": "Cannot delete this course because it still has resources."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
 
 class ResourceViewSet(viewsets.ModelViewSet):
@@ -117,10 +128,23 @@ class ResourceViewSet(viewsets.ModelViewSet):
         validated_data = upload_serializer.validated_data
         file_obj = validated_data["file"]
         file_hash = calculate_file_hash(file_obj)
+        existing_version = ResourceVersion.objects.filter(file_hash=file_hash).first()
+        if existing_version:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Duplicate file detected.",
+                    "errors": {"file": ["This exact file has already been uploaded."]},
+                    "existing_resource": existing_version.resource.id,
+                    "duplicate_resource_id": existing_version.resource.id,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         raw_force = request.data.get("force_upload", False)
-        force_upload = bool(validated_data.get("force_upload", False)) or (
+        requested_force = bool(validated_data.get("force_upload", False)) or (
             isinstance(raw_force, str) and raw_force.strip().lower() == "true"
         )
+        force_upload = requested_force and is_platform_admin(request.user)
 
         existing_version = ResourceVersion.objects.filter(file_hash=file_hash).first()
         if existing_version and not force_upload:
@@ -138,10 +162,20 @@ class ResourceViewSet(viewsets.ModelViewSet):
             )
 
         # Find or create Course
-        course_code = validated_data.get("course_code") or validated_data.get("course") or "GEN101"
+        raw_course_code = validated_data.get("course_code") or validated_data.get("course") or "GEN101"
+        course_code = re.sub(r'[\s\-]+', '', raw_course_code).upper()
+        if not re.match(r'^[A-Z]{2,4}\d{3}$', course_code):
+            return Response(
+                {
+                    "success": False,
+                    "message": "Invalid course code format. Expected format like CS201.",
+                    "errors": {"course_code": ["Course code must be 2-4 letters followed by 3 digits (e.g. CS201)."]},
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         course_obj = Course.objects.filter(code__iexact=course_code).first()
         if not course_obj:
-            course_obj = Course.objects.create(code=course_code.upper(), name=f"Course {course_code.upper()}")
+            course_obj = Course.objects.create(code=course_code, name=f"Course {course_code}")
 
         parent_resource_id = validated_data.get("parent_resource_id")
         changelog = validated_data.get("changelog") or validated_data.get("change_log") or "Initial upload"
@@ -152,13 +186,12 @@ class ResourceViewSet(viewsets.ModelViewSet):
                     resource = get_object_or_404(Resource, id=parent_resource_id)
                     if not IsOwnerOrAdmin().has_object_permission(request, self, resource):
                         self.permission_denied(request, message="You do not have permission to modify this resource.")
-                    resource.title = validated_data.get("title", resource.title)
-                    resource.description = validated_data.get("description", resource.description)
-                    resource.course = course_obj
-                    resource.course_code = course_obj.code
-                    resource.department = validated_data.get("department", resource.department)
-                    resource.semester = validated_data.get("semester", resource.semester)
-                    resource.resource_type = validated_data.get("resource_type", resource.resource_type)
+                    for field in ("title", "description", "department", "semester", "resource_type"):
+                        if field in request.data:
+                            setattr(resource, field, validated_data[field])
+                    if "course_code" in request.data or "course" in request.data:
+                        resource.course = course_obj
+                        resource.course_code = course_obj.code
                     resource.save()
                 else:
                     resource = Resource.objects.create(
@@ -193,6 +226,8 @@ class ResourceViewSet(viewsets.ModelViewSet):
             serializer = ResourceSerializer(resource, context={"request": request})
             return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+        except Http404:
+            raise
         except permissions.exceptions.PermissionDenied:
             raise
         except Exception as e:
@@ -229,6 +264,18 @@ class ResourceViewSet(viewsets.ModelViewSet):
             'Version update'
         )
         file_hash = calculate_file_hash(file_obj)
+        existing_version = ResourceVersion.objects.filter(file_hash=file_hash).first()
+        if existing_version:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Duplicate file detected.",
+                    "errors": {"file": ["This exact file has already been uploaded."]},
+                    "existing_resource": existing_version.resource.id,
+                    "duplicate_resource_id": existing_version.resource.id,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         latest_v = resource.versions.order_by("-version_number").first()
         next_v = (latest_v.version_number + 1) if latest_v else 1
@@ -260,6 +307,20 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if not request.user.is_authenticated:
             return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
 
+        if resource.uploader == request.user:
+            return Response(
+                {"success": False, "message": "You cannot report your own resource."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if Report.objects.filter(resource=resource, user=request.user, status='pending').exists():
+            return Response(
+                {"success": False, "message": "You already have a pending report for this resource."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if resource.uploader == request.user:
+            return Response({"detail": "You cannot rate your own resource."}, status=status.HTTP_403_FORBIDDEN)
+
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         data['resource'] = resource.id
         serializer = RatingSerializer(data=data, context={'request': request})
@@ -287,6 +348,20 @@ class ResourceViewSet(viewsets.ModelViewSet):
         if not request.user.is_authenticated:
             return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
 
+        if resource.uploader == request.user:
+            return Response(
+                {"success": False, "message": "You cannot report your own resource."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if Report.objects.filter(resource=resource, user=request.user, status='pending').exists():
+            return Response(
+                {"success": False, "message": "You already have a pending report for this resource."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if resource.uploader == request.user:
+            return Response({"detail": "You cannot rate your own resource."}, status=status.HTTP_403_FORBIDDEN)
+
         data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
         data['resource'] = resource.id
         if 'reason' not in data or not data.get('reason'):
@@ -310,13 +385,28 @@ class ResourceViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='download')
     def download(self, request, pk=None):
+        if not request.user.is_authenticated:
+            return Response({"detail": "Authentication required"}, status=status.HTTP_401_UNAUTHORIZED)
+
+        if resource.uploader == request.user:
+            return Response(
+                {"success": False, "message": "You cannot report your own resource."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if Report.objects.filter(resource=resource, user=request.user, status='pending').exists():
+            return Response(
+                {"success": False, "message": "You already have a pending report for this resource."},
+                status=status.HTTP_409_CONFLICT,
+            )
         resource = self.get_object()
         latest = resource.versions.order_by('-version_number').first()
         if not latest or not latest.file:
             return Response({"detail": "No file found for this resource."}, status=status.HTTP_404_NOT_FOUND)
 
-        Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
-        resource.refresh_from_db(fields=['download_count'])
+        _, created = ResourceDownload.objects.get_or_create(user=request.user, resource=resource)
+        if created:
+            Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
+            resource.refresh_from_db(fields=['download_count'])
 
         file_url = request.build_absolute_uri(latest.file.url)
         return Response({
@@ -344,8 +434,10 @@ class ResourceDownloadView(APIView):
     def get(self, request, pk, *args, **kwargs):
         version = get_object_or_404(ResourceVersion, pk=pk)
         resource = version.resource
-        Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
-        resource.refresh_from_db(fields=['download_count'])
+        _, created = ResourceDownload.objects.get_or_create(user=request.user, resource=resource)
+        if created:
+            Resource.objects.filter(pk=resource.pk).update(download_count=F('download_count') + 1)
+            resource.refresh_from_db(fields=['download_count'])
 
         file_url = request.build_absolute_uri(version.file.url)
         return Response({

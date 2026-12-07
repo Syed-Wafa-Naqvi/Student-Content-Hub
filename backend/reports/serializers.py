@@ -33,3 +33,7 @@ class ReportSerializer(serializers.ModelSerializer):
         if request and hasattr(request, 'user') and request.user.is_authenticated:
             validated_data['user'] = request.user
         return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        validated_data.pop('resource', None)
+        return super().update(instance, validated_data)

@@ -11,13 +11,14 @@ from core_project.permissions import IsPlatformAdmin
 from reports.models import Report, ReportStatus
 from resources.models import Course, Resource
 
-from .extractor import extract_resource_content
+from .extractor import extract_raw_file_text, extract_resource_content
 from .models import (
     AIErrorLog,
     AIStudyArtifact,
     AdminAIInsight,
     PracticeQuiz,
     QuizAttempt,
+    ResourceTextCache,
     StudyPlan,
     StudyPlanItem,
     TutorMessage,
@@ -213,6 +214,34 @@ def ai_search_context_view(request):
     return Response({'success': True, 'items': items})
 
 
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def extract_upload_view(request):
+    """Extract text from an ad-hoc uploaded file for AI Tutor analysis."""
+    import os
+    import tempfile
+
+    uploaded = request.FILES.get('file')
+    if not uploaded:
+        return Response({'error': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    suffix = os.path.splitext(uploaded.name or '')[1]
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            for chunk in uploaded.chunks():
+                tmp.write(chunk)
+            tmp_path = tmp.name
+        result = extract_raw_file_text(tmp_path, uploaded.name or 'document')
+        return Response({'success': True, **result})
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
 # -------------------------------------------------------------
 # Private Tutor & Portal Helpdesk Sessions
 # -------------------------------------------------------------
@@ -401,6 +430,34 @@ def admin_moderation_context_view(request):
 
 
 @api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def extract_upload_view(request):
+    """Extract text from an ad-hoc uploaded file for AI Tutor analysis."""
+    import os
+    import tempfile
+
+    uploaded = request.FILES.get('file')
+    if not uploaded:
+        return Response({'error': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    suffix = os.path.splitext(uploaded.name or '')[1]
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            for chunk in uploaded.chunks():
+                tmp.write(chunk)
+            tmp_path = tmp.name
+        result = extract_raw_file_text(tmp_path, uploaded.name or 'document')
+        return Response({'success': True, **result})
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
+@api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_save_report_insight_view(request, report_id):
     report = get_object_or_404(Report, pk=report_id)
@@ -440,6 +497,34 @@ def admin_catalog_audit_context_view(request):
             'insight': AdminAIInsightSerializer(insight).data if insight else None,
         })
     return Response({'success': True, 'items': items})
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def extract_upload_view(request):
+    """Extract text from an ad-hoc uploaded file for AI Tutor analysis."""
+    import os
+    import tempfile
+
+    uploaded = request.FILES.get('file')
+    if not uploaded:
+        return Response({'error': 'No file provided.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    suffix = os.path.splitext(uploaded.name or '')[1]
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+            for chunk in uploaded.chunks():
+                tmp.write(chunk)
+            tmp_path = tmp.name
+        result = extract_raw_file_text(tmp_path, uploaded.name or 'document')
+        return Response({'success': True, **result})
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 @api_view(['POST'])

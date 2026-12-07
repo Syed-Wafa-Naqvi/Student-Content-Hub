@@ -198,9 +198,34 @@ class UploadResourceSerializer(serializers.Serializer):
     course_code = serializers.CharField(required=False, allow_blank=True)
     course = serializers.CharField(required=False, allow_blank=True)
     subject_code = serializers.CharField(required=False, allow_blank=True, default='')
-    department = serializers.CharField(required=False, allow_blank=True, default='Computer Science')
-    semester = serializers.CharField(required=False, allow_blank=True, default='Semester 1')
-    resource_type = serializers.CharField(required=False, default='lecture_note')
+    department = serializers.ChoiceField(
+        choices=[
+            'Computer Science',
+            'Artificial Intelligence',
+            'Information Technology',
+            'IT',
+            'CS',
+            'AI',
+            'Software Engineering',
+            'Data Science',
+            'Cyber Security',
+            'Mathematics',
+            'Electrical Engineering',
+            'General',
+        ],
+        required=False,
+        default='Computer Science',
+    )
+    semester = serializers.ChoiceField(
+        choices=[f'Semester {i}' for i in range(1, 9)],
+        required=False,
+        default='Semester 1',
+    )
+    resource_type = serializers.ChoiceField(
+        choices=['lecture_note', 'past_paper', 'quiz', 'syllabus', 'assignment', 'other'],
+        required=False,
+        default='lecture_note',
+    )
     file = serializers.FileField(required=True)
     changelog = serializers.CharField(required=False, allow_blank=True, default='Initial upload')
     change_log = serializers.CharField(required=False, allow_blank=True, default='')
