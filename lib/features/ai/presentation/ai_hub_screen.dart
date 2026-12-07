@@ -154,9 +154,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         final rawList = (session['messages'] as List? ?? const <dynamic>[]);
         for (int i = 0; i < rawList.length; i++) {
           final m = rawList[i];
-          if (m is Map && m['sources_json'] is List && (m['sources_json'] as List).isNotEmpty) {
+          if (m is Map<dynamic, dynamic> && m['sources_json'] is List && (m['sources_json'] as List).isNotEmpty) {
             _messageChunks[i] = (m['sources_json'] as List)
-                .whereType<Map>()
+                .whereType<Map<dynamic, dynamic>>()
                 .map((e) => Map<String, dynamic>.from(e))
                 .toList();
           }
@@ -498,7 +498,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         }
       }
       if (rawFileUrl == null || rawFileUrl.isEmpty) {
-        final resp = await ref.read(dioProvider).get('/resources/$resId/');
+        final resp = await ref.read(dioProvider).get<dynamic>('/resources/$resId/');
         if (resp.data is Map) {
           rawFileUrl = (resp.data['file_url'] ?? resp.data['file'])?.toString();
         }
@@ -917,11 +917,11 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                 _courseQaCtrl.text = q;
                 if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
                 try {
-                  final resp = await ref.read(dioProvider).get('/courses/', queryParameters: {'search': q});
+                  final resp = await ref.read(dioProvider).get<dynamic>('/courses/', queryParameters: {'search': q});
                   final list = (resp.data is Map && resp.data['results'] is List)
-                      ? resp.data['results'] as List
-                      : (resp.data is List ? resp.data as List : const []);
-                  return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e));
+                      ? resp.data['results'] as List<dynamic>
+                      : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
+                  return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e));
                 } catch (_) {
                   return const Iterable<Map<String, dynamic>>.empty();
                 }

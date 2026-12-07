@@ -570,7 +570,7 @@ ${language.promptDirective(customLanguage)}
       contents: [
         Content.multi([
           InlineDataPart(mimeType, bytes),
-          TextPart('Transcribe the text in this image.'),
+          const TextPart('Transcribe the text in this image.'),
         ]),
       ],
     );

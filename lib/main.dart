@@ -2466,8 +2466,8 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           isScrollControlled: true,
                           builder: (_) => _NoteRequestsSheet(
                             dio: ref.read(dioProvider),
-                            currentUsername: ref.read(userProvider)?.username,
-                            currentUserId: ref.read(userProvider)?.id,
+                            currentUsername: ref.read(userProvider).username,
+                            currentUserId: ref.read(userProvider).id,
                           ),
                         );
                       },
@@ -6555,7 +6555,7 @@ class _NotificationsBellButtonState extends ConsumerState<NotificationsBellButto
 
   Future<void> _fetchUnreadCount() async {
     try {
-      final resp = await ref.read(dioProvider).get('/notifications/unread-count/');
+      final resp = await ref.read(dioProvider).get<dynamic>('/notifications/unread-count/');
       if (resp.data is Map && mounted) {
         setState(() {
           _unreadCount = (resp.data['unread_count'] as num?)?.toInt() ?? 0;
@@ -6641,13 +6641,13 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final resp = await widget.dio.get('/notifications/');
+      final resp = await widget.dio.get<dynamic>('/notifications/');
       final list = (resp.data is Map && resp.data['results'] is List)
-          ? resp.data['results'] as List
-          : (resp.data is List ? resp.data as List : const []);
+          ? resp.data['results'] as List<dynamic>
+          : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
       if (mounted) {
         setState(() {
-          _items = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _items = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
           _loading = false;
         });
       }
@@ -6658,7 +6658,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
 
   Future<void> _markAllRead() async {
     try {
-      await widget.dio.post('/notifications/read-all/');
+      await widget.dio.post<dynamic>('/notifications/read-all/');
       widget.onChanged();
       await _load();
     } catch (_) {}
@@ -6668,14 +6668,14 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
     final id = (item['id'] as num?)?.toInt();
     if (id != null && item['is_read'] != true) {
       try {
-        await widget.dio.post('/notifications/$id/read/');
+        await widget.dio.post<dynamic>('/notifications/$id/read/');
         widget.onChanged();
       } catch (_) {}
     }
     if (item['link_type'] == 'resource' && item['link_id'] != null) {
       try {
         final resId = (item['link_id'] as num).toInt();
-        final resp = await widget.dio.get('/resources/$resId/');
+        final resp = await widget.dio.get<dynamic>('/resources/$resId/');
         if (resp.data is Map && mounted) {
           final res = Map<String, dynamic>.from(resp.data as Map);
           final rawUrl = (res['file_url'] ?? res['file'])?.toString() ?? '';
@@ -6789,13 +6789,13 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
       final params = <String, dynamic>{};
       final c = _courseFilterCtrl.text.trim();
       if (c.isNotEmpty) params['course_code'] = c;
-      final resp = await widget.dio.get('/note-requests/', queryParameters: params);
+      final resp = await widget.dio.get<dynamic>('/note-requests/', queryParameters: params);
       final list = (resp.data is Map && resp.data['results'] is List)
-          ? resp.data['results'] as List
-          : (resp.data is List ? resp.data as List : const []);
+          ? resp.data['results'] as List<dynamic>
+          : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
       if (mounted) {
         setState(() {
-          _requests = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _requests = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
           _loading = false;
         });
       }
@@ -6806,7 +6806,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
 
   Future<void> _vote(int id) async {
     try {
-      await widget.dio.post('/note-requests/$id/vote/');
+      await widget.dio.post<dynamic>('/note-requests/$id/vote/');
       await _load();
     } catch (_) {}
   }
@@ -6814,7 +6814,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
   Future<void> _toggleClose(int id, String status) async {
     try {
       final action = status == 'open' ? 'close' : 'reopen';
-      await widget.dio.post('/note-requests/$id/$action/');
+      await widget.dio.post<dynamic>('/note-requests/$id/$action/');
       await _load();
     } catch (_) {}
   }
@@ -6951,7 +6951,7 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
       _error = null;
     });
     try {
-      final resp = await widget.dio.post('/note-requests/', data: {
+      final resp = await widget.dio.post<dynamic>('/note-requests/', data: {
         'course_code': code,
         'resource_type': _type,
         'description': desc,
@@ -6964,7 +6964,7 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
             (existing['requester_id'] as num?)?.toInt() == widget.currentUserId;
         if (existingId != null && !isOwn) {
           try {
-            await widget.dio.post('/note-requests/$existingId/vote/');
+            await widget.dio.post<dynamic>('/note-requests/$existingId/vote/');
           } catch (_) {}
         }
         if (mounted) {
@@ -7012,11 +7012,11 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
               _courseCtrl.text = q;
               if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
               try {
-                final resp = await widget.dio.get('/courses/', queryParameters: {'search': q});
+                final resp = await widget.dio.get<dynamic>('/courses/', queryParameters: {'search': q});
                 final list = (resp.data is Map && resp.data['results'] is List)
-                    ? resp.data['results'] as List
-                    : (resp.data is List ? resp.data as List : const []);
-                return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e));
+                    ? resp.data['results'] as List<dynamic>
+                    : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
+                return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e));
               } catch (_) {
                 return const Iterable<Map<String, dynamic>>.empty();
               }
@@ -7088,21 +7088,21 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
-      final meResp = await widget.dio.get('/points/me/');
-      final lbResp = await widget.dio.get('/points/leaderboard/', queryParameters: {'department': widget.department});
+      final meResp = await widget.dio.get<dynamic>('/points/me/');
+      final lbResp = await widget.dio.get<dynamic>('/points/leaderboard/', queryParameters: {'department': widget.department});
       if (mounted) {
         setState(() {
           if (meResp.data is Map) {
             _totalPoints = (meResp.data['total_points'] as num?)?.toInt() ?? 0;
             final ev = meResp.data['events'];
             if (ev is List) {
-              _events = ev.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+              _events = ev.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
             }
           }
           final lbList = (lbResp.data is Map && lbResp.data['results'] is List)
-              ? lbResp.data['results'] as List
-              : (lbResp.data is List ? lbResp.data as List : const []);
-          _leaders = lbList.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+              ? lbResp.data['results'] as List<dynamic>
+              : (lbResp.data is List ? lbResp.data as List<dynamic> : const <dynamic>[]);
+          _leaders = lbList.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
           _loading = false;
         });
       }
