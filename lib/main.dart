@@ -5226,7 +5226,9 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         ],
                       ),
                       // 5 Stars interactive (hidden for resource owner)
-                      if (ref.read(userProvider).id != widget.resource['uploader'])
+                      if (ref.watch(userProvider).id !=
+                          ((widget.resource['uploader_id'] as num?)?.toInt() ??
+                              (widget.resource['uploader'] as num?)?.toInt()))
                         Row(
                           children: List.generate(5, (starIdx) {
                             return GestureDetector(
