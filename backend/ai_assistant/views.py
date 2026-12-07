@@ -236,12 +236,49 @@ def extract_upload_view(request):
 
     tmp_path = None
     try:
+        import hashlib
+        import re
+        from resources.models import ResourceVersion
+
+        sha256 = hashlib.sha256()
         with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
             for chunk in uploaded.chunks():
+                sha256.update(chunk)
                 tmp.write(chunk)
             tmp_path = tmp.name
+        file_hash = sha256.hexdigest()
+        is_duplicate = ResourceVersion.objects.filter(file_hash=file_hash).exists()
+
         result = extract_raw_file_text(tmp_path, uploaded.name or 'document')
-        return Response({'success': True, **result})
+        full_text = result.get('full_text') or ''
+
+        pii_patterns = [
+            ('CNIC', re.compile(r'\b\d{5}-\d{7}-\d\b')),
+            ('Phone Number', re.compile(r'\b(?:\+92|0)3\d{2}[-\s]?\d{7}\b')),
+            ('Email Address', re.compile(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b')),
+        ]
+        pii_findings = []
+        seen = set()
+        page_blocks = re.split(r'\[Page\s+(\d+)\]', full_text)
+        if len(page_blocks) > 1:
+            for i in range(1, len(page_blocks), 2):
+                page_num = int(page_blocks[i])
+                block_text = page_blocks[i + 1] if i + 1 < len(page_blocks) else ''
+                for label, pat in pii_patterns:
+                    if pat.search(block_text) and (label, page_num) not in seen:
+                        seen.add((label, page_num))
+                        pii_findings.append({'type': label, 'page': page_num})
+        else:
+            for label, pat in pii_patterns:
+                if pat.search(full_text):
+                    pii_findings.append({'type': label, 'page': 1})
+
+        return Response({
+            'success': True,
+            'is_duplicate': is_duplicate,
+            'pii_findings': pii_findings,
+            **result,
+        })
     finally:
         if tmp_path and os.path.exists(tmp_path):
             try:

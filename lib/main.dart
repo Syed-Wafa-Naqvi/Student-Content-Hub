@@ -5307,6 +5307,7 @@ class UploadNoteModal extends ConsumerStatefulWidget {
 class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   final _titleCtrl = TextEditingController();
   final _courseCtrl = TextEditingController(text: 'CS101');
+  TextEditingController? _courseAutocompleteCtrl;
   String? _selectedCourseCode;
   bool _aiSuggesting = false;
   List<String> _piiWarnings = [];
@@ -5394,14 +5395,28 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
       final text = (extracted['full_text']?.toString() ?? '').trim();
 
       final dio = ref.read(dioProvider);
-      final coursesRes = await dio.get<dynamic>('courses/');
-      final rawCourses = coursesRes.data is Map && coursesRes.data['results'] is List
-          ? coursesRes.data['results'] as List
-          : (coursesRes.data is List ? coursesRes.data as List : const <dynamic>[]);
-      final courseNames = rawCourses
-          .whereType<Map<dynamic, dynamic>>()
-          .map((c) => '${c['name'] ?? ''} (${c['code'] ?? ''})')
-          .toList();
+      final allCourses = <Map<String, dynamic>>[];
+      String? nextUrl = 'courses/';
+      while (nextUrl != null) {
+        final coursesRes = await dio.get<dynamic>(nextUrl);
+        if (coursesRes.data is Map) {
+          final list = coursesRes.data['results'] as List? ?? const <dynamic>[];
+          allCourses.addAll(list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)));
+          final rawNext = coursesRes.data['next']?.toString();
+          if (rawNext != null && rawNext.isNotEmpty) {
+            final uri = Uri.parse(rawNext);
+            nextUrl = 'courses/?${uri.query}';
+          } else {
+            nextUrl = null;
+          }
+        } else if (coursesRes.data is List) {
+          allCourses.addAll((coursesRes.data as List).whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)));
+          nextUrl = null;
+        } else {
+          nextUrl = null;
+        }
+      }
+      final courseNames = allCourses.map((c) => '${c['name'] ?? ''} (${c['code'] ?? ''})').toList();
 
       final ai = ref.read(vaultAiServiceProvider);
       final suggestion = await ai.suggestUploadMetadata(
@@ -5415,27 +5430,55 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         final suggestedTitle = suggestion['title']?.toString().trim() ?? '';
         if (suggestedTitle.isNotEmpty) _titleCtrl.text = suggestedTitle;
 
-        final suggestedCourse = suggestion['course_name']?.toString().trim() ?? '';
-        if (suggestedCourse.isNotEmpty) {
-          _courseCtrl.text = suggestedCourse;
-          _selectedCourseCode = null;
+        final rawSuggestedCourse = (suggestion['course_name']?.toString() ?? '').trim();
+        final cleanedCourse = rawSuggestedCourse.replaceAll(RegExp(r'\s*\([^)]+\)\s*$'), '').trim();
+        if (cleanedCourse.isNotEmpty) {
+          final matched = allCourses.where((c) =>
+              (c['name']?.toString().toLowerCase() ?? '') == cleanedCourse.toLowerCase() ||
+              (c['code']?.toString().toLowerCase() ?? '') == cleanedCourse.toLowerCase()).firstOrNull;
+          if (matched != null) {
+            _selectedCourseCode = matched['code']?.toString();
+            final display = '${matched['name'] ?? ''} (${matched['code'] ?? ''})';
+            _courseCtrl.text = display;
+            _courseAutocompleteCtrl?.text = display;
+          } else {
+            _selectedCourseCode = null;
+            _courseCtrl.text = cleanedCourse;
+            _courseAutocompleteCtrl?.text = cleanedCourse;
+          }
         }
 
         final dept = suggestion['department']?.toString() ?? '';
-        if (dept.isNotEmpty) _selectedDepartment = dept;
+        if (kAvailableDepartments.contains(dept)) _selectedDepartment = dept;
 
         final sem = suggestion['semester']?.toString() ?? '';
-        if (sem.isNotEmpty) _selectedSemester = sem;
+        if (kAvailableSemesters.contains(sem)) _selectedSemester = sem;
 
         final rtype = suggestion['resource_type']?.toString() ?? '';
         if (const ['lecture_note', 'past_paper', 'quiz', 'syllabus', 'assignment', 'other'].contains(rtype)) {
           _resourceType = rtype;
         }
 
+        final mergedWarnings = <String>[];
+        if (extracted['is_duplicate'] == true) {
+          mergedWarnings.add('Duplicate file detected in vault');
+        }
+        final regexFindings = extracted['pii_findings'];
+        if (regexFindings is List) {
+          for (final f in regexFindings) {
+            if (f is Map) {
+              mergedWarnings.add('${f['type']} on page ${f['page']}');
+            }
+          }
+        }
         final warnings = suggestion['pii_warnings'];
         if (warnings is List) {
-          _piiWarnings = warnings.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+          for (final w in warnings) {
+            final s = w.toString().trim();
+            if (s.isNotEmpty && !mergedWarnings.contains(s)) mergedWarnings.add(s);
+          }
         }
+        _piiWarnings = mergedWarnings;
       });
     } catch (e) {
       if (mounted) {
@@ -5555,6 +5598,10 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               displayStringForOption: (opt) => '${opt['name'] ?? ''} (${opt['code'] ?? ''})',
               optionsBuilder: (TextEditingValue textEditingValue) async {
                 final q = textEditingValue.text.trim();
+                await Future<void>.delayed(const Duration(milliseconds: 300));
+                if (q != _courseCtrl.text.trim() && _courseAutocompleteCtrl != null && q != _courseAutocompleteCtrl!.text.trim()) {
+                  return const Iterable<Map<String, dynamic>>.empty();
+                }
                 try {
                   final dio = ref.read(dioProvider);
                   final res = await dio.get<dynamic>('courses/', queryParameters: q.isNotEmpty ? {'search': q} : null);
@@ -5571,6 +5618,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 _courseCtrl.text = '${opt['name'] ?? ''} (${opt['code'] ?? ''})';
               },
               fieldViewBuilder: (ctx, controller, focusNode, onFieldSubmitted) {
+                _courseAutocompleteCtrl = controller;
                 return TextField(
                   controller: controller,
                   focusNode: focusNode,
@@ -5591,7 +5639,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               builder: (context, constraints) {
                 final isNarrow = constraints.maxWidth < 450;
                 final deptDropdown = DropdownButtonFormField<String>(
-                  key: const Key('upload_department_dropdown'),
+                  key: ValueKey('upload_department_$_selectedDepartment'),
                   isExpanded: true,
                   initialValue: _selectedDepartment,
                   decoration: InputDecoration(
@@ -5679,7 +5727,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               onChanged: (v) => setState(() => _resourceType = v ?? 'lecture_note'),
             ),
             const SizedBox(height: 12),
-            if (_pickedFileBytes != null) ...[
+            if (_pickedFileBytes != null &&
+                !RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp|svg)$', caseSensitive: false).hasMatch(_pickedFileName ?? '')) ...[
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   foregroundColor: VaultColors.terracotta,

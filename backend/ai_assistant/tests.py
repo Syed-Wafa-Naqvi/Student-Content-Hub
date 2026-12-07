@@ -299,4 +299,14 @@ class AIAssistantTests(TestCase):
         }, format='multipart')
         self.assertEqual(good.status_code, status.HTTP_200_OK)
         self.assertIn('Graph theory basics', good.data['full_text'])
+        self.assertFalse(good.data['is_duplicate'])
+        self.assertEqual(good.data['pii_findings'], [])
+
+        pii = self.client.post('/api/ai/extract-upload/', {
+            'file': SimpleUploadedFile('pii.txt', b'Call 0300-1234567 or 35202-1234567-1', content_type='text/plain'),
+        }, format='multipart')
+        self.assertEqual(pii.status_code, status.HTTP_200_OK)
+        types = {f['type'] for f in pii.data['pii_findings']}
+        self.assertIn('Phone Number', types)
+        self.assertIn('CNIC', types)
 
