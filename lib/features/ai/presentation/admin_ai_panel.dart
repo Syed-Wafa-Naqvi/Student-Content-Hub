@@ -21,6 +21,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
   bool _loadingAudit = false;
   bool _loadingErrorLogs = false;
   bool _loadingWeakTopics = false;
+  final _weakTopicCourseCtrl = TextEditingController();
   final Set<int> _busyReports = {};
   final Set<int> _busyResources = {};
 
@@ -44,7 +45,11 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
   Future<void> _loadWeakTopics() async {
     setState(() => _loadingWeakTopics = true);
     try {
-      final res = await ref.read(dioProvider).get<dynamic>('ai/admin/weak-topics/');
+      final code = _weakTopicCourseCtrl.text.trim();
+      final res = await ref.read(dioProvider).get<dynamic>(
+            'ai/admin/weak-topics/',
+            queryParameters: code.isNotEmpty ? {'course_code': code} : null,
+          );
       final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
       if (mounted) {
         setState(() => _weakTopics = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList());
@@ -304,7 +309,21 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
           ],
           if (_weakTopics.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text('Weak-Topic Report (Anonymous, >= 5 students)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Weak-Topic Report (Anonymous, >= 5 students)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                ),
+                SizedBox(
+                  width: 110,
+                  child: TextField(
+                    controller: _weakTopicCourseCtrl,
+                    decoration: const InputDecoration(isDense: true, hintText: 'Course', border: OutlineInputBorder()),
+                    onSubmitted: (_) => _loadWeakTopics(),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 6),
             ..._weakTopics.map((wt) => ListTile(
                   dense: true,

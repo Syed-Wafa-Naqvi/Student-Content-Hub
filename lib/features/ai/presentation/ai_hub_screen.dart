@@ -1381,37 +1381,6 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Row(
-            children: [
-              ChoiceChip(
-                label: const Text('Note / General Tutor', style: TextStyle(fontSize: 12)),
-                selected: !_courseQaMode,
-                onSelected: (_) => setState(() => _courseQaMode = false),
-              ),
-              const SizedBox(width: 8),
-              ChoiceChip(
-                label: const Text('Ask This Course', style: TextStyle(fontSize: 12)),
-                selected: _courseQaMode,
-                onSelected: (_) => setState(() => _courseQaMode = true),
-              ),
-            ],
-          ),
-        ),
-        if (_courseQaMode)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-            child: TextField(
-              controller: _courseQaCtrl,
-              decoration: InputDecoration(
-                isDense: true,
-                labelText: 'Course Code (e.g. CS101)',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ),
-        if (!_courseQaMode)
-        Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
           child: Row(
             children: [
