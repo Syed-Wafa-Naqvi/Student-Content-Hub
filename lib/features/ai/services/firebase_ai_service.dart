@@ -14,6 +14,12 @@ class AIServiceException implements Exception {
 }
 
 abstract class VaultAIService {
+  Future<Map<String, dynamic>> suggestUploadMetadata({
+    required String filename,
+    required String extractedText,
+    required List<String> existingCourses,
+  });
+
   Future<String> analyzeUploadedDocument({
     required String filename,
     required String extractedText,
@@ -487,6 +493,38 @@ Rules:
     ];
 
     return _generateText(systemPrompt: systemPrompt, contents: contents);
+  }
+
+  @override
+  Future<Map<String, dynamic>> suggestUploadMetadata({
+    required String filename,
+    required String extractedText,
+    required List<String> existingCourses,
+  }) async {
+    final coursesList = existingCourses.take(40).join(', ');
+    final systemPrompt = '''
+You are an AI Upload Assistant for a university study vault.
+Given the filename and extracted text of a document, return ONLY a valid JSON object with:
+- "title": concise academic title (string)
+- "course_name": best matching course from [$coursesList] if any, otherwise a clean course name (string)
+- "department": one of ["Computer Science", "Artificial Intelligence", "Information Technology", "Software Engineering", "Data Science", "Cyber Security", "Mathematics", "Electrical Engineering", "General"]
+- "semester": one of ["Semester 1", "Semester 2", "Semester 3", "Semester 4", "Semester 5", "Semester 6", "Semester 7", "Semester 8"]
+- "resource_type": one of ["lecture_note", "past_paper", "quiz", "syllabus", "assignment", "other"]
+- "pii_warnings": list of strings describing any personal information found (e.g., phone numbers, emails, CNIC/SSN, student IDs, home addresses), or [] if none.
+''';
+    final raw = await _generateText(
+      systemPrompt: systemPrompt,
+      contents: [Content.text('Filename: $filename\n\nContent:\n${_clip(extractedText, 8000)}')],
+    );
+    try {
+      final start = raw.indexOf('{');
+      final end = raw.lastIndexOf('}');
+      if (start != -1 && end > start) {
+        final decoded = jsonDecode(raw.substring(start, end + 1));
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+    } catch (_) {}
+    return <String, dynamic>{};
   }
 
   @override

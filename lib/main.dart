@@ -5308,6 +5308,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   final _titleCtrl = TextEditingController();
   final _courseCtrl = TextEditingController(text: 'CS101');
   String? _selectedCourseCode;
+  bool _aiSuggesting = false;
+  List<String> _piiWarnings = [];
   String _selectedDepartment = kAvailableDepartments.first;
   String _selectedSemester = kAvailableSemesters.first;
   final _descCtrl = TextEditingController();
@@ -5374,6 +5376,75 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
       }
     } catch (e) {
       setState(() => _errorMessage = 'File picking failed: $e');
+    }
+  }
+
+  Future<void> _runAiUploadAssistant() async {
+    if (_pickedFileBytes == null || _pickedFileName == null) return;
+    setState(() {
+      _aiSuggesting = true;
+      _piiWarnings = [];
+    });
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final extracted = await repo.extractUploadedFile(
+        bytes: _pickedFileBytes!,
+        filename: _pickedFileName!,
+      );
+      final text = (extracted['full_text']?.toString() ?? '').trim();
+
+      final dio = ref.read(dioProvider);
+      final coursesRes = await dio.get<dynamic>('courses/');
+      final rawCourses = coursesRes.data is Map && coursesRes.data['results'] is List
+          ? coursesRes.data['results'] as List
+          : (coursesRes.data is List ? coursesRes.data as List : const <dynamic>[]);
+      final courseNames = rawCourses
+          .whereType<Map<dynamic, dynamic>>()
+          .map((c) => '${c['name'] ?? ''} (${c['code'] ?? ''})')
+          .toList();
+
+      final ai = ref.read(vaultAiServiceProvider);
+      final suggestion = await ai.suggestUploadMetadata(
+        filename: _pickedFileName!,
+        extractedText: text,
+        existingCourses: courseNames,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        final suggestedTitle = suggestion['title']?.toString().trim() ?? '';
+        if (suggestedTitle.isNotEmpty) _titleCtrl.text = suggestedTitle;
+
+        final suggestedCourse = suggestion['course_name']?.toString().trim() ?? '';
+        if (suggestedCourse.isNotEmpty) {
+          _courseCtrl.text = suggestedCourse;
+          _selectedCourseCode = null;
+        }
+
+        final dept = suggestion['department']?.toString() ?? '';
+        if (dept.isNotEmpty) _selectedDepartment = dept;
+
+        final sem = suggestion['semester']?.toString() ?? '';
+        if (sem.isNotEmpty) _selectedSemester = sem;
+
+        final rtype = suggestion['resource_type']?.toString() ?? '';
+        if (const ['lecture_note', 'past_paper', 'quiz', 'syllabus', 'assignment', 'other'].contains(rtype)) {
+          _resourceType = rtype;
+        }
+
+        final warnings = suggestion['pii_warnings'];
+        if (warnings is List) {
+          _piiWarnings = warnings.map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('AI Auto-Fill failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _aiSuggesting = false);
     }
   }
 
@@ -5608,6 +5679,36 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               onChanged: (v) => setState(() => _resourceType = v ?? 'lecture_note'),
             ),
             const SizedBox(height: 12),
+            if (_pickedFileBytes != null) ...[
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: VaultColors.terracotta,
+                  side: const BorderSide(color: VaultColors.terracotta),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: _aiSuggesting ? null : _runAiUploadAssistant,
+                icon: _aiSuggesting
+                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.auto_awesome, size: 18),
+                label: Text(_aiSuggesting ? 'Analyzing document...' : 'AI Auto-Fill & Privacy Check'),
+              ),
+              if (_piiWarnings.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.orange),
+                  ),
+                  child: Text(
+                    'Privacy Warning: Possible personal info detected (${_piiWarnings.join(', ')}). Please review before uploading.',
+                    style: const TextStyle(fontSize: 12, color: Colors.deepOrange),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+            ],
             TextField(
               controller: _descCtrl,
               maxLines: 2,

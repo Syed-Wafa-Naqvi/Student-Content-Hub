@@ -166,6 +166,15 @@ class ResourceViewSet(viewsets.ModelViewSet):
             is_real_code = bool(normalized_code and re.match(r'^[A-Z]{2,6}\d{2,4}[A-Z]?$', normalized_code))
             effective_name = course_name or (raw_course if raw_course and not is_real_code else "")
             if effective_name:
+                if sum(1 for ch in effective_name if ch.isalpha()) < 3:
+                    return Response(
+                        {
+                            "success": False,
+                            "message": "Course name must contain at least 3 letters.",
+                            "errors": {"course_name": ["Course name must contain at least 3 letters."]},
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
                 words = [w for w in re.split(r'\s+', effective_name) if w and w[0].isalnum()]
                 initials = ''.join(w[0].upper() for w in words[:3]) or 'CRS'
                 if len(initials) == 1:

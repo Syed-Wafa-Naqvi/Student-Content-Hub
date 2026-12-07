@@ -182,6 +182,22 @@ class FakeVaultAIService implements VaultAIService {
   String lastQuestion = '';
 
   @override
+  Future<Map<String, dynamic>> suggestUploadMetadata({
+    required String filename,
+    required String extractedText,
+    required List<String> existingCourses,
+  }) async {
+    return {
+      'title': filename,
+      'course_name': existingCourses.isNotEmpty ? existingCourses.first : 'Computer Science',
+      'department': 'Computer Science',
+      'semester': 'Semester 1',
+      'resource_type': 'lecture_note',
+      'pii_warnings': <String>[],
+    };
+  }
+
+  @override
   Future<String> analyzeUploadedDocument({
     required String filename,
     required String extractedText,
