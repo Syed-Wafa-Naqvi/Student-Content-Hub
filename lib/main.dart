@@ -5530,6 +5530,12 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
 
   String? _pickedFileName;
   Uint8List? _pickedFileBytes;
+  bool _recordingPermissionConfirmed = false;
+  String? _audioNotesText;
+  Map<String, dynamic>? _similarityResult;
+  bool _recordingPermissionConfirmed = false;
+  String? _audioNotesText;
+  Map<String, dynamic>? _similarityResult;
   bool _uploading = false;
   String? _errorMessage;
 
@@ -5618,6 +5624,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
           bytes: _pickedFileBytes!,
           filename: _pickedFileName!,
         );
+        if (extracted['similarity'] is Map) {
+          _similarityResult = Map<String, dynamic>.from(extracted['similarity'] as Map<dynamic, dynamic>);
+        }
         text = (extracted['full_text']?.toString() ?? '').trim();
       }
 
@@ -5758,6 +5767,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         'department': _selectedDepartment,
         'semester': _selectedSemester,
         'resource_type': _resourceType,
+        if (_recordingPermissionConfirmed) 'recording_permission_confirmed': 'true',
+        if (_audioNotesText != null && _audioNotesText!.isNotEmpty) 'notes_text': _audioNotesText!,
         'description': _descCtrl.text.trim(),
         'file': MultipartFile.fromBytes(_pickedFileBytes!, filename: _pickedFileName ?? 'notes.pdf'),
       });
@@ -5843,8 +5854,10 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                             final notes = res['notes']?.toString() ?? '';
                             _descCtrl.text = notes;
                             _resourceType = 'lecture_note';
-                            _pickedFileName = 'lecture_notes.md';
+                            _pickedFileName = 'lecture_notes.txt';
                             _pickedFileBytes = Uint8List.fromList(utf8.encode(notes));
+                            _recordingPermissionConfirmed = res['recording_permission_confirmed'] == true;
+                            _audioNotesText = notes;
                           });
                         }
                       },
@@ -5857,6 +5870,35 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               ],
             ),
             const SizedBox(height: 12),
+            if (_similarityResult != null && ((_similarityResult!['similarity_percent'] as num?)?.toDouble() ?? 0) > 0) ...[
+              Container(
+                padding: const EdgeInsets.all(10),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.orange),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final m in (_similarityResult!['matches'] as List? ?? const <dynamic>[]).take(2))
+                      if (m is Map) ...[
+                        Text(
+                          '${m['similarity_percent']}% similar to ${m['resource_title'] ?? 'existing resource'}',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.deepOrange),
+                        ),
+                        for (final s in (m['sections'] as List? ?? const <dynamic>[]).take(2))
+                          if (s is Map)
+                            Text(
+                              'Page ${s['source_page']}: "${s['snippet'] ?? ''}"',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                      ],
+                  ],
+                ),
+              ),
+            ],
             if (_errorMessage != null)
               Container(
                 padding: const EdgeInsets.all(10),

@@ -836,3 +836,42 @@ def viva_session_detail_view(request, pk):
     session.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
 
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def split_audio_view(request):
+    """Split long audio into valid 10-minute segments using ffmpeg."""
+    import base64
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+
+    uploaded = request.FILES.get('file')
+    if not uploaded:
+        return Response({'detail': 'No audio file provided.'}, status=status.HTTP_400_BAD_REQUEST)
+    ffmpeg_bin = shutil.which('ffmpeg')
+    if not ffmpeg_bin:
+        raw = uploaded.read()
+        return Response({'segments': [base64.b64encode(raw).decode('ascii')]})
+
+    ext = os.path.splitext(uploaded.name or 'audio.m4a')[1] or '.m4a'
+    with tempfile.TemporaryDirectory() as tmpdir:
+        in_path = os.path.join(tmpdir, f'input{ext}')
+        with open(in_path, 'wb') as f:
+            for chunk in uploaded.chunks():
+                f.write(chunk)
+        out_pattern = os.path.join(tmpdir, f'part_%03d{ext}')
+        subprocess.run(
+            [ffmpeg_bin, '-y', '-i', in_path, '-f', 'segment', '-segment_time', '600', '-c', 'copy', out_pattern],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        segments = []
+        for fname in sorted(os.listdir(tmpdir)):
+            if fname.startswith('part_'):
+                with open(os.path.join(tmpdir, fname), 'rb') as pf:
+                    segments.append(base64.b64encode(pf.read()).decode('ascii'))
+        return Response({'segments': segments})
+

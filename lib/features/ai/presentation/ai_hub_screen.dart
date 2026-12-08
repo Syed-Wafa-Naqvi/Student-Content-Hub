@@ -1342,7 +1342,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         final items = (p['items'] as List? ?? const <dynamic>[]);
         for (final it in items) {
           if (it is Map && it['is_completed'] == true) {
-            completed.add(it['title']?.toString() ?? '');
+            completed.add(it['topic']?.toString() ?? '');
           }
         }
       }

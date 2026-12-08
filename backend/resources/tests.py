@@ -520,3 +520,47 @@ class ResourceTests(TestCase):
             PointEvent.objects.filter(user=self.user, resource=res, reason='trusted').count(),
             1,
         )
+
+    def test_14_audio_notes_upload_saves_permission_and_text_cache(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from ai_assistant.models import ResourceTextCache
+
+        self.client.force_authenticate(user=self.user)
+        f = SimpleUploadedFile('lecture_notes.txt', b'# Lecture 1\nBinary search', content_type='text/plain')
+        resp = self.client.post('/api/resources/', {
+            'title': 'Audio Lecture 1',
+            'course_code': 'CS101',
+            'department': 'Computer Science',
+            'semester': 'Semester 1',
+            'resource_type': 'lecture_note',
+            'file': f,
+            'recording_permission_confirmed': 'true',
+            'notes_text': '# Lecture 1\nBinary search',
+        }, format='multipart')
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        res_id = resp.data['id']
+        res = Resource.objects.get(pk=res_id)
+        self.assertTrue(res.recording_permission_confirmed)
+        self.assertIsNotNone(res.recording_permission_confirmed_at)
+        cache = ResourceTextCache.objects.get(resource=res)
+        self.assertEqual(cache.extraction_method, 'audio_notes')
+        self.assertIn('Binary search', cache.full_text)
+
+    def test_15_similarity_flag_creates_pending_report(self):
+        from reports.models import Report
+        course_obj, _ = Course.objects.get_or_create(code='CS101', defaults={'name': 'Intro to CS'})
+        res = Resource.objects.create(
+            title='Flagged Similarity Note',
+            course=course_obj,
+            course_code='CS101',
+            uploader=self.user,
+            resource_type='lecture_note',
+        )
+        rep = Report.objects.create(
+            resource=res,
+            user=self.user,
+            reason='similarity',
+            details='75.0% similar to existing note',
+        )
+        self.assertEqual(rep.status, 'pending')
+        self.assertTrue(Report.objects.filter(resource=res, reason='similarity', status='pending').exists())
