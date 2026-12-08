@@ -1192,6 +1192,21 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('${q.id}. ${q.question}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    if (q.sourceResourceId != null && q.sourcePage != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: ActionChip(
+                          label: Text(
+                            'From: ${q.sourceResourceTitle ?? 'Document'} – page ${q.sourcePage}',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          onPressed: () => _openChunkInViewer({
+                            'resource_id': q.sourceResourceId,
+                            'resource_title': q.sourceResourceTitle ?? 'Document',
+                            'page': q.sourcePage,
+                          }),
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     if (q.type == 'mcq' && q.options.isNotEmpty)
                       ...q.options.map((opt) {

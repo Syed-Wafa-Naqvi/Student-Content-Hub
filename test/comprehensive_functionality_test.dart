@@ -345,7 +345,13 @@ class FakeVaultAIService implements VaultAIService {
     int count = 8,
   }) async {
     return const [
-      FlashcardItem(front: 'What is nabla f?', back: 'The vector of first partial derivatives.'),
+      FlashcardItem(
+        front: 'What is nabla f?',
+        back: 'The vector of first partial derivatives.',
+        sourceResourceId: 101,
+        sourceResourceTitle: 'Calculus III Comprehensive Lecture Notes',
+        sourcePage: 2,
+      ),
     ];
   }
 

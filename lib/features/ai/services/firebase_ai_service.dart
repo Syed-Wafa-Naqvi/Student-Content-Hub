@@ -357,7 +357,8 @@ ${_clip(documentText)}
     final prompt = '''
 Generate $count concise study flashcards for "$documentTitle" ($courseCode).
 ${language.promptDirective(customLanguage)}
-Return a JSON object: {"flashcards": [{"front": "Question or term", "back": "Clear concise answer"}]}.
+Return a JSON object: {"flashcards": [{"front": "Question or term", "back": "Clear concise answer", "source_resource_id": 123, "source_resource_title": "Document Title", "source_page": 1}]}.
+Use the [Resource ID: ..., Title: ..., Page N] labels in the content to set source_resource_id, source_resource_title, and source_page for every flashcard.
 
 Content:
 ${_clip(documentText)}
@@ -695,10 +696,14 @@ Return strict JSON object:
       "options": ["A", "B", "C", "D"],
       "correct_answer": "exact matching option text or concise expected solution",
       "explanation": "why this is correct",
-      "topic": "short topic tag"
+      "topic": "short topic tag",
+      "source_resource_id": 123,
+      "source_resource_title": "Document Title",
+      "source_page": 1
     }
   ]
 }
+Use the [Resource ID: ..., Title: ..., Page N] labels in the source material to set source_resource_id, source_resource_title, and source_page for every question.
 
 Source Material:
 ${_clip(sourceText, 18000)}

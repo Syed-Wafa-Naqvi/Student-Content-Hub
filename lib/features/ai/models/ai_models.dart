@@ -134,17 +134,35 @@ class SummaryResult {
 class FlashcardItem {
   final String front;
   final String back;
+  final int? sourceResourceId;
+  final String? sourceResourceTitle;
+  final int? sourcePage;
 
-  const FlashcardItem({required this.front, required this.back});
+  const FlashcardItem({
+    required this.front,
+    required this.back,
+    this.sourceResourceId,
+    this.sourceResourceTitle,
+    this.sourcePage,
+  });
 
   factory FlashcardItem.fromJson(Map<String, dynamic> json) {
     return FlashcardItem(
       front: json['front']?.toString() ?? '',
       back: json['back']?.toString() ?? '',
+      sourceResourceId: (json['source_resource_id'] as num?)?.toInt(),
+      sourceResourceTitle: json['source_resource_title']?.toString(),
+      sourcePage: (json['source_page'] as num?)?.toInt(),
     );
   }
 
-  Map<String, dynamic> toJson() => {'front': front, 'back': back};
+  Map<String, dynamic> toJson() => {
+        'front': front,
+        'back': back,
+        if (sourceResourceId != null) 'source_resource_id': sourceResourceId,
+        if (sourceResourceTitle != null) 'source_resource_title': sourceResourceTitle,
+        if (sourcePage != null) 'source_page': sourcePage,
+      };
 }
 
 class MindMapNode {
@@ -175,6 +193,9 @@ class QuizQuestion {
   final String correctAnswer;
   final String explanation;
   final String topic;
+  final int? sourceResourceId;
+  final String? sourceResourceTitle;
+  final int? sourcePage;
 
   const QuizQuestion({
     required this.id,
@@ -184,6 +205,9 @@ class QuizQuestion {
     required this.correctAnswer,
     required this.explanation,
     required this.topic,
+    this.sourceResourceId,
+    this.sourceResourceTitle,
+    this.sourcePage,
   });
 
   factory QuizQuestion.fromJson(Map<String, dynamic> json, [int fallbackIdx = 1]) {
@@ -196,6 +220,9 @@ class QuizQuestion {
       correctAnswer: json['correct_answer']?.toString() ?? '',
       explanation: json['explanation']?.toString() ?? '',
       topic: json['topic']?.toString() ?? 'General',
+      sourceResourceId: (json['source_resource_id'] as num?)?.toInt(),
+      sourceResourceTitle: json['source_resource_title']?.toString(),
+      sourcePage: (json['source_page'] as num?)?.toInt(),
     );
   }
 
@@ -207,6 +234,9 @@ class QuizQuestion {
         'correct_answer': correctAnswer,
         'explanation': explanation,
         'topic': topic,
+        if (sourceResourceId != null) 'source_resource_id': sourceResourceId,
+        if (sourceResourceTitle != null) 'source_resource_title': sourceResourceTitle,
+        if (sourcePage != null) 'source_page': sourcePage,
       };
 }
 

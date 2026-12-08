@@ -4,6 +4,7 @@ import 'package:academia_sync/core/app_core.dart';
 import 'package:academia_sync/features/ai/ai_providers.dart';
 import 'package:academia_sync/features/ai/models/ai_models.dart';
 import 'package:academia_sync/features/ai/presentation/language_picker.dart';
+import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
 import 'package:academia_sync/features/ai/presentation/page_summary_sheet.dart';
 
 class AIStudyStudioSheet extends ConsumerStatefulWidget {
@@ -667,6 +668,41 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                                   language: _language,
                                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.45),
                                 ),
+                                if (_flashcards[_flashcardIdx].sourceResourceId != null &&
+                                    _flashcards[_flashcardIdx].sourcePage != null) ...[
+                                  const SizedBox(height: 10),
+                                  ActionChip(
+                                    label: Text(
+                                      'From: ${_flashcards[_flashcardIdx].sourceResourceTitle ?? 'Document'} – page ${_flashcards[_flashcardIdx].sourcePage}',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    onPressed: () async {
+                                      final card = _flashcards[_flashcardIdx];
+                                      final resId = card.sourceResourceId!;
+                                      try {
+                                        final resp = await ref.read(dioProvider).get<dynamic>('/resources/$resId/');
+                                        if (resp.data is Map && mounted) {
+                                          final res = Map<String, dynamic>.from(resp.data as Map<dynamic, dynamic>);
+                                          final rawUrl = (res['file_url'] ?? res['file'])?.toString() ?? '';
+                                          if (rawUrl.isNotEmpty) {
+                                            Navigator.push(
+                                              context,
+                                              MaterialPageRoute<void>(
+                                                builder: (_) => ViewerScreen(
+                                                  fileUrl: resolveMediaUrl(rawUrl.trim()),
+                                                  title: card.sourceResourceTitle ?? 'Document',
+                                                  resourceId: resId,
+                                                  initialPage: card.sourcePage,
+                                                  dio: ref.read(dioProvider),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        }
+                                      } catch (_) {}
+                                    },
+                                  ),
+                                ],
                               ],
                             ),
                           ),
