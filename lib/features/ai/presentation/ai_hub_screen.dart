@@ -58,6 +58,8 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
   // 3. Study Planner state
   final _examCourseCtrl = TextEditingController();
   final _examDateCtrl = TextEditingController();
+  final _examSyllabusCtrl = TextEditingController();
+  int? _selectedSyllabusResourceId;
   final _deadlineCtrl = TextEditingController();
   final _timetableCtrl = TextEditingController(text: 'Mon/Wed 10:00-12:00, Tue/Thu 14:00-16:00');
   final List<Map<String, dynamic>> _examsList = [];
@@ -1362,13 +1364,29 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                       onPressed: () {
                         if (_examCourseCtrl.text.trim().isEmpty || _examDateCtrl.text.trim().isEmpty) return;
                         setState(() {
-                          _examsList.add({'course': _examCourseCtrl.text.trim().toUpperCase(), 'date': _examDateCtrl.text.trim()});
+                          _examsList.add({
+                            'course': _examCourseCtrl.text.trim().toUpperCase(),
+                            'date': _examDateCtrl.text.trim(),
+                            if (_examSyllabusCtrl.text.trim().isNotEmpty) 'syllabus_topics': _examSyllabusCtrl.text.trim(),
+                            if (_selectedSyllabusResourceId != null) 'syllabus_resource_id': _selectedSyllabusResourceId,
+                          });
                           _examCourseCtrl.clear();
                           _examDateCtrl.clear();
+                          _examSyllabusCtrl.clear();
+                          _selectedSyllabusResourceId = null;
                         });
                       },
                     ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _examSyllabusCtrl,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    labelText: 'Syllabus Topics (comma separated, optional)',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
                 ),
                 if (_examsList.isNotEmpty)
                   Wrap(
@@ -1376,10 +1394,17 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                     children: _examsList
                         .asMap()
                         .entries
-                        .map((e) => Chip(
-                              label: Text('${e.value['course']} (${e.value['date']})', style: const TextStyle(fontSize: 11)),
-                              onDeleted: () => setState(() => _examsList.removeAt(e.key)),
-                            ))
+                        .map((e) {
+                          final dt = DateTime.tryParse(e.value['date']?.toString() ?? '');
+                          final daysLeft = dt != null ? dt.difference(DateTime.now()).inDays : null;
+                          final countdown = daysLeft == null
+                              ? ''
+                              : (daysLeft < 0 ? ' • Past' : (daysLeft == 0 ? ' • Today' : ' • $daysLeft days left'));
+                          return Chip(
+                            label: Text('${e.value['course']} (${e.value['date']})$countdown', style: const TextStyle(fontSize: 11)),
+                            onDeleted: () => setState(() => _examsList.removeAt(e.key)),
+                          );
+                        })
                         .toList(),
                   ),
                 const SizedBox(height: 8),
@@ -1421,11 +1446,25 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   decoration: InputDecoration(isDense: true, labelText: 'Class Timetable Slots (comma separated)', border: OutlineInputBorder(borderRadius: BorderRadius.circular(10))),
                 ),
                 const SizedBox(height: 12),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
-                  onPressed: _plannerLoading ? null : _generateStudyPlan,
-                  icon: const Icon(Icons.calendar_month_rounded, size: 18),
-                  label: const Text('Generate & Save Revision Plan'),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                        onPressed: _plannerLoading ? null : _generateStudyPlan,
+                        icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                        label: const Text('Generate & Save Revision Plan'),
+                      ),
+                    ),
+                    if (_studyPlans.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: _plannerLoading ? null : _generateStudyPlan,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('Re-plan'),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
