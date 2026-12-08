@@ -830,21 +830,19 @@ class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
   @override
   void initState() {
     super.initState();
-    _explainFuture = widget.onExplain(_level);
-    _loadSavedLevel();
+    _explainFuture = _loadLevelAndExplain();
   }
 
-  Future<void> _loadSavedLevel() async {
+  Future<String> _loadLevelAndExplain() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString('explain_level');
-      if (saved != null && saved != _level && mounted) {
-        setState(() {
-          _level = saved;
-          _explainFuture = widget.onExplain(_level);
-        });
+      if (saved != null && saved.isNotEmpty) {
+        _level = saved;
       }
     } catch (_) {}
+    if (mounted) setState(() {});
+    return widget.onExplain(_level);
   }
 
   Future<void> _selectLevel(String lvl) async {
@@ -889,6 +887,17 @@ class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
                         label: const Text('Copy'),
                       ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: ['Beginner', 'Normal', 'Exam-ready'].map((lvl) {
+                    return ChoiceChip(
+                      label: Text(lvl, style: const TextStyle(fontSize: 12)),
+                      selected: lvl == _level,
+                      onSelected: (_) => _selectLevel(lvl),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 12),
                 if (snap.connectionState == ConnectionState.waiting)

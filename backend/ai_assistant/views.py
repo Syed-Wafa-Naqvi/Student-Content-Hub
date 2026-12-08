@@ -376,9 +376,17 @@ def compute_text_similarity(text: str, exclude_resource_id=None) -> dict:
                 p_shingles = _word_shingles(p_text, k=5)
                 overlap = p_shingles & upload_shingles
                 if overlap:
+                    first_shingle = next(iter(overlap))
+                    idx = p_text.lower().find(first_shingle)
+                    if idx != -1:
+                        start = max(0, idx - 60)
+                        end = min(len(p_text), idx + len(first_shingle) + 140)
+                        excerpt = p_text[start:end].strip()
+                    else:
+                        excerpt = p_text[:200].strip()
                     sections.append({
                         'source_page': p.get('page', 1),
-                        'snippet': ' ... '.join(sorted(overlap)[:2]),
+                        'snippet': excerpt,
                     })
             matches.append({
                 'resource_id': cache.resource_id,
