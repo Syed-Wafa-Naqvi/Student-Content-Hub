@@ -120,6 +120,16 @@ abstract class VaultAIService {
     String? customLanguage,
   });
 
+  Future<Map<String, dynamic>> evaluateVivaAnswer({
+    required String courseCode,
+    required String question,
+    required String answer,
+    required String sourceContext,
+    required bool allowFollowUp,
+    required StudyLanguage language,
+    String? customLanguage,
+  });
+
   Future<List<QuizQuestion>> generatePracticeQuiz({
     required String topicOrTitle,
     required String courseCode,
@@ -941,6 +951,53 @@ Return strict JSON:
       return AdminMetadataSuggestion.fromJson(decoded);
     }
     throw const AIServiceException('Could not parse metadata audit response.');
+  }
+
+  @override
+  Future<Map<String, dynamic>> evaluateVivaAnswer({
+    required String courseCode,
+    required String question,
+    required String answer,
+    required String sourceContext,
+    required bool allowFollowUp,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async {
+    final prompt = '''
+You are conducting an oral viva exam for $courseCode.
+${language.promptDirective(customLanguage)}
+Question asked: $question
+Student answer: $answer
+Reference course material:
+${_clip(sourceContext, 4000)}
+
+Rate the answer as "strong", "partial", or "weak".
+${allowFollowUp ? 'If rating is "partial" or "weak", provide ONE short follow-up question on the same point in "follow_up". Otherwise set "follow_up" to "".' : 'Set "follow_up" to "".'}
+Return strict JSON:
+{
+  "rating": "strong" | "partial" | "weak",
+  "what_was_good": "...",
+  "what_was_missing": "...",
+  "correct_idea": "...",
+  "follow_up": ""
+}
+''';
+    final raw = await _generateText(
+      systemPrompt: 'You are a fair university viva examiner. Return strict JSON only.',
+      contents: [Content.text(prompt)],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map) {
+      return Map<String, dynamic>.from(decoded);
+    }
+    return {
+      'rating': 'partial',
+      'what_was_good': 'Attempted the question.',
+      'what_was_missing': 'Could not parse detailed evaluation.',
+      'correct_idea': raw,
+      'follow_up': '',
+    };
   }
 }
 

@@ -74,7 +74,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this, initialIndex: widget.initialTab.clamp(0, 3));
+    _tabController = TabController(length: 5, vsync: this, initialIndex: widget.initialTab.clamp(0, 4));
     if (widget.initialTutorResource != null) {
       _selectedResource = widget.initialTutorResource;
     }
@@ -796,6 +796,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           tabs: const [
             Tab(icon: Icon(Icons.psychology_alt_outlined, size: 18), text: '24/7 Tutor'),
             Tab(icon: Icon(Icons.quiz_outlined, size: 18), text: 'Quizzes'),
+            Tab(icon: Icon(Icons.record_voice_over_outlined, size: 18), text: 'Viva'),
             Tab(icon: Icon(Icons.event_note_outlined, size: 18), text: 'Study Planner'),
             Tab(icon: Icon(Icons.support_agent_rounded, size: 18), text: 'Helpdesk'),
           ],
@@ -806,6 +807,11 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             children: [
               _buildTutorTab(isDark),
               _buildQuizzesTab(isDark),
+              _VivaTabWidget(
+                language: _language,
+                customLanguage: _customLangCtrl.text.trim(),
+                onOpenSource: _openChunkInViewer,
+              ),
               _buildPlannerTab(isDark),
               _buildHelpdeskTab(isDark),
             ],
@@ -1629,6 +1635,382 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           ),
         ],
       ),
+    );
+  }
+}
+
+class _VivaTabWidget extends ConsumerStatefulWidget {
+  final StudyLanguage language;
+  final String customLanguage;
+  final Future<void> Function(Map<String, dynamic> chunk) onOpenSource;
+
+  const _VivaTabWidget({
+    required this.language,
+    required this.customLanguage,
+    required this.onOpenSource,
+  });
+
+  @override
+  ConsumerState<_VivaTabWidget> createState() => _VivaTabWidgetState();
+}
+
+class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
+  final _courseCtrl = TextEditingController();
+  final _answerCtrl = TextEditingController();
+  int _numQuestions = 5;
+  bool _trackWeakTopics = false;
+  bool _loading = false;
+  bool _inProgress = false;
+  bool _completed = false;
+  String? _error;
+
+  List<Map<String, dynamic>> _chunks = [];
+  List<Map<String, dynamic>> _questions = [];
+  List<Map<String, dynamic>> _turns = [];
+  int _currentIdx = 0;
+  String? _followUpQuestion;
+  double _scoreOutOf10 = 0.0;
+  List<Map<String, dynamic>> _pastVivas = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPastVivas();
+  }
+
+  @override
+  void dispose() {
+    _courseCtrl.dispose();
+    _answerCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPastVivas() async {
+    try {
+      final list = await ref.read(aiRepositoryProvider).fetchVivaSessions();
+      if (mounted) setState(() => _pastVivas = list);
+    } catch (_) {}
+  }
+
+  Future<void> _startViva() async {
+    final code = _courseCtrl.text.trim();
+    if (code.isEmpty) {
+      setState(() => _error = 'Please choose a course first.');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+      _completed = false;
+      _turns.clear();
+      _currentIdx = 0;
+      _followUpQuestion = null;
+    });
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final chunks = await repo.retrieveCourseChunks(courseCode: code, query: code);
+      if (chunks.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _loading = false;
+            _error = 'No course material found for $code.';
+          });
+        }
+        return;
+      }
+      _chunks = chunks;
+      final sourceText = chunks
+          .map((c) => '[Resource ID: ${c['resource_id']}, Title: ${c['resource_title']}, Page ${c['page']}]\n${c['text']}')
+          .join('\n\n');
+      final generated = await ref.read(vaultAiServiceProvider).generatePracticeQuiz(
+            courseCode: code,
+            topicOrTitle: 'Oral Viva Examination',
+            sourceText: sourceText,
+            questionCount: _numQuestions,
+            language: widget.language,
+            customLanguage: widget.customLanguage,
+          );
+      _questions = generated
+          .take(_numQuestions)
+          .map((q) => {
+                'question': q.question,
+                'topic': q.topic,
+                'source_resource_id': q.sourceResourceId ?? chunks.first['resource_id'],
+                'source_resource_title': q.sourceResourceTitle ?? chunks.first['resource_title'],
+                'source_page': q.sourcePage ?? chunks.first['page'],
+              })
+          .toList();
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _inProgress = _questions.isNotEmpty;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = formatUserFacingAIError(e, contextTag: 'VivaSimulator');
+        });
+      }
+    }
+  }
+
+  Future<void> _submitAnswer() async {
+    final ans = _answerCtrl.text.trim();
+    if (ans.isEmpty || _currentIdx >= _questions.length) return;
+    final q = _questions[_currentIdx];
+    final askedQ = _followUpQuestion ?? q['question'].toString();
+    final isFollowUp = _followUpQuestion != null;
+    final sourceCtx = _chunks.isNotEmpty ? _chunks.first['text']?.toString() ?? '' : '';
+
+    setState(() => _loading = true);
+    try {
+      final eval = await ref.read(vaultAiServiceProvider).evaluateVivaAnswer(
+            courseCode: _courseCtrl.text.trim(),
+            question: askedQ,
+            answer: ans,
+            sourceContext: sourceCtx,
+            allowFollowUp: !isFollowUp,
+            language: widget.language,
+            customLanguage: widget.customLanguage,
+          );
+      _answerCtrl.clear();
+      final rating = eval['rating']?.toString() ?? 'partial';
+      final followUp = eval['follow_up']?.toString() ?? '';
+
+      _turns.add({
+        'question': askedQ,
+        'answer': ans,
+        'rating': rating,
+        'what_was_good': eval['what_was_good']?.toString() ?? '',
+        'what_was_missing': eval['what_was_missing']?.toString() ?? '',
+        'correct_idea': eval['correct_idea']?.toString() ?? '',
+        'source_resource_id': q['source_resource_id'],
+        'source_resource_title': q['source_resource_title'],
+        'source_page': q['source_page'],
+        'topic': q['topic'],
+      });
+
+      if (!isFollowUp && (rating == 'weak' || rating == 'partial') && followUp.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _followUpQuestion = followUp;
+            _loading = false;
+          });
+        }
+        return;
+      }
+
+      _followUpQuestion = null;
+      if (_currentIdx + 1 < _questions.length) {
+        if (mounted) {
+          setState(() {
+            _currentIdx++;
+            _loading = false;
+          });
+        }
+      } else {
+        await _finishViva();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = formatUserFacingAIError(e, contextTag: 'VivaSimulator');
+        });
+      }
+    }
+  }
+
+  Future<void> _finishViva() async {
+    double total = 0;
+    for (final t in _turns) {
+      final r = t['rating']?.toString() ?? 'partial';
+      if (r == 'strong') {
+        total += 1.0;
+      } else if (r == 'partial') {
+        total += 0.5;
+      }
+    }
+    final score = _turns.isEmpty ? 0.0 : double.parse(((total / _turns.length) * 10.0).toStringAsFixed(1));
+    try {
+      await ref.read(aiRepositoryProvider).saveVivaSession(
+            courseCode: _courseCtrl.text.trim(),
+            numQuestions: _questions.length,
+            scoreOutOf10: score,
+            questions: _questions,
+            turns: _turns,
+            summary: {'score_out_of_10': score},
+          );
+      if (_trackWeakTopics) {
+        final weak = _turns
+            .where((t) => t['rating'] == 'weak')
+            .map((t) => t['topic']?.toString() ?? '')
+            .where((t) => t.isNotEmpty)
+            .toSet()
+            .toList();
+        if (weak.isNotEmpty) {
+          await ref.read(dioProvider).post<dynamic>('ai/weak-topics/', data: {
+            'course_code': _courseCtrl.text.trim(),
+            'topics': weak,
+          });
+        }
+      }
+      await _loadPastVivas();
+    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _scoreOutOf10 = score;
+        _inProgress = false;
+        _completed = true;
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Viva Simulator', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        if (!_inProgress) ...[
+          Autocomplete<Map<String, dynamic>>(
+            displayStringForOption: (opt) => '${opt['name']} (${opt['code']})',
+            optionsBuilder: (val) async {
+              final q = val.text.trim();
+              _courseCtrl.text = q;
+              if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
+              try {
+                final resp = await ref.read(dioProvider).get<dynamic>('/courses/', queryParameters: {'search': q});
+                final list = (resp.data is Map && resp.data['results'] is List)
+                    ? resp.data['results'] as List<dynamic>
+                    : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
+                return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e));
+              } catch (_) {
+                return const Iterable<Map<String, dynamic>>.empty();
+              }
+            },
+            onSelected: (opt) => _courseCtrl.text = opt['code']?.toString() ?? '',
+            fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextField(
+              controller: ctrl,
+              focusNode: focus,
+              decoration: InputDecoration(
+                isDense: true,
+                labelText: 'Course (e.g. CS101)',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Text('Questions: '),
+              DropdownButton<int>(
+                value: _numQuestions,
+                items: const [3, 5, 8, 10]
+                    .map((n) => DropdownMenuItem<int>(value: n, child: Text('$n')))
+                    .toList(),
+                onChanged: (v) => setState(() => _numQuestions = v ?? 5),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Track weak topics', style: TextStyle(fontSize: 12)),
+                  value: _trackWeakTopics,
+                  onChanged: (v) => setState(() => _trackWeakTopics = v ?? false),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ElevatedButton.icon(
+            onPressed: _loading ? null : _startViva,
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Start Viva'),
+          ),
+        ],
+        if (_loading) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: const TextStyle(color: Colors.red)),
+        ],
+        if (_inProgress && _currentIdx < _questions.length) ...[
+          const SizedBox(height: 12),
+          Text('Question ${_currentIdx + 1} of ${_questions.length}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 6),
+          Text(_followUpQuestion ?? _questions[_currentIdx]['question'].toString(), style: const TextStyle(fontSize: 15)),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _answerCtrl,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Your answer',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ElevatedButton(
+            onPressed: _loading ? null : _submitAnswer,
+            child: const Text('Submit Answer'),
+          ),
+        ],
+        if (_completed) ...[
+          const SizedBox(height: 16),
+          Text('Score: $_scoreOutOf10 / 10', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ..._turns.map((t) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${t['question']} (${t['rating']})', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      if ((t['what_was_good']?.toString() ?? '').isNotEmpty) Text('Good: ${t['what_was_good']}'),
+                      if ((t['what_was_missing']?.toString() ?? '').isNotEmpty) Text('Missing: ${t['what_was_missing']}'),
+                      if ((t['correct_idea']?.toString() ?? '').isNotEmpty) Text('Idea: ${t['correct_idea']}'),
+                      if (t['source_resource_id'] != null && t['source_page'] != null)
+                        ActionChip(
+                          label: Text('From: ${t['source_resource_title'] ?? 'Document'} – page ${t['source_page']}',
+                              style: const TextStyle(fontSize: 11)),
+                          onPressed: () => widget.onOpenSource({
+                            'resource_id': t['source_resource_id'],
+                            'resource_title': t['source_resource_title'] ?? 'Document',
+                            'page': t['source_page'],
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              )),
+        ],
+        if (_pastVivas.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          const Text('Past Vivas', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          ..._pastVivas.map((v) => ListTile(
+                title: Text('${v['course_code']} • ${v['score_out_of_10']}/10'),
+                subtitle: Text('${v['num_questions']} questions'),
+                onTap: () {
+                  setState(() {
+                    _courseCtrl.text = v['course_code']?.toString() ?? '';
+                    _scoreOutOf10 = (v['score_out_of_10'] as num?)?.toDouble() ?? 0.0;
+                    _turns = (v['turns_json'] as List? ?? const <dynamic>[])
+                        .whereType<Map<dynamic, dynamic>>()
+                        .map((e) => Map<String, dynamic>.from(e))
+                        .toList();
+                    _inProgress = false;
+                    _completed = true;
+                  });
+                },
+              )),
+        ],
+      ],
     );
   }
 }

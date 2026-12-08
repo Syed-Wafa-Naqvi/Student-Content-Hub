@@ -372,3 +372,25 @@ class AIAssistantTests(TestCase):
             self.assertNotIn('email', item)
             self.assertNotIn('username', item)
 
+    def test_12_viva_sessions_private_to_user(self):
+        self.client.force_authenticate(user=self.student1)
+        created = self.client.post('/api/ai/viva/sessions/', {
+            'course_code': 'CS101',
+            'num_questions': 5,
+            'score_out_of_10': 8.5,
+            'questions_json': [{'question': 'What is O(log n)?', 'source_resource_id': 1, 'source_page': 2}],
+            'turns_json': [{'question': 'What is O(log n)?', 'answer': 'Binary search', 'rating': 'strong'}],
+            'summary_json': {'score_out_of_10': 8.5},
+        }, format='json')
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        sid = created.data['data']['id']
+
+        listed = self.client.get('/api/ai/viva/sessions/')
+        self.assertEqual(listed.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(listed.data['items']), 1)
+
+        other = User.objects.create_user(username='other_viva', email='ov@u.edu', password='pw')
+        self.client.force_authenticate(user=other)
+        blocked = self.client.get(f'/api/ai/viva/sessions/{sid}/')
+        self.assertEqual(blocked.status_code, status.HTTP_404_NOT_FOUND)
+

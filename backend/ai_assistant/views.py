@@ -24,6 +24,7 @@ from .models import (
     TutorMessage,
     TutorSession,
     WeakTopic,
+    VivaSession,
 )
 from .serializers import (
     AIErrorLogSerializer,
@@ -36,6 +37,7 @@ from .serializers import (
     TutorMessageSerializer,
     TutorSessionSerializer,
     WeakTopicSerializer,
+    VivaSessionSerializer,
 )
 
 logger = logging.getLogger('ai_assistant')
@@ -742,4 +744,33 @@ def ai_report_error_log_view(request):
 def admin_error_logs_view(request):
     logs = AIErrorLog.objects.select_related('user').order_by('-created_at')[:40]
     return Response({'success': True, 'items': AIErrorLogSerializer(logs, many=True).data})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([permissions.IsAuthenticated])
+def viva_sessions_view(request):
+    if request.method == 'GET':
+        qs = VivaSession.objects.filter(user=request.user).order_by('-updated_at')[:30]
+        return Response({'success': True, 'items': VivaSessionSerializer(qs, many=True).data})
+    serializer = VivaSessionSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    session = serializer.save(user=request.user)
+    return Response({'success': True, 'data': VivaSessionSerializer(session).data}, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET', 'PATCH', 'DELETE'])
+@permission_classes([permissions.IsAuthenticated])
+def viva_session_detail_view(request, pk):
+    session = VivaSession.objects.filter(pk=pk, user=request.user).first()
+    if not session:
+        return Response({'detail': 'Viva session not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if request.method == 'GET':
+        return Response({'success': True, 'data': VivaSessionSerializer(session).data})
+    if request.method == 'PATCH':
+        serializer = VivaSessionSerializer(session, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response({'success': True, 'data': VivaSessionSerializer(session).data})
+    session.delete()
+    return Response(status=status.HTTP_204_NO_CONTENT)
 

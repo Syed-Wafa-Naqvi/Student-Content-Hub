@@ -10,6 +10,7 @@ from .models import (
     TutorMessage,
     TutorSession,
     WeakTopic,
+    VivaSession,
 )
 
 
@@ -169,4 +170,21 @@ class AIErrorLogSerializer(serializers.ModelSerializer):
             'created_at',
         ]
         read_only_fields = ['id', 'user_role', 'created_at']
+
+
+class VivaSessionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = VivaSession
+        fields = [
+            'id',
+            'course_code',
+            'num_questions',
+            'score_out_of_10',
+            'questions_json',
+            'turns_json',
+            'summary_json',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
 

@@ -329,3 +329,26 @@ class AIErrorLog(models.Model):
     def __str__(self):
         return f"[{self.context_tag}] ({self.platform or 'unknown'}) {self.error_message[:60]}"
 
+
+class VivaSession(models.Model):
+    """Private viva simulator session per user."""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='viva_sessions',
+    )
+    course_code = models.CharField(max_length=32)
+    num_questions = models.PositiveIntegerField(default=5)
+    score_out_of_10 = models.FloatField(default=0.0)
+    questions_json = models.JSONField(default=list, blank=True)
+    turns_json = models.JSONField(default=list, blank=True)
+    summary_json = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"Viva {self.course_code} ({self.user_id}) - {self.score_out_of_10}/10"
+

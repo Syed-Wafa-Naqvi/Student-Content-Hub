@@ -26,6 +26,8 @@ from .views import (
     study_plan_delete_view,
     study_plan_item_toggle_view,
     tutor_session_add_message_view,
+    viva_session_detail_view,
+    viva_sessions_view,
     weak_topic_detail_view,
 )
 
@@ -63,5 +65,7 @@ urlpatterns = [
     path('logs/error/', ai_report_error_log_view, name='ai-error-log-report'),
     path('admin/error-logs/', admin_error_logs_view, name='ai-admin-error-logs'),
     path('admin/weak-topics/', admin_weak_topics_report_view, name='ai-admin-weak-topics'),
+    path('viva/sessions/', viva_sessions_view, name='ai-viva-sessions'),
+    path('viva/sessions/<int:pk>/', viva_session_detail_view, name='ai-viva-session-detail'),
 ]
 

@@ -366,4 +366,33 @@ class AIRepository {
     final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
+
+  Future<List<Map<String, dynamic>>> fetchVivaSessions() async {
+    final res = await _dio.get<dynamic>('ai/viva/sessions/');
+    final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
+    return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<Map<String, dynamic>> saveVivaSession({
+    required String courseCode,
+    required int numQuestions,
+    required double scoreOutOf10,
+    required List<Map<String, dynamic>> questions,
+    required List<Map<String, dynamic>> turns,
+    required Map<String, dynamic> summary,
+  }) async {
+    final res = await _dio.post<dynamic>(
+      'ai/viva/sessions/',
+      data: {
+        'course_code': courseCode,
+        'num_questions': numQuestions,
+        'score_out_of_10': scoreOutOf10,
+        'questions_json': questions,
+        'turns_json': turns,
+        'summary_json': summary,
+      },
+    );
+    final data = (res.data is Map ? res.data['data'] : res.data) as Map<dynamic, dynamic>? ?? const <dynamic, dynamic>{};
+    return Map<String, dynamic>.from(data);
+  }
 }

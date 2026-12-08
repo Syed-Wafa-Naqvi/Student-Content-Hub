@@ -118,6 +118,33 @@ class MockDioAdapter implements HttpClientAdapter {
           }
         ],
       };
+    } else if (path.contains('ai/viva/sessions/') && method == 'GET') {
+      payload = {
+        'success': true,
+        'items': [
+          {
+            'id': 1,
+            'course_code': 'CS101',
+            'num_questions': 5,
+            'score_out_of_10': 8.5,
+            'turns_json': [
+              {
+                'question': 'What is O(log n)?',
+                'rating': 'strong',
+                'what_was_good': 'Clear',
+                'source_resource_id': 101,
+                'source_resource_title': 'Lecture 1',
+                'source_page': 2,
+              }
+            ],
+          }
+        ],
+      };
+    } else if (path.contains('ai/viva/sessions/') && method == 'POST') {
+      payload = {
+        'success': true,
+        'data': {'id': 2, 'course_code': 'CS101', 'score_out_of_10': 10.0},
+      };
     } else if (path.endsWith('ai/tutor/sessions/') && method == 'GET') {
       payload = {
         'results': [
@@ -464,6 +491,24 @@ class FakeVaultAIService implements VaultAIService {
       weakTopics: [],
     );
   }
+
+  @override
+  Future<Map<String, dynamic>> evaluateVivaAnswer({
+    required String courseCode,
+    required String question,
+    required String answer,
+    required String sourceContext,
+    required bool allowFollowUp,
+    required StudyLanguage language,
+    String? customLanguage,
+  }) async =>
+      {
+        'rating': 'strong',
+        'what_was_good': 'Clear explanation.',
+        'what_was_missing': '',
+        'correct_idea': 'Accurate.',
+        'follow_up': '',
+      };
 
   @override
   Future<GeneratedStudyPlanResult> buildStudyPlan({
@@ -1588,6 +1633,31 @@ void main() {
     expect(find.textContaining('Top contributors'), findsOneWidget);
     expect(find.text('alice'), findsOneWidget);
     expect(find.text('120 pts'), findsOneWidget);
+  });
+
+  testWidgets('24. AIHubScreen Viva tab renders simulator and Past Vivas', (tester) async {
+    final fakeDio = Dio()..httpClientAdapter = MockDioAdapter();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(fakeDio),
+          vaultAiServiceProvider.overrideWithValue(FakeVaultAIService()),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: AIHubScreen(
+              resources: [],
+              initialTab: 2,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Viva Simulator'), findsOneWidget);
+    expect(find.text('Start Viva'), findsOneWidget);
+    expect(find.text('Past Vivas'), findsOneWidget);
+    expect(find.text('CS101 • 8.5/10'), findsOneWidget);
   });
 }
 
