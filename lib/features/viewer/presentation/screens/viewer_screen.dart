@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:academia_sync/features/ai/ai_providers.dart';
@@ -393,18 +394,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Icon(Icons.image_not_supported_outlined, size: 54, color: Colors.orange),
-                            const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: ['Beginner', 'Normal', 'Exam-ready'].map((lvl) {
-                    return ChoiceChip(
-                      label: Text(lvl, style: const TextStyle(fontSize: 12)),
-                      selected: lvl == 'Normal',
-                      onSelected: (_) {},
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 12),
+                            const SizedBox(height: 12),
                             const Text('Image preview could not be loaded.', style: TextStyle(fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             ElevatedButton.icon(
@@ -808,9 +798,10 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       builder: (ctx) => _ExplainBottomSheet(
         textToExplain: textToExplain,
         courseCode: widget.courseCode ?? 'COURSE',
-        explainFuture: ref.read(vaultAiServiceProvider).explainSnippet(
+        onExplain: (level) => ref.read(vaultAiServiceProvider).explainSnippet(
               snippet: textToExplain,
               language: StudyLanguage.english,
+              level: level,
             ),
       ),
     );
@@ -820,12 +811,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
 class _ExplainBottomSheet extends StatefulWidget {
   final String textToExplain;
   final String courseCode;
-  final Future<String> explainFuture;
+  final Future<String> Function(String level) onExplain;
 
   const _ExplainBottomSheet({
     required this.textToExplain,
     required this.courseCode,
-    required this.explainFuture,
+    required this.onExplain,
   });
 
   @override
@@ -833,13 +824,48 @@ class _ExplainBottomSheet extends StatefulWidget {
 }
 
 class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
+  String _level = 'Normal';
+  late Future<String> _explainFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _explainFuture = widget.onExplain(_level);
+    _loadSavedLevel();
+  }
+
+  Future<void> _loadSavedLevel() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('explain_level');
+      if (saved != null && saved != _level && mounted) {
+        setState(() {
+          _level = saved;
+          _explainFuture = widget.onExplain(_level);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _selectLevel(String lvl) async {
+    if (lvl == _level) return;
+    setState(() {
+      _level = lvl;
+      _explainFuture = widget.onExplain(_level);
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('explain_level', lvl);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         child: FutureBuilder<String>(
-          future: widget.explainFuture,
+          future: _explainFuture,
           builder: (ctx, snap) {
             final answer = snap.data ?? '';
             return Column(
@@ -863,17 +889,6 @@ class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
                         label: const Text('Copy'),
                       ),
                   ],
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: ['Beginner', 'Normal', 'Exam-ready'].map((lvl) {
-                    return ChoiceChip(
-                      label: Text(lvl, style: const TextStyle(fontSize: 12)),
-                      selected: lvl == 'Normal',
-                      onSelected: (_) {},
-                    );
-                  }).toList(),
                 ),
                 const SizedBox(height: 12),
                 if (snap.connectionState == ConnectionState.waiting)

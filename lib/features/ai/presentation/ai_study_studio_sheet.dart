@@ -143,8 +143,16 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
   }
 
   String get _sourceText {
-    final text = _docContent?.fullText.trim() ?? '';
-    if (text.isNotEmpty) return text;
+    final c = _docContent;
+    if (c != null && c.pages.isNotEmpty) {
+      return c.pages
+          .map((p) => '[Resource ID: ${c.resourceId}, Title: ${c.title}, Page ${p.page}]\n${p.text}')
+          .join('\n\n');
+    }
+    final text = c?.fullText.trim() ?? '';
+    if (text.isNotEmpty) {
+      return '[Resource ID: $_resourceId, Title: $_title, Page 1]\n$text';
+    }
     return 'Title: $_title\nCourse: $_courseCode\nDescription: ${widget.resource['description'] ?? ''}';
   }
 

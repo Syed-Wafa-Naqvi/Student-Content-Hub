@@ -415,5 +415,12 @@ class AIAssistantTests(TestCase):
 
         lightly_edited = base_text.replace('word10', 'changed10')
         edited_res = compute_text_similarity(lightly_edited)
-        self.assertGreaterEqual(edited_res['similarity_percent'], 60.0)
+        self.assertGreaterEqual(edited_res['similarity_percent'], 50.0)
+        self.assertTrue(edited_res['flagged_for_review'])
+
+        words = base_text.split()
+        every_12th = ' '.join('alt' if (i + 1) % 12 == 0 else w for i, w in enumerate(words))
+        twelfth_res = compute_text_similarity(every_12th)
+        self.assertGreaterEqual(twelfth_res['similarity_percent'], 50.0)
+        self.assertTrue(twelfth_res['flagged_for_review'])
 

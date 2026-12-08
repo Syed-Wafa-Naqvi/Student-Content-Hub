@@ -291,8 +291,9 @@ class FakeVaultAIService implements VaultAIService {
     required String snippet,
     required StudyLanguage language,
     String? customLanguage,
+    String level = 'Normal',
   }) async {
-    return 'Simple explanation with one example.';
+    return '[$level] Simple explanation with one example.';
   }
 
   @override

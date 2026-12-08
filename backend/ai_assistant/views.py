@@ -374,10 +374,11 @@ def compute_text_similarity(text: str, exclude_resource_id=None) -> dict:
             for p in (cache.pages_json or []):
                 p_text = p.get('text') or ''
                 p_shingles = _word_shingles(p_text, k=5)
-                if p_shingles & upload_shingles:
+                overlap = p_shingles & upload_shingles
+                if overlap:
                     sections.append({
                         'source_page': p.get('page', 1),
-                        'snippet': p_text[:160],
+                        'snippet': ' ... '.join(sorted(overlap)[:2]),
                     })
             matches.append({
                 'resource_id': cache.resource_id,
@@ -387,7 +388,11 @@ def compute_text_similarity(text: str, exclude_resource_id=None) -> dict:
             })
     matches.sort(key=lambda m: m['similarity_percent'], reverse=True)
     top_pct = matches[0]['similarity_percent'] if matches else 0.0
-    return {'similarity_percent': top_pct, 'matches': matches[:5]}
+    return {
+        'similarity_percent': top_pct,
+        'flagged_for_review': top_pct >= 50.0,
+        'matches': matches[:5],
+    }
 
 
 @api_view(['POST'])

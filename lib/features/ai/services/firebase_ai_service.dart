@@ -28,6 +28,7 @@ abstract class VaultAIService {
     required String snippet,
     required StudyLanguage language,
     String? customLanguage,
+    String level = 'Normal',
   });
 
   Future<String> transcribeImage({
@@ -568,9 +569,16 @@ ${_clip(contextText, 12000)}
     required String snippet,
     required StudyLanguage language,
     String? customLanguage,
+    String level = 'Normal',
   }) async {
+    final levelGuide = switch (level) {
+      'Beginner' => 'Use very simple everyday words and an everyday example for a beginner.',
+      'Exam-ready' => 'Use precise academic terminology and explain how this concept is asked in exams.',
+      _ => 'Use standard, clear university-level explanations.',
+    };
     final systemPrompt = '''
-Explain the following study excerpt simply and clearly, with exactly ONE concrete example.
+Explain the following study excerpt clearly, with exactly ONE concrete example.
+Level: $level ($levelGuide)
 ${language.promptDirective(customLanguage)}
 ''';
     return _generateText(systemPrompt: systemPrompt, contents: [Content.text(_clip(snippet, 6000))]);
