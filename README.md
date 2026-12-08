@@ -153,5 +153,5 @@ backend/env/bin/python backend/smoke_api.py
   ```
   *(Supports Chrome Web, Android USB/Emulator `10.0.2.2`, and ngrok tunnels with automatic `ngrok-skip-browser-warning` header and localhost media URL rewriting).*
 - Firebase project (`students-hub-9790a`) is configured in `lib/firebase_options.dart`. Ensure **Firebase AI Logic (Gemini Developer API)** is enabled in Firebase Console before using live AI generation.
-- Backend configuration is located in `backend/core_project/settings.py` (`pypdf>=7.0` required in `backend/requirements.txt`).
+- Backend configuration is located in `backend/core_project/settings.py` (`pypdf>=7.0` required in `backend/requirements.txt`). Install `ffmpeg` on the backend host to enable splitting long lecture audio recordings (> 10 minutes) into segments.
 - Media files are uploaded to `backend/media/resources/`.

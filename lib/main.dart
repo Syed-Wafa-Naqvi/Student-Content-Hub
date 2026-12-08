@@ -5533,9 +5533,6 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   bool _recordingPermissionConfirmed = false;
   String? _audioNotesText;
   Map<String, dynamic>? _similarityResult;
-  bool _recordingPermissionConfirmed = false;
-  String? _audioNotesText;
-  Map<String, dynamic>? _similarityResult;
   bool _uploading = false;
   String? _errorMessage;
 
@@ -5847,6 +5844,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                           isScrollControlled: true,
                           builder: (_) => _LectureAudioToNotesSheet(
                             aiService: ref.read(vaultAiServiceProvider),
+                            dio: ref.read(dioProvider),
                           ),
                         );
                         if (res != null && mounted) {
@@ -7272,8 +7270,9 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
 
 class _LectureAudioToNotesSheet extends StatefulWidget {
   final dynamic aiService;
+  final Dio? dio;
 
-  const _LectureAudioToNotesSheet({required this.aiService});
+  const _LectureAudioToNotesSheet({required this.aiService, this.dio});
 
   @override
   State<_LectureAudioToNotesSheet> createState() => _LectureAudioToNotesSheetState();
@@ -7341,17 +7340,31 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
       _error = null;
     });
     try {
-      const chunkSize = 5 * 1024 * 1024;
+      const maxDirectBytes = 5 * 1024 * 1024;
       final bytes = _audioBytes!;
+      final List<Uint8List> segments = [];
+      if (bytes.length > maxDirectBytes && widget.dio != null) {
+        final form = FormData.fromMap({
+          'file': MultipartFile.fromBytes(bytes, filename: _fileName ?? 'lecture.m4a'),
+        });
+        final splitResp = await widget.dio!.post<dynamic>('ai/split-audio/', data: form);
+        final rawSegs = splitResp.data is Map ? (splitResp.data['segments'] as List? ?? const <dynamic>[]) : const <dynamic>[];
+        for (final s in rawSegs) {
+          if (s is String && s.isNotEmpty) {
+            segments.add(base64Decode(s));
+          }
+        }
+      }
+      if (segments.isEmpty) {
+        segments.add(bytes);
+      }
       final transcripts = <String>[];
       final notesList = <String>[];
-      for (int offset = 0; offset < bytes.length; offset += chunkSize) {
-        final end = (offset + chunkSize < bytes.length) ? offset + chunkSize : bytes.length;
-        final part = bytes.sublist(offset, end);
-        final out = await widget.aiService.transcribeAndStructureLectureAudio(
+      for (final part in segments) {
+        final out = (await widget.aiService.transcribeAndStructureLectureAudio(
           bytes: part,
           mimeType: _mimeType,
-        );
+        )) as Map<String, String>;
         if ((out['transcript'] ?? '').isNotEmpty) transcripts.add(out['transcript']!);
         if ((out['notes'] ?? '').isNotEmpty) notesList.add(out['notes']!);
       }

@@ -8,6 +8,7 @@ class ReportReason(models.TextChoices):
     COPYRIGHT = 'copyright', 'Copyright Violation'
     SPAM = 'spam', 'Spam or Misleading'
     BROKEN_FILE = 'broken_file', 'Corrupt or Unreadable File'
+    SIMILARITY = 'similarity', 'Possible Plagiarism'
     OTHER = 'other', 'Other'
 
 

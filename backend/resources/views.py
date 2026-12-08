@@ -261,7 +261,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 notes_text = (request.data.get('notes_text') or '').strip()
                 if notes_text:
                     from ai_assistant.models import ResourceTextCache
-                    ResourceTextCache.objects.update_or_create(
+                    cache = ResourceTextCache.objects.update_or_create(
                         resource=resource,
                         defaults={
                             'extraction_status': 'ok',
@@ -270,7 +270,25 @@ class ResourceViewSet(viewsets.ModelViewSet):
                             'pages_json': [{'page': 1, 'text': notes_text}],
                             'full_text': notes_text,
                         },
-                    )
+                    )[0]
+                else:
+                    from ai_assistant.extractor import extract_resource_content
+                    cache = extract_resource_content(resource)
+                if cache and (cache.full_text or '').strip():
+                    from ai_assistant.views import compute_text_similarity
+                    from reports.models import Report
+                    sim = compute_text_similarity(cache.full_text, exclude_resource_id=resource.id)
+                    if sim.get('flagged_for_review'):
+                        match_desc = ', '.join(
+                            f"{m.get('similarity_percent')}% similar to {m.get('resource_title')}"
+                            for m in (sim.get('matches') or [])[:3]
+                        )
+                        Report.objects.create(
+                            resource=resource,
+                            user=request.user,
+                            reason='similarity',
+                            details=f"Flagged for similarity ({sim.get('similarity_percent')}%): {match_desc}",
+                        )
                 award_points(request.user, resource, 'upload', 10)
                 matching_reqs = NoteRequest.objects.filter(
                     course=course_obj,

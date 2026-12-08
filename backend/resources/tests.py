@@ -547,20 +547,50 @@ class ResourceTests(TestCase):
         self.assertIn('Binary search', cache.full_text)
 
     def test_15_similarity_flag_creates_pending_report(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from ai_assistant.models import ResourceTextCache
         from reports.models import Report
+
         course_obj, _ = Course.objects.get_or_create(code='CS101', defaults={'name': 'Intro to CS'})
-        res = Resource.objects.create(
-            title='Flagged Similarity Note',
+        existing = Resource.objects.create(
+            title='Original Lecture',
             course=course_obj,
             course_code='CS101',
-            uploader=self.user,
+            uploader=self.admin,
             resource_type='lecture_note',
         )
-        rep = Report.objects.create(
-            resource=res,
-            user=self.user,
-            reason='similarity',
-            details='75.0% similar to existing note',
+        base_text = ' '.join([f'concept{i}' for i in range(40)])
+        ResourceTextCache.objects.create(
+            resource=existing,
+            extraction_status='ok',
+            pages_json=[{'page': 1, 'text': base_text}],
+            full_text=base_text,
         )
-        self.assertEqual(rep.status, 'pending')
-        self.assertTrue(Report.objects.filter(resource=res, reason='similarity', status='pending').exists())
+
+        self.client.force_authenticate(user=self.user)
+        near_copy = base_text.replace('concept10', 'edited10')
+        f_copy = SimpleUploadedFile('near_copy.txt', near_copy.encode('utf-8'), content_type='text/plain')
+        resp_copy = self.client.post('/api/resources/', {
+            'title': 'Near Copy Note',
+            'course_code': 'CS101',
+            'department': 'Computer Science',
+            'semester': 'Semester 1',
+            'resource_type': 'lecture_note',
+            'file': f_copy,
+        }, format='multipart')
+        self.assertEqual(resp_copy.status_code, status.HTTP_201_CREATED)
+        copy_id = resp_copy.data['id']
+        self.assertTrue(Report.objects.filter(resource_id=copy_id, reason='similarity', status='pending').exists())
+
+        f_uniq = SimpleUploadedFile('unique.txt', b'completely unrelated alpha beta gamma delta epsilon', content_type='text/plain')
+        resp_uniq = self.client.post('/api/resources/', {
+            'title': 'Unique Note',
+            'course_code': 'CS101',
+            'department': 'Computer Science',
+            'semester': 'Semester 1',
+            'resource_type': 'lecture_note',
+            'file': f_uniq,
+        }, format='multipart')
+        self.assertEqual(resp_uniq.status_code, status.HTTP_201_CREATED)
+        uniq_id = resp_uniq.data['id']
+        self.assertFalse(Report.objects.filter(resource_id=uniq_id, reason='similarity').exists())
