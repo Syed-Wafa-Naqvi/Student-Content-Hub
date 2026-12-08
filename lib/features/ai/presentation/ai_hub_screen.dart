@@ -1331,6 +1331,66 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     );
   }
 
+  Future<void> _replanStudyPlan() async {
+    setState(() => _plannerLoading = true);
+    try {
+      final repo = ref.read(aiRepositoryProvider);
+      final ai = ref.read(vaultAiServiceProvider);
+      final vivas = await repo.fetchVivaSessions();
+      final completed = <String>[];
+      for (final p in _studyPlans) {
+        final items = (p['items'] as List? ?? const <dynamic>[]);
+        for (final it in items) {
+          if (it is Map && it['is_completed'] == true) {
+            completed.add(it['title']?.toString() ?? '');
+          }
+        }
+      }
+      final enrichedExams = <Map<String, dynamic>>[];
+      for (final ex in _examsList) {
+        final copy = Map<String, dynamic>.from(ex);
+        final sylId = (copy['syllabus_resource_id'] as num?)?.toInt();
+        if (sylId != null && (copy['syllabus_topics']?.toString().isEmpty ?? true)) {
+          try {
+            final c = await repo.fetchResourceContent(sylId);
+            copy['syllabus_topics'] = c.fullText.length > 1500 ? c.fullText.substring(0, 1500) : c.fullText;
+          } catch (_) {}
+        }
+        enrichedExams.add(copy);
+      }
+      final scoreSummary = [
+        ..._savedQuizzes.take(5).map((q) => 'Quiz ${q['course_code']}: ${q['score'] ?? ''}'),
+        ...vivas.take(5).map((v) => 'Viva ${v['course_code']}: ${v['score_out_of_10']}/10'),
+      ];
+      final slots = _timetableCtrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+      final generated = await ai.buildStudyPlan(
+        exams: enrichedExams,
+        deadlines: [
+          ..._deadlinesList,
+          if (_weakTopics.isNotEmpty)
+            {'title': 'Weak topics (prioritize): ${_weakTopics.map((w) => w['topic']).join(', ')}', 'date': ''},
+          if (scoreSummary.isNotEmpty) {'title': 'Recent scores: ${scoreSummary.join(', ')}', 'date': ''},
+          if (completed.isNotEmpty) {'title': 'Keep completed: ${completed.join(', ')}', 'date': ''},
+        ],
+        timetable: slots,
+        catalogNotes: widget.resources.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList(),
+        language: _language,
+        customLanguage: _customLangCtrl.text.trim(),
+      );
+      await repo.saveStudyPlan(
+        title: generated.title,
+        aiAdvice: generated.aiAdvice,
+        examDates: enrichedExams,
+        deadlines: _deadlinesList,
+        timetable: slots,
+        items: generated.items,
+        language: _language.code,
+      );
+      await _loadStudyPlans();
+    } catch (_) {}
+    if (mounted) setState(() => _plannerLoading = false);
+  }
+
   Widget _buildPlannerTab(bool isDark) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -1464,7 +1524,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                     if (_studyPlans.isNotEmpty) ...[
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
-                        onPressed: _plannerLoading ? null : _generateStudyPlan,
+                        onPressed: _plannerLoading ? null : _replanStudyPlan,
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: const Text('Re-plan'),
                       ),
