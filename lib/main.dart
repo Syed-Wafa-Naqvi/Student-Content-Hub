@@ -5417,7 +5417,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                 });
                               }
                             } catch (e) {
-                              if (mounted) {
+                              if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(content: Text('Verification failed: $e'), backgroundColor: Colors.red),
                                 );
@@ -6963,7 +6963,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                                         onPressed: () async {
                                           try {
                                             final resp = await widget.dio.get<dynamic>('/resources/$fulfilledId/');
-                                            if (resp.data is Map && mounted) {
+                                            if (resp.data is Map && context.mounted) {
                                               final res = Map<String, dynamic>.from(resp.data as Map<dynamic, dynamic>);
                                               final rawUrl = (res['file_url'] ?? res['file'])?.toString() ?? '';
                                               if (rawUrl.isNotEmpty) {

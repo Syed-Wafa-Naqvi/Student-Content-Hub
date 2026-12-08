@@ -1018,7 +1018,7 @@ Return strict JSON:
     required Uint8List bytes,
     required String mimeType,
   }) async {
-    final prompt = '''
+    const prompt = '''
 Transcribe this university lecture audio and generate structured study notes with headings, key points, and a short summary.
 Return strict JSON:
 {
@@ -1031,7 +1031,7 @@ Return strict JSON:
       contents: [
         Content.multi([
           InlineDataPart(mimeType, bytes),
-          TextPart(prompt),
+          const TextPart(prompt),
         ]),
       ],
       expectJson: true,

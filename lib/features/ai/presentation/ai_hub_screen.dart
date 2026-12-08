@@ -1461,7 +1461,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                         .entries
                         .map((e) {
                           final dt = DateTime.tryParse(e.value['date']?.toString() ?? '');
-                          final daysLeft = dt != null ? dt.difference(DateTime.now()).inDays : null;
+                          final daysLeft = dt?.difference(DateTime.now()).inDays;
                           final countdown = daysLeft == null
                               ? ''
                               : (daysLeft < 0 ? ' • Past' : (daysLeft == 0 ? ' • Today' : ' • $daysLeft days left'));
