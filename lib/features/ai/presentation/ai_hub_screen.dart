@@ -338,7 +338,12 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     try {
       final repo = ref.read(aiRepositoryProvider);
       final data = await repo.fetchResourceContent(id);
-      if (mounted) setState(() => _groundedContext = data.fullText);
+      final labelled = data.pages.isNotEmpty
+          ? data.pages
+              .map((p) => '[Resource ID: ${data.resourceId}, Title: ${data.title}, Page ${p.page}]\n${p.text}')
+              .join('\n\n')
+          : '[Resource ID: ${data.resourceId}, Title: ${data.title}, Page 1]\n${data.fullText}';
+      if (mounted) setState(() => _groundedContext = labelled);
     } catch (_) {}
   }
 
@@ -1747,7 +1752,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
     });
     try {
       final repo = ref.read(aiRepositoryProvider);
-      final chunks = await repo.retrieveCourseChunks(courseCode: code, query: code);
+      final chunks = await repo.retrieveCourseChunks(courseCode: code, query: '');
       if (chunks.isEmpty) {
         if (mounted) {
           setState(() {

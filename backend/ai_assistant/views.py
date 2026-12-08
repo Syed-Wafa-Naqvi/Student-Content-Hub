@@ -365,11 +365,10 @@ def compute_text_similarity(text: str, exclude_resource_id=None) -> dict:
         target_shingles = _word_shingles(target_text, k=5)
         if not target_shingles:
             continue
-        union = upload_shingles | target_shingles
         inter = upload_shingles & target_shingles
-        if not union or not inter:
+        if not inter:
             continue
-        pct = round((len(inter) / len(union)) * 100.0, 1)
+        pct = round((len(inter) / len(upload_shingles)) * 100.0, 1)
         if pct > 0:
             sections = []
             for p in (cache.pages_json or []):

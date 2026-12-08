@@ -393,7 +393,18 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             const Icon(Icons.image_not_supported_outlined, size: 54, color: Colors.orange),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: ['Beginner', 'Normal', 'Exam-ready'].map((lvl) {
+                    return ChoiceChip(
+                      label: Text(lvl, style: const TextStyle(fontSize: 12)),
+                      selected: lvl == 'Normal',
+                      onSelected: (_) {},
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
                             const Text('Image preview could not be loaded.', style: TextStyle(fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             ElevatedButton.icon(
@@ -852,6 +863,17 @@ class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
                         label: const Text('Copy'),
                       ),
                   ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: ['Beginner', 'Normal', 'Exam-ready'].map((lvl) {
+                    return ChoiceChip(
+                      label: Text(lvl, style: const TextStyle(fontSize: 12)),
+                      selected: lvl == 'Normal',
+                      onSelected: (_) {},
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 12),
                 if (snap.connectionState == ConnectionState.waiting)
