@@ -286,11 +286,11 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                     },
                   ),
 
-                // Explain this page
+                // Explain at my level
                 IconButton(
                   icon: const Icon(Icons.psychology_alt_outlined),
                   color: const Color(0xFFD97757),
-                  tooltip: 'Explain this page',
+                  tooltip: 'Explain at my level',
                   onPressed: _explainCurrentPage,
                 ),
                 // AI Page / Document Summary
@@ -838,7 +838,7 @@ class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
                 Row(
                   children: [
                     const Expanded(
-                      child: Text('Explain', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      child: Text('Explain at my level', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                     ),
                     if (snap.connectionState == ConnectionState.done && answer.isNotEmpty)
                       TextButton.icon(
