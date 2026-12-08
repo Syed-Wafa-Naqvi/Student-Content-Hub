@@ -60,6 +60,8 @@ class Resource(models.Model):
         related_name='verified_resources',
     )
     verified_at = models.DateTimeField(null=True, blank=True)
+    recording_permission_confirmed = models.BooleanField(default=False)
+    recording_permission_confirmed_at = models.DateTimeField(null=True, blank=True)
     total_ratings = models.PositiveIntegerField(default=0)
     download_count = models.PositiveIntegerField(default=0)
     is_duplicate = models.BooleanField(default=False)

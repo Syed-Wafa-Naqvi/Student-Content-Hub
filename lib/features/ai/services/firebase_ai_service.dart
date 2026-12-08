@@ -35,6 +35,11 @@ abstract class VaultAIService {
     required String mimeType,
   });
 
+  Future<Map<String, String>> transcribeAndStructureLectureAudio({
+    required Uint8List bytes,
+    required String mimeType,
+  });
+
   Future<Map<String, dynamic>> suggestUploadMetadata({
     required String filename,
     required String extractedText,
@@ -998,6 +1003,39 @@ Return strict JSON:
       'correct_idea': raw,
       'follow_up': '',
     };
+  }
+
+  @override
+  Future<Map<String, String>> transcribeAndStructureLectureAudio({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async {
+    final prompt = '''
+Transcribe this university lecture audio and generate structured study notes with headings, key points, and a short summary.
+Return strict JSON:
+{
+  "transcript": "...",
+  "notes": "# Heading\\n- Key point...\\n\\n## Summary\\n..."
+}
+''';
+    final raw = await _generateText(
+      systemPrompt: 'You transcribe academic lectures and produce structured study notes. Return strict JSON only.',
+      contents: [
+        Content.multi([
+          InlineDataPart(mimeType, bytes),
+          TextPart(prompt),
+        ]),
+      ],
+      expectJson: true,
+    );
+    final decoded = _extractJson(raw);
+    if (decoded is Map) {
+      return {
+        'transcript': decoded['transcript']?.toString() ?? '',
+        'notes': decoded['notes']?.toString() ?? '',
+      };
+    }
+    return {'transcript': raw, 'notes': raw};
   }
 }
 

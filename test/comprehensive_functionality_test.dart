@@ -511,6 +511,16 @@ class FakeVaultAIService implements VaultAIService {
       };
 
   @override
+  Future<Map<String, String>> transcribeAndStructureLectureAudio({
+    required Uint8List bytes,
+    required String mimeType,
+  }) async =>
+      {
+        'transcript': 'Today we cover binary search.',
+        'notes': '# Binary Search\n- Runs in O(log n)\n\n## Summary\nDivide and conquer.',
+      };
+
+  @override
   Future<GeneratedStudyPlanResult> buildStudyPlan({
     required List<Map<String, dynamic>> exams,
     required List<Map<String, dynamic>> deadlines,
