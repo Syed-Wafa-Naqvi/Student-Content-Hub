@@ -252,6 +252,25 @@ class ResourceViewSet(viewsets.ModelViewSet):
 
             serializer = ResourceSerializer(resource, context={"request": request})
             if not parent_resource_id:
+                perm = request.data.get('recording_permission_confirmed')
+                if perm is True or (isinstance(perm, str) and perm.strip().lower() == 'true'):
+                    from django.utils import timezone
+                    resource.recording_permission_confirmed = True
+                    resource.recording_permission_confirmed_at = timezone.now()
+                    resource.save(update_fields=['recording_permission_confirmed', 'recording_permission_confirmed_at'])
+                notes_text = (request.data.get('notes_text') or '').strip()
+                if notes_text:
+                    from ai_assistant.models import ResourceTextCache
+                    ResourceTextCache.objects.update_or_create(
+                        resource=resource,
+                        defaults={
+                            'extraction_status': 'ok',
+                            'extraction_method': 'audio_notes',
+                            'total_pages': 1,
+                            'pages_json': [{'page': 1, 'text': notes_text}],
+                            'full_text': notes_text,
+                        },
+                    )
                 award_points(request.user, resource, 'upload', 10)
                 matching_reqs = NoteRequest.objects.filter(
                     course=course_obj,

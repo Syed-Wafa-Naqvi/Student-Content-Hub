@@ -5827,7 +5827,33 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('Upload Note', style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.bold)),
-                IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final res = await showModalBottomSheet<Map<String, dynamic>>(
+                          context: context,
+                          isScrollControlled: true,
+                          builder: (_) => _LectureAudioToNotesSheet(
+                            aiService: ref.read(vaultAiServiceProvider),
+                          ),
+                        );
+                        if (res != null && mounted) {
+                          setState(() {
+                            final notes = res['notes']?.toString() ?? '';
+                            _descCtrl.text = notes;
+                            _resourceType = 'lecture_note';
+                            _pickedFileName = 'lecture_notes.md';
+                            _pickedFileBytes = Uint8List.fromList(utf8.encode(notes));
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.mic_none_rounded, size: 16),
+                      label: const Text('Lecture audio', style: TextStyle(fontSize: 12)),
+                    ),
+                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -7198,6 +7224,179 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
                   }),
               ],
             ),
+    );
+  }
+}
+
+class _LectureAudioToNotesSheet extends StatefulWidget {
+  final dynamic aiService;
+
+  const _LectureAudioToNotesSheet({required this.aiService});
+
+  @override
+  State<_LectureAudioToNotesSheet> createState() => _LectureAudioToNotesSheetState();
+}
+
+class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
+  bool _permissionConfirmed = false;
+  bool _processing = false;
+  String? _fileName;
+  Uint8List? _audioBytes;
+  String _mimeType = 'audio/mp4';
+  String? _error;
+  bool _reviewReady = false;
+  final _transcriptCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _transcriptCtrl.dispose();
+    _notesCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickAudio() async {
+    try {
+      final res = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['m4a', 'mp3', 'wav', 'aac', 'ogg'],
+      );
+      if (res.isEmpty) return;
+      final file = res.first;
+      final bytes = await file.readAsBytes();
+      final ext = (file.extension ?? 'm4a').toLowerCase();
+      final mime = switch (ext) {
+        'mp3' => 'audio/mpeg',
+        'wav' => 'audio/wav',
+        'aac' => 'audio/aac',
+        'ogg' => 'audio/ogg',
+        _ => 'audio/mp4',
+      };
+      if (mounted) {
+        setState(() {
+          _fileName = file.name;
+          _audioBytes = bytes;
+          _mimeType = mime;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not pick audio: $e');
+    }
+  }
+
+  Future<void> _processAudio() async {
+    if (!_permissionConfirmed) {
+      setState(() => _error = 'Please confirm teacher permission first.');
+      return;
+    }
+    if (_audioBytes == null || _audioBytes!.isEmpty) {
+      setState(() => _error = 'Please select an audio file first.');
+      return;
+    }
+    setState(() {
+      _processing = true;
+      _error = null;
+    });
+    try {
+      const chunkSize = 5 * 1024 * 1024;
+      final bytes = _audioBytes!;
+      final transcripts = <String>[];
+      final notesList = <String>[];
+      for (int offset = 0; offset < bytes.length; offset += chunkSize) {
+        final end = (offset + chunkSize < bytes.length) ? offset + chunkSize : bytes.length;
+        final part = bytes.sublist(offset, end);
+        final out = await widget.aiService.transcribeAndStructureLectureAudio(
+          bytes: part,
+          mimeType: _mimeType,
+        );
+        if ((out['transcript'] ?? '').isNotEmpty) transcripts.add(out['transcript']!);
+        if ((out['notes'] ?? '').isNotEmpty) notesList.add(out['notes']!);
+      }
+      if (mounted) {
+        setState(() {
+          _transcriptCtrl.text = transcripts.join('\n\n');
+          _notesCtrl.text = notesList.join('\n\n');
+          _reviewReady = true;
+          _processing = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _processing = false;
+          _error = 'Audio processing failed: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Lecture Audio to Notes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              if (!_reviewReady) ...[
+                CheckboxListTile(
+                  value: _permissionConfirmed,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    "I have the teacher's permission to record this lecture.",
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  onChanged: (v) => setState(() => _permissionConfirmed = v ?? false),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _processing ? null : _pickAudio,
+                  icon: const Icon(Icons.audiotrack_outlined),
+                  label: Text(_fileName ?? 'Pick Audio (m4a, mp3, wav, aac, ogg)'),
+                ),
+                const SizedBox(height: 10),
+                if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                const SizedBox(height: 8),
+                FilledButton(
+                  onPressed: (_processing || !_permissionConfirmed || _audioBytes == null) ? null : _processAudio,
+                  child: _processing
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Transcribe & Generate Notes'),
+                ),
+              ] else ...[
+                const Text('Review & Edit before Publishing', style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _transcriptCtrl,
+                  maxLines: 4,
+                  decoration: const InputDecoration(labelText: 'Transcript', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _notesCtrl,
+                  maxLines: 6,
+                  decoration: const InputDecoration(labelText: 'Structured Notes', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(context, {
+                      'transcript': _transcriptCtrl.text.trim(),
+                      'notes': _notesCtrl.text.trim(),
+                      'recording_permission_confirmed': true,
+                    });
+                  },
+                  child: const Text('Publish as Lecture Note'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
