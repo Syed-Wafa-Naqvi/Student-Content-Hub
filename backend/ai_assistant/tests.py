@@ -394,3 +394,26 @@ class AIAssistantTests(TestCase):
         blocked = self.client.get(f'/api/ai/viva/sessions/{sid}/')
         self.assertEqual(blocked.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_13_similarity_check_shingles_and_jaccard(self):
+        from .views import compute_text_similarity
+        from .models import ResourceTextCache
+        from resources.models import Course, Resource
+        c, _ = Course.objects.get_or_create(code='CS101', defaults={'name': 'Intro to CS'})
+        res = Resource.objects.create(title='Sim Note', course=c, course_code='CS101', uploader=self.student1)
+        base_text = ' '.join([f'word{i}' for i in range(40)])
+        ResourceTextCache.objects.create(
+            resource=res,
+            extraction_status='ok',
+            pages_json=[{'page': 1, 'text': base_text}],
+            full_text=base_text,
+        )
+        identical = compute_text_similarity(base_text)
+        self.assertGreaterEqual(identical['similarity_percent'], 99.0)
+
+        unrelated = compute_text_similarity('alpha beta gamma delta epsilon zeta eta theta iota kappa')
+        self.assertLess(unrelated['similarity_percent'], 10.0)
+
+        lightly_edited = base_text.replace('word10', 'changed10')
+        edited_res = compute_text_similarity(lightly_edited)
+        self.assertGreaterEqual(edited_res['similarity_percent'], 60.0)
+

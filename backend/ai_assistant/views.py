@@ -343,6 +343,54 @@ def ai_search_context_view(request):
     return Response({'success': True, 'items': items})
 
 
+def _word_shingles(text: str, k: int = 5) -> set:
+    import re
+    words = re.findall(r'\w+', (text or '').lower())
+    if len(words) < k:
+        return {' '.join(words)} if words else set()
+    return {' '.join(words[i:i + k]) for i in range(len(words) - k + 1)}
+
+
+def compute_text_similarity(text: str, exclude_resource_id=None) -> dict:
+    from .models import ResourceTextCache
+    upload_shingles = _word_shingles(text, k=5)
+    if not upload_shingles:
+        return {'similarity_percent': 0.0, 'matches': []}
+    matches = []
+    caches = ResourceTextCache.objects.select_related('resource').all()
+    if exclude_resource_id is not None:
+        caches = caches.exclude(resource_id=exclude_resource_id)
+    for cache in caches:
+        target_text = cache.full_text or ''
+        target_shingles = _word_shingles(target_text, k=5)
+        if not target_shingles:
+            continue
+        union = upload_shingles | target_shingles
+        inter = upload_shingles & target_shingles
+        if not union or not inter:
+            continue
+        pct = round((len(inter) / len(union)) * 100.0, 1)
+        if pct > 0:
+            sections = []
+            for p in (cache.pages_json or []):
+                p_text = p.get('text') or ''
+                p_shingles = _word_shingles(p_text, k=5)
+                if p_shingles & upload_shingles:
+                    sections.append({
+                        'source_page': p.get('page', 1),
+                        'snippet': p_text[:160],
+                    })
+            matches.append({
+                'resource_id': cache.resource_id,
+                'resource_title': cache.resource.title if cache.resource else '',
+                'similarity_percent': pct,
+                'sections': sections[:5],
+            })
+    matches.sort(key=lambda m: m['similarity_percent'], reverse=True)
+    top_pct = matches[0]['similarity_percent'] if matches else 0.0
+    return {'similarity_percent': top_pct, 'matches': matches[:5]}
+
+
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def extract_upload_view(request):
@@ -402,10 +450,12 @@ def extract_upload_view(request):
                 if pat.search(full_text):
                     pii_findings.append({'type': label, 'page': 1})
 
+        similarity = compute_text_similarity(full_text)
         return Response({
             'success': True,
             'is_duplicate': is_duplicate,
             'pii_findings': pii_findings,
+            'similarity': similarity,
             **result,
         })
     finally:
