@@ -881,3 +881,308 @@ def split_audio_view(request):
                     segments.append(base64.b64encode(pf.read()).decode('ascii'))
         return Response({'segments': segments})
 
+
+def _last_karachi_reset_utc():
+    from datetime import datetime, time, timedelta
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo('Asia/Karachi')
+    now_local = datetime.now(tz)
+    reset_today = datetime.combine(now_local.date(), time(13, 0), tzinfo=tz)
+    if now_local < reset_today:
+        reset_today -= timedelta(days=1)
+    return reset_today.astimezone(ZoneInfo('UTC'))
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def video_to_audio_view(request):
+    """Extract low-bitrate mono speech audio from an uploaded lecture video."""
+    import base64
+    import hashlib
+    import json
+    import logging
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    from datetime import timedelta
+    from django.conf import settings
+    from django.utils import timezone
+    from .models import VideoTranscript
+
+    logger = logging.getLogger(__name__)
+    uploaded = request.FILES.get('file')
+    logger.info('[video-to-audio] user=%s file=%s', request.user.id, getattr(uploaded, 'name', None))
+    if not uploaded:
+        return Response({'detail': 'No video file provided.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    ext = os.path.splitext(uploaded.name or '')[1].lower()
+    if ext not in {'.mp4', '.mov', '.mkv', '.webm', '.3gp'}:
+        return Response(
+            {'detail': 'Unsupported video format. Allowed: .mp4, .mov, .mkv, .webm, .3gp.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    max_bytes = getattr(settings, 'VIDEO_MAX_UPLOAD_MB', 500) * 1024 * 1024
+    if uploaded.size > max_bytes:
+        return Response(
+            {'detail': f'Video exceeds max upload size ({getattr(settings, "VIDEO_MAX_UPLOAD_MB", 500)} MB).'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    style = (request.data.get('transcript_style') or 'english').strip()
+    if style not in {'urdu_script', 'roman_urdu', 'english'}:
+        return Response({'detail': 'Invalid transcript_style.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    tmp_video_path = None
+    tmp_audio_path = None
+    try:
+        sha256 = hashlib.sha256()
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp_v:
+            tmp_video_path = tmp_v.name
+            for chunk in uploaded.chunks():
+                sha256.update(chunk)
+                tmp_v.write(chunk)
+        file_hash = sha256.hexdigest()
+
+        # 4. Cache check
+        cached = VideoTranscript.objects.filter(
+            file_sha256=file_hash,
+            transcript_style=style,
+            status=VideoTranscript.Status.DONE,
+        ).first()
+        if cached:
+            return Response({
+                'cached': True,
+                'transcript': cached.transcript_text,
+                'video_transcript_id': cached.id,
+            })
+
+        # 5. Quota check
+        now = timezone.now()
+        if not IsPlatformAdmin().has_permission(request, None):
+            per_24h = getattr(settings, 'VIDEO_TRANSCRIPTS_PER_24H', 3)
+            window_start = now - timedelta(hours=24)
+            user_qs = VideoTranscript.objects.filter(
+                user=request.user,
+                status=VideoTranscript.Status.DONE,
+                completed_at__gte=window_start,
+            ).order_by('completed_at')
+            if user_qs.count() >= per_24h:
+                oldest = user_qs.first()
+                next_at = oldest.completed_at + timedelta(hours=24)
+                rem = max(0, int((next_at - now).total_seconds()))
+                hrs, rem_m = divmod(rem // 60, 60)
+                return Response(
+                    {
+                        'detail': f"You've used {per_24h} of {per_24h} video transcripts. Next one available in {hrs} h {rem_m} m.",
+                        'next_available_at': next_at.isoformat(),
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+
+        global_limit = getattr(settings, 'VIDEO_TRANSCRIPTS_GLOBAL_PER_DAY', 10)
+        global_count = VideoTranscript.objects.filter(
+            status=VideoTranscript.Status.DONE,
+            completed_at__gte=_last_karachi_reset_utc(),
+        ).count()
+        if global_count >= global_limit:
+            return Response(
+                {'detail': 'Video transcription is busy today, try tomorrow.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
+        ffmpeg_bin = shutil.which('ffmpeg')
+        ffprobe_bin = shutil.which('ffprobe')
+        if not ffmpeg_bin or not ffprobe_bin:
+            return Response(
+                {'detail': 'Video transcription is not available on this server (ffmpeg missing).'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        # 6. Probe duration and audio stream
+        try:
+            probe = subprocess.run(
+                [ffprobe_bin, '-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', tmp_video_path],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            info = json.loads(probe.stdout or '{}')
+        except Exception:
+            return Response({'detail': 'Could not read this video file.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        streams = info.get('streams') or []
+        if not any(s.get('codec_type') == 'audio' for s in streams):
+            return Response({'detail': 'This video has no audio.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        duration = float((info.get('format') or {}).get('duration') or 0.0)
+        max_secs = getattr(settings, 'VIDEO_MAX_MINUTES', 20) * 60
+        if duration > max_secs:
+            return Response({'detail': 'Max 20 minutes. Please trim the video.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 7. Extract mono 16kHz 32kbps AAC & remove long silences (>1.5s)
+        with tempfile.NamedTemporaryFile(suffix='.m4a', delete=False) as tmp_a:
+            tmp_audio_path = tmp_a.name
+        try:
+            subprocess.run(
+                [
+                    ffmpeg_bin, '-y', '-i', tmp_video_path,
+                    '-vn', '-ac', '1', '-ar', '16000', '-b:a', '32k',
+                    '-af', 'silenceremove=stop_periods=-1:stop_duration=1.5:stop_threshold=-50dB',
+                    tmp_audio_path,
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            return Response({'detail': 'Could not extract audio from this video file.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        trimmed_duration = duration
+        try:
+            probe_a = subprocess.run(
+                [ffprobe_bin, '-v', 'quiet', '-print_format', 'json', '-show_format', tmp_audio_path],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            trimmed_duration = float((json.loads(probe_a.stdout or '{}').get('format') or {}).get('duration') or duration)
+        except Exception:
+            pass
+
+        with open(tmp_audio_path, 'rb') as af:
+            audio_b64 = base64.b64encode(af.read()).decode('ascii')
+
+        vt = VideoTranscript.objects.create(
+            user=request.user,
+            file_sha256=file_hash,
+            original_filename=(uploaded.name or 'video')[:255],
+            duration_seconds=round(duration, 2),
+            trimmed_duration_seconds=round(trimmed_duration, 2),
+            transcript_style=style,
+            status=VideoTranscript.Status.PENDING,
+        )
+        return Response({
+            'cached': False,
+            'video_transcript_id': vt.id,
+            'audio_base64': audio_b64,
+            'mime_type': 'audio/mp4',
+            'duration_seconds': vt.duration_seconds,
+            'trimmed_duration_seconds': vt.trimmed_duration_seconds,
+        })
+    finally:
+        for p in (tmp_video_path, tmp_audio_path):
+            if p and os.path.exists(p):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def video_transcript_complete_view(request, pk):
+    """Mark a pending VideoTranscript as done and save the transcript text."""
+    from django.utils import timezone
+    from .models import VideoTranscript
+
+    vt = VideoTranscript.objects.filter(pk=pk).first()
+    if not vt:
+        return Response({'detail': 'Video transcript not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if vt.user_id != request.user.id:
+        return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+
+    transcript = (request.data.get('transcript') or '').strip()
+    if not transcript:
+        return Response({'detail': 'Transcript cannot be empty.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    engine = (request.data.get('engine') or VideoTranscript.Engine.GEMINI).strip()
+    if engine not in {VideoTranscript.Engine.GEMINI, VideoTranscript.Engine.WHISPER}:
+        engine = VideoTranscript.Engine.GEMINI
+
+    vt.transcript_text = transcript
+    vt.engine = engine
+    vt.status = VideoTranscript.Status.DONE
+    vt.completed_at = timezone.now()
+    vt.save(update_fields=['transcript_text', 'engine', 'status', 'completed_at'])
+    return Response({'success': True, 'video_transcript_id': vt.id, 'status': vt.status})
+
+
+@api_view(['POST'])
+@permission_classes([permissions.IsAuthenticated])
+def video_transcript_fail_view(request, pk):
+    """Mark a pending VideoTranscript as failed (does not count toward quotas)."""
+    from .models import VideoTranscript
+
+    vt = VideoTranscript.objects.filter(pk=pk).first()
+    if not vt:
+        return Response({'detail': 'Video transcript not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if vt.user_id != request.user.id:
+        return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+
+    vt.status = VideoTranscript.Status.FAILED
+    vt.save(update_fields=['status'])
+    return Response({'success': True, 'video_transcript_id': vt.id, 'status': vt.status})
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def video_quota_view(request):
+    """Return current user's 24h video transcript quota and global availability."""
+    from datetime import timedelta
+    from django.conf import settings
+    from django.utils import timezone
+    from .models import VideoTranscript
+
+    now = timezone.now()
+    is_exempt = IsPlatformAdmin().has_permission(request, None)
+    limit = getattr(settings, 'VIDEO_TRANSCRIPTS_PER_24H', 3)
+    window_start = now - timedelta(hours=24)
+    user_qs = VideoTranscript.objects.filter(
+        user=request.user,
+        status=VideoTranscript.Status.DONE,
+        completed_at__gte=window_start,
+    ).order_by('completed_at')
+    used = user_qs.count()
+    remaining = limit if is_exempt else max(0, limit - used)
+    next_available_at = None
+    if not is_exempt and used >= limit:
+        oldest = user_qs.first()
+        if oldest and oldest.completed_at:
+            next_available_at = (oldest.completed_at + timedelta(hours=24)).isoformat()
+
+    global_limit = getattr(settings, 'VIDEO_TRANSCRIPTS_GLOBAL_PER_DAY', 10)
+    global_count = VideoTranscript.objects.filter(
+        status=VideoTranscript.Status.DONE,
+        completed_at__gte=_last_karachi_reset_utc(),
+    ).count()
+
+    return Response({
+        'used': used,
+        'limit': limit,
+        'remaining': remaining,
+        'next_available_at': next_available_at,
+        'global_available': global_count < global_limit,
+        'is_exempt': is_exempt,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([permissions.IsAuthenticated])
+def video_transcript_detail_view(request, pk):
+    """Polling endpoint for a VideoTranscript's status and text."""
+    from .models import VideoTranscript
+
+    vt = VideoTranscript.objects.filter(pk=pk).first()
+    if not vt:
+        return Response({'detail': 'Video transcript not found.'}, status=status.HTTP_404_NOT_FOUND)
+    if vt.user_id != request.user.id:
+        return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+    return Response({
+        'id': vt.id,
+        'status': vt.status,
+        'engine': vt.engine,
+        'transcript': vt.transcript_text,
+    })
+

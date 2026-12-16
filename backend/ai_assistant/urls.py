@@ -27,6 +27,11 @@ from .views import (
     study_plan_item_toggle_view,
     tutor_session_add_message_view,
     split_audio_view,
+    video_to_audio_view,
+    video_quota_view,
+    video_transcript_complete_view,
+    video_transcript_detail_view,
+    video_transcript_fail_view,
     viva_session_detail_view,
     viva_sessions_view,
     weak_topic_detail_view,
@@ -69,5 +74,10 @@ urlpatterns = [
     path('viva/sessions/', viva_sessions_view, name='ai-viva-sessions'),
     path('viva/sessions/<int:pk>/', viva_session_detail_view, name='ai-viva-session-detail'),
     path('split-audio/', split_audio_view, name='ai-split-audio'),
+    path('video-to-audio/', video_to_audio_view, name='ai-video-to-audio'),
+    path('video-transcripts/<int:pk>/complete/', video_transcript_complete_view, name='ai-video-transcript-complete'),
+    path('video-transcripts/<int:pk>/fail/', video_transcript_fail_view, name='ai-video-transcript-fail'),
+    path('video-transcripts/<int:pk>/', video_transcript_detail_view, name='ai-video-transcript-detail'),
+    path('video-quota/', video_quota_view, name='ai-video-quota'),
 ]
 

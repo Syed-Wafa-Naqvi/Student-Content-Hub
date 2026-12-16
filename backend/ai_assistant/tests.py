@@ -424,3 +424,88 @@ class AIAssistantTests(TestCase):
         self.assertGreaterEqual(twelfth_res['similarity_percent'], 50.0)
         self.assertTrue(twelfth_res['flagged_for_review'])
 
+    def test_14_video_transcript_quotas_permissions_and_cache(self):
+        from datetime import timedelta
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+        from .models import ResourceTextCache, VideoTranscript
+        from resources.models import Course, Resource
+
+        self.client.force_authenticate(user=self.student1)
+        now = timezone.now()
+
+        # 1. Invalid extension -> 400
+        bad_ext = SimpleUploadedFile('notes.txt', b'not a video', content_type='text/plain')
+        r_bad = self.client.post('/api/ai/video-to-audio/', {'file': bad_ext, 'transcript_style': 'roman_urdu'}, format='multipart')
+        self.assertEqual(r_bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. 25h-old done & failed transcripts do not count toward quota
+        VideoTranscript.objects.create(
+            user=self.student1, file_sha256='old', original_filename='old.mp4',
+            status='done', completed_at=now - timedelta(hours=25),
+        )
+        failed_vt = VideoTranscript.objects.create(
+            user=self.student1, file_sha256='fail', original_filename='fail.mp4',
+            status='pending',
+        )
+        r_fail = self.client.post(f'/api/ai/video-transcripts/{failed_vt.id}/fail/')
+        self.assertEqual(r_fail.status_code, status.HTTP_200_OK)
+
+        # 3. 3 done within 24h -> quota remaining == 0, 4th -> 429
+        for i in range(3):
+            VideoTranscript.objects.create(
+                user=self.student1, file_sha256=f'h{i}', original_filename=f'v{i}.mp4',
+                status='done', transcript_text=f'text {i}', completed_at=now - timedelta(minutes=10 + i),
+            )
+        q_resp = self.client.get('/api/ai/video-quota/')
+        self.assertEqual(q_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(q_resp.data['used'], 3)
+        self.assertEqual(q_resp.data['remaining'], 0)
+        self.assertIsNotNone(q_resp.data['next_available_at'])
+
+        dummy_mp4 = SimpleUploadedFile('v.mp4', b'fake mp4 bytes', content_type='video/mp4')
+        r_429 = self.client.post('/api/ai/video-to-audio/', {'file': dummy_mp4, 'transcript_style': 'english'}, format='multipart')
+        self.assertEqual(r_429.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertIn('next_available_at', r_429.data)
+
+        # 4. Cache hit returns cached: true even when quota is full
+        import hashlib
+        cached_bytes = b'cached video content'
+        cached_hash = hashlib.sha256(cached_bytes).hexdigest()
+        VideoTranscript.objects.create(
+            user=self.student1, file_sha256=cached_hash, original_filename='cached.mp4',
+            transcript_style='roman_urdu', status='done', transcript_text='[00:00] Cached',
+            completed_at=now - timedelta(hours=30),
+        )
+        r_cache = self.client.post(
+            '/api/ai/video-to-audio/',
+            {'file': SimpleUploadedFile('cached.mp4', cached_bytes, content_type='video/mp4'), 'transcript_style': 'roman_urdu'},
+            format='multipart',
+        )
+        self.assertEqual(r_cache.status_code, status.HTTP_200_OK)
+        self.assertTrue(r_cache.data['cached'])
+
+        # 5. Another user cannot complete/fail someone else's transcript (403)
+        other = User.objects.create_user(username='other_vt', email='ovt@u.edu', password='pw')
+        self.client.force_authenticate(user=other)
+        self.assertEqual(
+            self.client.post(f'/api/ai/video-transcripts/{failed_vt.id}/complete/', {'transcript': 'x'}, format='json').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            self.client.post(f'/api/ai/video-transcripts/{failed_vt.id}/fail/').status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # 6. Published video_transcript in ResourceTextCache is found by course retrieve
+        c, _ = Course.objects.get_or_create(code='CS101', defaults={'name': 'Intro to CS'})
+        res = Resource.objects.create(title='Video Lecture 1', course=c, course_code='CS101', uploader=self.student1)
+        ResourceTextCache.objects.create(
+            resource=res, extraction_status='ok', extraction_method='video_transcript',
+            pages_json=[{'page': 1, 'text': '[00:00] Dijkstra shortest path algorithm.'}],
+            full_text='[00:00] Dijkstra shortest path algorithm.',
+        )
+        ret = self.client.get('/api/ai/courses/CS101/retrieve/?q=Dijkstra')
+        self.assertEqual(ret.status_code, status.HTTP_200_OK)
+        self.assertTrue(any('Dijkstra' in ch['text'] for ch in ret.data['chunks']))
+

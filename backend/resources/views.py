@@ -261,13 +261,22 @@ class ResourceViewSet(viewsets.ModelViewSet):
                 notes_text = (request.data.get('notes_text') or '').strip()
                 if notes_text:
                     from ai_assistant.models import ResourceTextCache
+                    method = (request.data.get('extraction_method') or 'audio_notes').strip()
+                    if method not in {'audio_notes', 'video_transcript'}:
+                        method = 'audio_notes'
+                    if method == 'video_transcript' and len(notes_text) > 3000:
+                        pages = []
+                        for idx, start in enumerate(range(0, len(notes_text), 3000), start=1):
+                            pages.append({'page': idx, 'text': notes_text[start:start + 3000]})
+                    else:
+                        pages = [{'page': 1, 'text': notes_text}]
                     cache = ResourceTextCache.objects.update_or_create(
                         resource=resource,
                         defaults={
                             'extraction_status': 'ok',
-                            'extraction_method': 'audio_notes',
-                            'total_pages': 1,
-                            'pages_json': [{'page': 1, 'text': notes_text}],
+                            'extraction_method': method,
+                            'total_pages': len(pages),
+                            'pages_json': pages,
                             'full_text': notes_text,
                         },
                     )[0]

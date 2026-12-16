@@ -352,3 +352,54 @@ class VivaSession(models.Model):
     def __str__(self):
         return f"Viva {self.course_code} ({self.user_id}) - {self.score_out_of_10}/10"
 
+
+class VideoTranscript(models.Model):
+    """Stores lecture video -> audio -> transcript jobs and quota records."""
+    class TranscriptStyle(models.TextChoices):
+        URDU_SCRIPT = 'urdu_script', 'Urdu Script'
+        ROMAN_URDU = 'roman_urdu', 'Roman Urdu'
+        ENGLISH = 'english', 'English'
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        DONE = 'done', 'Done'
+        FAILED = 'failed', 'Failed'
+
+    class Engine(models.TextChoices):
+        GEMINI = 'gemini', 'Gemini'
+        WHISPER = 'whisper', 'Whisper'
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='video_transcripts',
+    )
+    file_sha256 = models.CharField(max_length=64, db_index=True)
+    original_filename = models.CharField(max_length=255)
+    duration_seconds = models.FloatField(default=0.0)
+    trimmed_duration_seconds = models.FloatField(default=0.0)
+    transcript_style = models.CharField(
+        max_length=20,
+        choices=TranscriptStyle.choices,
+        default=TranscriptStyle.ENGLISH,
+    )
+    transcript_text = models.TextField(blank=True, default='')
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    engine = models.CharField(
+        max_length=16,
+        choices=Engine.choices,
+        default=Engine.GEMINI,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"VideoTranscript {self.original_filename} ({self.status})"
+

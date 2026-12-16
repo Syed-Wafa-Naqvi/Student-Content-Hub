@@ -41,6 +41,12 @@ abstract class VaultAIService {
     required String mimeType,
   });
 
+  Future<String> transcribeLectureAudio({
+    required Uint8List audioBytes,
+    required String mimeType,
+    String style = 'roman_urdu',
+  });
+
   Future<Map<String, dynamic>> suggestUploadMetadata({
     required String filename,
     required String extractedText,
@@ -1044,6 +1050,34 @@ Return strict JSON:
       };
     }
     return {'transcript': raw, 'notes': raw};
+  }
+
+  @override
+  Future<String> transcribeLectureAudio({
+    required Uint8List audioBytes,
+    required String mimeType,
+    String style = 'roman_urdu',
+  }) async {
+    final styleInstruction = switch (style) {
+      'urdu_script' => 'Write Urdu speech in Urdu script (اردو) exactly as spoken; keep English technical terms in English.',
+      'english' => 'Translate everything into clear English.',
+      _ => 'Write Urdu speech in Roman Urdu; keep English technical terms in English as spoken.',
+    };
+    final prompt = '''
+Transcribe this lecture audio into plain text ONLY. Do NOT include any summary, notes, headings, or commentary.
+Include an approximate timestamp like [02:00] roughly every 2 minutes (silences were removed, so timestamps are approximate).
+$styleInstruction
+If a part is inaudible write [inaudible]. Do not invent content.
+''';
+    return _generateText(
+      systemPrompt: 'You are an accurate lecture transcriber. Output plain text transcript only.',
+      contents: [
+        Content.multi([
+          InlineDataPart(mimeType, audioBytes),
+          TextPart(prompt),
+        ]),
+      ],
+    );
   }
 }
 

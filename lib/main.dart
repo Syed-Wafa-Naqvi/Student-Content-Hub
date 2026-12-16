@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show Uint8List, kDebugMode;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,24 +23,36 @@ export 'package:academia_sync/core/app_core.dart';
 
 Future<void> _initializeFirebaseAppCheck() async {
   final enabled = dotenv.isInitialized
-      ? (dotenv.env['FIREBASE_APPCHECK_ENABLED']?.trim().toLowerCase() != 'false')
+      ? (dotenv.env['FIREBASE_APPCHECK_ENABLED']?.trim().toLowerCase() !=
+          'false')
       : true;
   if (!enabled) {
-    AppLogger.warning('FirebaseAppCheck', 'Skipped App Check activation (FIREBASE_APPCHECK_ENABLED=false).');
+    AppLogger.warning('FirebaseAppCheck',
+        'Skipped App Check activation (FIREBASE_APPCHECK_ENABLED=false).');
     return;
   }
 
-  final webDebugToken = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_WEB_DEBUG_TOKEN']?.trim() : null;
-  final androidDebugToken = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_ANDROID_DEBUG_TOKEN']?.trim() : null;
-  final recaptchaKey = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_RECAPTCHA_SITE_KEY']?.trim() : null;
-  final windowsDebugToken = dotenv.isInitialized ? dotenv.env['FIREBASE_APPCHECK_WINDOWS_DEBUG_TOKEN']?.trim() : null;
+  final webDebugToken = dotenv.isInitialized
+      ? dotenv.env['FIREBASE_APPCHECK_WEB_DEBUG_TOKEN']?.trim()
+      : null;
+  final androidDebugToken = dotenv.isInitialized
+      ? dotenv.env['FIREBASE_APPCHECK_ANDROID_DEBUG_TOKEN']?.trim()
+      : null;
+  final recaptchaKey = dotenv.isInitialized
+      ? dotenv.env['FIREBASE_APPCHECK_RECAPTCHA_SITE_KEY']?.trim()
+      : null;
+  final windowsDebugToken = dotenv.isInitialized
+      ? dotenv.env['FIREBASE_APPCHECK_WINDOWS_DEBUG_TOKEN']?.trim()
+      : null;
 
   final WebProvider webProvider;
   if (!kDebugMode && recaptchaKey != null && recaptchaKey.isNotEmpty) {
     webProvider = ReCaptchaV3Provider(recaptchaKey);
   } else {
     webProvider = WebDebugProvider(
-      debugToken: (webDebugToken != null && webDebugToken.isNotEmpty) ? webDebugToken : null,
+      debugToken: (webDebugToken != null && webDebugToken.isNotEmpty)
+          ? webDebugToken
+          : null,
     );
     if (kDebugMode && (webDebugToken == null || webDebugToken.isEmpty)) {
       AppLogger.warning(
@@ -53,15 +66,23 @@ Future<void> _initializeFirebaseAppCheck() async {
     providerWeb: webProvider,
     providerAndroid: kDebugMode
         ? AndroidDebugProvider(
-            debugToken: (androidDebugToken != null && androidDebugToken.isNotEmpty) ? androidDebugToken : null,
+            debugToken:
+                (androidDebugToken != null && androidDebugToken.isNotEmpty)
+                    ? androidDebugToken
+                    : null,
           )
         : const AndroidPlayIntegrityProvider(),
-    providerApple: kDebugMode ? const AppleDebugProvider() : const AppleDeviceCheckProvider(),
+    providerApple: kDebugMode
+        ? const AppleDebugProvider()
+        : const AppleDeviceCheckProvider(),
     providerWindows: WindowsDebugProvider(
-      debugToken: (windowsDebugToken != null && windowsDebugToken.isNotEmpty) ? windowsDebugToken : null,
+      debugToken: (windowsDebugToken != null && windowsDebugToken.isNotEmpty)
+          ? windowsDebugToken
+          : null,
     ),
   );
-  AppLogger.info('FirebaseAppCheck', 'Activated Firebase App Check (debug=$kDebugMode).');
+  AppLogger.info(
+      'FirebaseAppCheck', 'Activated Firebase App Check (debug=$kDebugMode).');
 }
 
 ////////////////////////////////////////////////////////////////// -------------------------------------------------------------
@@ -81,13 +102,16 @@ void main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
-    AppLogger.info('FirebaseInit', 'Firebase initialized for ${DefaultFirebaseOptions.currentPlatform.projectId}.');
+    AppLogger.info('FirebaseInit',
+        'Firebase initialized for ${DefaultFirebaseOptions.currentPlatform.projectId}.');
     if (Firebase.apps.isNotEmpty) {
       await _initializeFirebaseAppCheck();
     }
   } catch (e, st) {
     // Allows running on unsupported desktop platforms (e.g. Linux) or tests while logging why
-    AppLogger.error('FirebaseInit', 'Firebase / App Check initialization failed or unsupported', error: e, stackTrace: st);
+    AppLogger.error('FirebaseInit',
+        'Firebase / App Check initialization failed or unsupported',
+        error: e, stackTrace: st);
   }
 
   runApp(const ProviderScope(child: StudentVaultApp()));
@@ -174,7 +198,8 @@ class AuthScreen extends ConsumerStatefulWidget {
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProviderStateMixin {
+class _AuthScreenState extends ConsumerState<AuthScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   final _loginUserCtrl = TextEditingController();
@@ -300,31 +325,42 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
               TextField(
                 controller: emailCtrl,
                 enabled: !otpSent,
-                decoration: const InputDecoration(labelText: 'University Email', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                    labelText: 'University Email',
+                    border: OutlineInputBorder()),
               ),
               if (otpSent) ...[
                 const SizedBox(height: 10),
                 TextField(
                   controller: otpCtrl,
-                  decoration: const InputDecoration(labelText: '6-digit OTP', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                      labelText: '6-digit OTP', border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: newPassCtrl,
                   obscureText: true,
-                  decoration: const InputDecoration(labelText: 'New Password (min 8 chars)', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                      labelText: 'New Password (min 8 chars)',
+                      border: OutlineInputBorder()),
                 ),
               ],
               if (msg != null) ...[
                 const SizedBox(height: 10),
-                Text(msg!, style: const TextStyle(fontSize: 12, color: VaultColors.terracotta)),
+                Text(msg!,
+                    style: const TextStyle(
+                        fontSize: 12, color: VaultColors.terracotta)),
               ],
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: VaultColors.terracotta,
+                  foregroundColor: Colors.white),
               onPressed: busy
                   ? null
                   : () async {
@@ -335,15 +371,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                       try {
                         final dio = ref.read(dioProvider);
                         if (!otpSent) {
-                          final res = await dio.post<dynamic>('auth/forgot-password/', data: {'email': emailCtrl.text.trim()});
-                          final debugOtp = res.data is Map ? res.data['debug_otp']?.toString() : null;
+                          final res = await dio.post<dynamic>(
+                              'auth/forgot-password/',
+                              data: {'email': emailCtrl.text.trim()});
+                          final debugOtp = res.data is Map
+                              ? res.data['debug_otp']?.toString()
+                              : null;
                           setDialogState(() {
                             otpSent = true;
                             busy = false;
-                            msg = debugOtp != null ? 'OTP sent (Debug OTP: $debugOtp)' : 'OTP sent to your email.';
+                            msg = debugOtp != null
+                                ? 'OTP sent (Debug OTP: $debugOtp)'
+                                : 'OTP sent to your email.';
                           });
                         } else {
-                          await dio.post<dynamic>('auth/reset-password/', data: {
+                          await dio
+                              .post<dynamic>('auth/reset-password/', data: {
                             'email': emailCtrl.text.trim(),
                             'otp': otpCtrl.text.trim(),
                             'new_password': newPassCtrl.text,
@@ -351,7 +394,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Password reset! You can now sign in.'), backgroundColor: VaultColors.forestGreen),
+                              const SnackBar(
+                                  content: Text(
+                                      'Password reset! You can now sign in.'),
+                                  backgroundColor: VaultColors.forestGreen),
                             );
                           }
                         }
@@ -371,7 +417,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
   }
 
   Future<void> _handleLogin() async {
-    if (_loginUserCtrl.text.trim().isEmpty || _loginPassCtrl.text.trim().isEmpty) {
+    if (_loginUserCtrl.text.trim().isEmpty ||
+        _loginPassCtrl.text.trim().isEmpty) {
       setState(() => _errorMsg = 'Please enter username/email and password.');
       return;
     }
@@ -391,7 +438,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
       setState(() {
         _loading = false;
         if (res['success'] != true) {
-          _errorMsg = res['message']?.toString() ?? 'Invalid login credentials.';
+          _errorMsg =
+              res['message']?.toString() ?? 'Invalid login credentials.';
         }
       });
     }
@@ -403,12 +451,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
         _studentIdCtrl.text.trim().isEmpty ||
         _studentEmailCtrl.text.trim().isEmpty ||
         _studentPassCtrl.text.trim().isEmpty) {
-      setState(() => _errorMsg = 'Please fill out all required student fields.');
+      setState(
+          () => _errorMsg = 'Please fill out all required student fields.');
       return;
     }
 
     if (_studentPassCtrl.text.trim().length < 8) {
-      setState(() => _errorMsg = 'Password must be at least 8 characters long.');
+      setState(
+          () => _errorMsg = 'Password must be at least 8 characters long.');
       return;
     }
 
@@ -434,12 +484,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
         _otpController.clear();
         setState(() {
           _isOtpStep = true;
-          _successMsg = 'Verification code sent to ${_studentEmailCtrl.text.trim()}. Please enter the 6-digit code from your email.';
+          _successMsg =
+              'Verification code sent to ${_studentEmailCtrl.text.trim()}. Please enter the 6-digit code from your email.';
         });
         _startOtpTimer();
       }
     } on DioException catch (e) {
-      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Could not send verification code.');
+      final msg = extractApiErrorMessage(e.response?.data,
+          fallback: 'Could not send verification code.');
       setState(() => _errorMsg = msg);
     } catch (e) {
       setState(() => _errorMsg = 'Error: $e');
@@ -475,19 +527,25 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
 
       if (res.statusCode == 200 || res.statusCode == 201) {
         final data = res.data as Map<String, dynamic>;
-        final access = data['access'] ?? data['data']?['access'] ?? data['tokens']?['access'];
-        final refresh = data['refresh'] ?? data['data']?['refresh'] ?? data['tokens']?['refresh'];
-        final userData = (data['user'] ?? data['data']?['user']) as Map<String, dynamic>;
+        final access = data['access'] ??
+            data['data']?['access'] ??
+            data['tokens']?['access'];
+        final refresh = data['refresh'] ??
+            data['data']?['refresh'] ??
+            data['tokens']?['refresh'];
+        final userData =
+            (data['user'] ?? data['data']?['user']) as Map<String, dynamic>;
         if (access != null) {
           ref.read(userProvider.notifier).setLoggedInUser(
-            userData,
-            access.toString(),
-            refresh?.toString(),
-          );
+                userData,
+                access.toString(),
+                refresh?.toString(),
+              );
         }
       }
     } on DioException catch (e) {
-      final msg = extractApiErrorMessage(e.response?.data, fallback: 'OTP verification failed.');
+      final msg = extractApiErrorMessage(e.response?.data,
+          fallback: 'OTP verification failed.');
       setState(() => _errorMsg = msg);
     } catch (e) {
       setState(() => _errorMsg = 'Error: $e');
@@ -501,12 +559,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
         _adminLastCtrl.text.trim().isEmpty ||
         _adminEmailCtrl.text.trim().isEmpty ||
         _adminPassCtrl.text.trim().isEmpty) {
-      setState(() => _errorMsg = 'Please fill out all admin registration fields.');
+      setState(
+          () => _errorMsg = 'Please fill out all admin registration fields.');
       return;
     }
 
     if (_adminPassCtrl.text.trim().length < 8) {
-      setState(() => _errorMsg = 'Admin password must be at least 8 characters long.');
+      setState(() =>
+          _errorMsg = 'Admin password must be at least 8 characters long.');
       return;
     }
 
@@ -532,9 +592,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             barrierDismissible: false,
             builder: (ctx) => AlertDialog(
               backgroundColor: VaultColors.creamCard,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              icon: const Icon(Icons.mark_email_read_outlined, size: 48, color: VaultColors.forestGreen),
-              title: const Text('Admin Request Submitted', style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18)),
+              icon: const Icon(Icons.mark_email_read_outlined,
+                  size: 48, color: VaultColors.forestGreen),
+              title: const Text('Admin Request Submitted',
+                  style: TextStyle(
+                      fontFamily: 'serif', fontWeight: FontWeight.bold)),
               content: const Text(
                 'Your admin registration request has been submitted to the super administrator.\n\nYou will be notified and able to sign in once your request is approved in the Admin Hub.',
               ),
@@ -543,7 +607,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                   style: ElevatedButton.styleFrom(
                     backgroundColor: VaultColors.forestGreen,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: () {
                     Navigator.pop(ctx);
@@ -557,7 +622,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
         }
       }
     } on DioException catch (e) {
-      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Admin registration failed.');
+      final msg = extractApiErrorMessage(e.response?.data,
+          fallback: 'Admin registration failed.');
       setState(() => _errorMsg = msg);
     } catch (e) {
       setState(() => _errorMsg = 'Error: $e');
@@ -575,12 +641,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
       appBar: AppBar(
         title: const Text(
           'Student Vault',
-          style: TextStyle(fontFamily: 'serif', fontSize: 24, fontWeight: FontWeight.bold),
+          style: TextStyle(
+              fontFamily: 'serif', fontSize: 24, fontWeight: FontWeight.bold),
         ),
         actions: [
           IconButton(
             tooltip: 'Toggle Theme',
-            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode, color: VaultColors.terracotta),
+            icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode,
+                color: VaultColors.terracotta),
             onPressed: () => ref.read(themeModeProvider.notifier).toggleTheme(),
           ),
         ],
@@ -594,7 +662,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: BorderSide(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+                side: BorderSide(
+                    color: isDark
+                        ? VaultColors.darkBorder
+                        : Colors.black.withValues(alpha: 0.06)),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(28.0),
@@ -607,22 +678,29 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                         color: VaultColors.terracotta.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.school, size: 40, color: VaultColors.terracotta),
+                      child: const Icon(Icons.school,
+                          size: 40, color: VaultColors.terracotta),
                     ),
                     const SizedBox(height: 12),
                     const Text(
                       'Student Vault',
-                      style: TextStyle(fontFamily: 'serif', fontSize: 26, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                          fontFamily: 'serif',
+                          fontSize: 26,
+                          fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 4),
                     const Text(
                       'Access, share & review academic resources',
-                      style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                      style:
+                          TextStyle(color: VaultColors.mutedText, fontSize: 13),
                     ),
                     const SizedBox(height: 20),
                     Container(
                       decoration: BoxDecoration(
-                        color: isDark ? VaultColors.darkCardElevated : VaultColors.softPeach,
+                        color: isDark
+                            ? VaultColors.darkCardElevated
+                            : VaultColors.softPeach,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: TabBar(
@@ -633,8 +711,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                         ),
                         indicatorSize: TabBarIndicatorSize.tab,
                         labelColor: Colors.white,
-                        unselectedLabelColor: isDark ? Colors.white70 : VaultColors.charcoal,
-                        labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        unselectedLabelColor:
+                            isDark ? Colors.white70 : VaultColors.charcoal,
+                        labelStyle: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14),
                         tabs: const [
                           Tab(text: 'Sign In'),
                           Tab(text: 'Register'),
@@ -649,13 +729,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                         decoration: BoxDecoration(
                           color: Colors.red.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                          border: Border.all(
+                              color: Colors.red.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                            const Icon(Icons.error_outline,
+                                color: Colors.red, size: 20),
                             const SizedBox(width: 8),
-                            Expanded(child: Text(_errorMsg!, style: const TextStyle(color: Colors.red, fontSize: 13))),
+                            Expanded(
+                                child: Text(_errorMsg!,
+                                    style: const TextStyle(
+                                        color: Colors.red, fontSize: 13))),
                           ],
                         ),
                       ),
@@ -666,13 +751,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                         decoration: BoxDecoration(
                           color: Colors.green.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+                          border: Border.all(
+                              color: Colors.green.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.check_circle_outline, color: Colors.green, size: 20),
+                            const Icon(Icons.check_circle_outline,
+                                color: Colors.green, size: 20),
                             const SizedBox(width: 8),
-                            Expanded(child: Text(_successMsg!, style: const TextStyle(color: Colors.green, fontSize: 13))),
+                            Expanded(
+                                child: Text(_successMsg!,
+                                    style: const TextStyle(
+                                        color: Colors.green, fontSize: 13))),
                           ],
                         ),
                       ),
@@ -717,8 +807,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             labelText: 'Password',
             prefixIcon: const Icon(Icons.lock_outline),
             suffixIcon: IconButton(
-              icon: Icon(_obscureLoginPass ? Icons.visibility_off : Icons.visibility),
-              onPressed: () => setState(() => _obscureLoginPass = !_obscureLoginPass),
+              icon: Icon(
+                  _obscureLoginPass ? Icons.visibility_off : Icons.visibility),
+              onPressed: () =>
+                  setState(() => _obscureLoginPass = !_obscureLoginPass),
             ),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
           ),
@@ -729,19 +821,26 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             backgroundColor: VaultColors.terracotta,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
           onPressed: _loading ? null : _handleLogin,
           child: _loading
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-              : const Text('Sign In to Vault', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                      color: Colors.white, strokeWidth: 2))
+              : const Text('Sign In to Vault',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
         ),
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: _showForgotPasswordDialog,
-            child: const Text('Forgot Password?', style: TextStyle(color: VaultColors.terracotta, fontSize: 13)),
+            child: const Text('Forgot Password?',
+                style: TextStyle(color: VaultColors.terracotta, fontSize: 13)),
           ),
         ),
       ],
@@ -824,7 +923,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                   controller: _studentFirstCtrl,
                   decoration: InputDecoration(
                     labelText: 'First Name *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ),
@@ -834,7 +934,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                   controller: _studentLastCtrl,
                   decoration: InputDecoration(
                     labelText: 'Last Name *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ),
@@ -848,7 +949,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             decoration: InputDecoration(
               labelText: 'Department *',
               prefixIcon: const Icon(Icons.school_outlined),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
             items: kAvailableDepartments.map((dept) {
               return DropdownMenuItem<String>(
@@ -863,12 +965,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                         width: 18,
                         height: 18,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.school, size: 16),
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.school, size: 16),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Flexible(
-                      child: Text(dept == 'IT' ? 'IT (Information Technology)' : dept, overflow: TextOverflow.ellipsis),
+                      child: Text(
+                          dept == 'IT' ? 'IT (Information Technology)' : dept,
+                          overflow: TextOverflow.ellipsis),
                     ),
                   ],
                 ),
@@ -886,7 +991,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             decoration: InputDecoration(
               labelText: 'Semester *',
               prefixIcon: const Icon(Icons.calendar_today_outlined),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
             items: kAvailableSemesters.map((sem) {
               return DropdownMenuItem<String>(
@@ -903,7 +1009,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             controller: _studentIdCtrl,
             decoration: InputDecoration(
               labelText: 'Student ID *',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
           const SizedBox(height: 10),
@@ -913,7 +1020,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             decoration: InputDecoration(
               labelText: 'University Email *',
               prefixIcon: const Icon(Icons.email_outlined),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
           const SizedBox(height: 10),
@@ -924,10 +1032,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
               labelText: 'Password (min 8 chars) *',
               prefixIcon: const Icon(Icons.lock_outline),
               suffixIcon: IconButton(
-                icon: Icon(_obscureStudentPass ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _obscureStudentPass = !_obscureStudentPass),
+                icon: Icon(_obscureStudentPass
+                    ? Icons.visibility_off
+                    : Icons.visibility),
+                onPressed: () =>
+                    setState(() => _obscureStudentPass = !_obscureStudentPass),
               ),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
           const SizedBox(height: 14),
@@ -936,12 +1048,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
               backgroundColor: VaultColors.terracotta,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: _loading ? null : _handleSendStudentOtp,
             child: _loading
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Text('Send 6-Digit OTP', style: TextStyle(fontWeight: FontWeight.bold)),
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2))
+                : const Text('Send 6-Digit OTP',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -953,7 +1071,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Icon(Icons.mark_email_unread_outlined, size: 50, color: VaultColors.terracotta),
+        const Icon(Icons.mark_email_unread_outlined,
+            size: 50, color: VaultColors.terracotta),
         const SizedBox(height: 8),
         Text(
           'Enter the 6-digit code sent to ${_studentEmailCtrl.text.trim()}',
@@ -966,7 +1085,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
           keyboardType: TextInputType.number,
           maxLength: 6,
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 24, letterSpacing: 8, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+              fontSize: 24, letterSpacing: 8, fontWeight: FontWeight.bold),
           decoration: InputDecoration(
             counterText: '',
             hintText: '••••••',
@@ -977,12 +1097,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.timer_outlined, size: 16, color: VaultColors.terracotta),
+            const Icon(Icons.timer_outlined,
+                size: 16, color: VaultColors.terracotta),
             const SizedBox(width: 6),
             Text(
-              _otpRemainingSeconds > 0 ? 'Expires in $_otpRemainingSeconds s' : 'OTP Expired',
+              _otpRemainingSeconds > 0
+                  ? 'Expires in $_otpRemainingSeconds s'
+                  : 'OTP Expired',
               style: TextStyle(
-                color: _otpRemainingSeconds > 0 ? VaultColors.terracotta : Colors.red,
+                color: _otpRemainingSeconds > 0
+                    ? VaultColors.terracotta
+                    : Colors.red,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -994,12 +1119,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             backgroundColor: VaultColors.terracotta,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           onPressed: _loading ? null : _handleVerifyOtpAndRegister,
           child: _loading
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-              : const Text('Verify & Register', style: TextStyle(fontWeight: FontWeight.bold)),
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                      color: Colors.white, strokeWidth: 2))
+              : const Text('Verify & Register',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
         ),
         const SizedBox(height: 8),
         Row(
@@ -1015,12 +1146,17 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                         _errorMsg = null;
                       });
                     },
-              child: const Text('← Edit Details', style: TextStyle(fontSize: 12)),
+              child:
+                  const Text('← Edit Details', style: TextStyle(fontSize: 12)),
             ),
             TextButton(
-              onPressed: (_otpRemainingSeconds == 0 && !_loading) ? _handleSendStudentOtp : null,
+              onPressed: (_otpRemainingSeconds == 0 && !_loading)
+                  ? _handleSendStudentOtp
+                  : null,
               child: Text(
-                _otpRemainingSeconds == 0 ? 'Resend Code' : 'Wait ($_otpRemainingSeconds s)',
+                _otpRemainingSeconds == 0
+                    ? 'Resend Code'
+                    : 'Wait ($_otpRemainingSeconds s)',
                 style: const TextStyle(fontSize: 12),
               ),
             ),
@@ -1042,7 +1178,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                   controller: _adminFirstCtrl,
                   decoration: InputDecoration(
                     labelText: 'First Name *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ),
@@ -1052,7 +1189,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                   controller: _adminLastCtrl,
                   decoration: InputDecoration(
                     labelText: 'Last Name *',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ),
@@ -1065,7 +1203,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
             decoration: InputDecoration(
               labelText: 'Admin Email *',
               prefixIcon: const Icon(Icons.email_outlined),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
           const SizedBox(height: 10),
@@ -1076,10 +1215,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
               labelText: 'Password (min 8 chars) *',
               prefixIcon: const Icon(Icons.lock_outline),
               suffixIcon: IconButton(
-                icon: Icon(_obscureAdminPass ? Icons.visibility_off : Icons.visibility),
-                onPressed: () => setState(() => _obscureAdminPass = !_obscureAdminPass),
+                icon: Icon(_obscureAdminPass
+                    ? Icons.visibility_off
+                    : Icons.visibility),
+                onPressed: () =>
+                    setState(() => _obscureAdminPass = !_obscureAdminPass),
               ),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
             ),
           ),
           const SizedBox(height: 16),
@@ -1088,12 +1231,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
               backgroundColor: VaultColors.forestGreen,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: _loading ? null : _handleRegisterAdmin,
             child: _loading
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Text('Submit Admin Request', style: TextStyle(fontWeight: FontWeight.bold)),
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2))
+                : const Text('Submit Admin Request',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -1145,10 +1294,12 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getStringList('vault_bookmarks') ?? [];
-      _bookmarkedIds.addAll(saved.map((e) => int.tryParse(e) ?? 0).where((e) => e != 0));
+      _bookmarkedIds
+          .addAll(saved.map((e) => int.tryParse(e) ?? 0).where((e) => e != 0));
 
       final downloaded = prefs.getStringList('vault_downloaded_ids') ?? [];
-      _downloadedIds.addAll(downloaded.map((e) => int.tryParse(e) ?? 0).where((e) => e != 0));
+      _downloadedIds.addAll(
+          downloaded.map((e) => int.tryParse(e) ?? 0).where((e) => e != 0));
       _myDownloadsCount = _downloadedIds.isNotEmpty
           ? _downloadedIds.length
           : (prefs.getInt('vault_download_count') ?? 0);
@@ -1166,7 +1317,8 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     });
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList('vault_bookmarks', _bookmarkedIds.map((e) => e.toString()).toList());
+      await prefs.setStringList(
+          'vault_bookmarks', _bookmarkedIds.map((e) => e.toString()).toList());
     } catch (_) {}
   }
 
@@ -1205,7 +1357,8 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       _loadingResources = true;
       _fetchError = null;
     });
-    final bool isUnfiltered = (search == null || search.trim().isEmpty) && (type == null || type == 'all');
+    final bool isUnfiltered = (search == null || search.trim().isEmpty) &&
+        (type == null || type == 'all');
     try {
       final dio = ref.read(dioProvider);
       final params = <String, dynamic>{};
@@ -1243,7 +1396,8 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         await _refreshAllResourcesSnapshot();
       }
     } on DioException catch (e) {
-      _fetchError = extractApiErrorMessage(e.response?.data, fallback: 'Unable to load resources. Please try again.');
+      _fetchError = extractApiErrorMessage(e.response?.data,
+          fallback: 'Unable to load resources. Please try again.');
     } catch (_) {
       _fetchError = 'Unable to connect to the server.';
     }
@@ -1274,15 +1428,19 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       if (_allResources.isEmpty) {
         await _refreshAllResourcesSnapshot();
       }
-      final searchCtx = await ref.read(aiRepositoryProvider).fetchSearchContext();
+      final searchCtx =
+          await ref.read(aiRepositoryProvider).fetchSearchContext();
       final filteredCtx = type == 'all'
           ? searchCtx
-          : searchCtx.where((item) => item['resource_type']?.toString() == type).toList();
+          : searchCtx
+              .where((item) => item['resource_type']?.toString() == type)
+              .toList();
       final matches = await ref.read(vaultAiServiceProvider).semanticSearch(
             query: query,
             catalogItems: filteredCtx.isNotEmpty ? filteredCtx : searchCtx,
           );
-      final sortedMatches = List.of(matches)..sort((a, b) => b.score.compareTo(a.score));
+      final sortedMatches = List.of(matches)
+        ..sort((a, b) => b.score.compareTo(a.score));
 
       final baseList = _allResources.isNotEmpty ? _allResources : _resources;
       final byId = <int, Map<String, dynamic>>{};
@@ -1361,7 +1519,9 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
               _downloadedIds.map((e) => e.toString()).toList(),
             );
           }
-          setState(() => _myDownloadsCount = _downloadedIds.isNotEmpty ? _downloadedIds.length : (_myDownloadsCount + 1));
+          setState(() => _myDownloadsCount = _downloadedIds.isNotEmpty
+              ? _downloadedIds.length
+              : (_myDownloadsCount + 1));
           final prefs = await SharedPreferences.getInstance();
           await prefs.setInt('vault_download_count', _myDownloadsCount);
         },
@@ -1388,7 +1548,8 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final workspaceResources = _allResources.isNotEmpty ? _allResources : _resources;
+    final workspaceResources =
+        _allResources.isNotEmpty ? _allResources : _resources;
 
     final pages = [
       // 01 / Student Vault (Home Dashboard)
@@ -1505,7 +1666,9 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
             ),
           ],
           border: Border.all(
-            color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05),
+            color: isDark
+                ? VaultColors.darkBorder
+                : Colors.black.withValues(alpha: 0.05),
           ),
         ),
         child: Row(
@@ -1532,7 +1695,9 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
-              ? (isDark ? VaultColors.terracotta.withValues(alpha: 0.25) : VaultColors.terracottaSoft)
+              ? (isDark
+                  ? VaultColors.terracotta.withValues(alpha: 0.25)
+                  : VaultColors.terracottaSoft)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
@@ -1543,7 +1708,9 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
               icon,
               color: isSelected
                   ? VaultColors.terracotta
-                  : (isDark ? Colors.white60 : VaultColors.charcoal.withValues(alpha: 0.6)),
+                  : (isDark
+                      ? Colors.white60
+                      : VaultColors.charcoal.withValues(alpha: 0.6)),
               size: 22,
             ),
             if (isSelected) ...[
@@ -1640,11 +1807,16 @@ class VaultHomeScreen extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(7),
                         decoration: BoxDecoration(
-                          color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
+                          color: isDark
+                              ? VaultColors.darkCard
+                              : VaultColors.softPeach,
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.25)),
+                          border: Border.all(
+                              color: VaultColors.terracotta
+                                  .withValues(alpha: 0.25)),
                         ),
-                        child: const Icon(Icons.support_agent_rounded, size: 18, color: VaultColors.terracotta),
+                        child: const Icon(Icons.support_agent_rounded,
+                            size: 18, color: VaultColors.terracotta),
                       ),
                     ),
                   ),
@@ -1662,7 +1834,8 @@ class VaultHomeScreen extends StatelessWidget {
                       onTap: onOpenAIHubTap,
                       borderRadius: BorderRadius.circular(18),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 7),
                         decoration: BoxDecoration(
                           color: VaultColors.terracotta,
                           borderRadius: BorderRadius.circular(18),
@@ -1670,9 +1843,14 @@ class VaultHomeScreen extends StatelessWidget {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.auto_awesome_rounded, size: 15, color: Colors.white),
+                            Icon(Icons.auto_awesome_rounded,
+                                size: 15, color: Colors.white),
                             SizedBox(width: 4),
-                            Text('AI Hub', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
+                            Text('AI Hub',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white)),
                           ],
                         ),
                       ),
@@ -1686,14 +1864,19 @@ class VaultHomeScreen extends StatelessWidget {
                   child: Container(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: VaultColors.terracotta, width: 2),
+                      border:
+                          Border.all(color: VaultColors.terracotta, width: 2),
                     ),
                     child: CircleAvatar(
                       radius: 20,
                       backgroundColor: VaultColors.softPeach,
                       child: Text(
-                        user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                        style: const TextStyle(color: VaultColors.terracotta, fontWeight: FontWeight.bold),
+                        user.firstName.isNotEmpty
+                            ? user.firstName[0].toUpperCase()
+                            : 'U',
+                        style: const TextStyle(
+                            color: VaultColors.terracotta,
+                            fontWeight: FontWeight.bold),
                       ),
                     ),
                   ),
@@ -1708,17 +1891,23 @@ class VaultHomeScreen extends StatelessWidget {
             decoration: BoxDecoration(
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.07)),
+              border: Border.all(
+                  color: isDark
+                      ? VaultColors.darkBorder
+                      : Colors.black.withValues(alpha: 0.07)),
             ),
             child: TextField(
               onSubmitted: onSearchSubmit,
               textInputAction: TextInputAction.search,
               decoration: const InputDecoration(
                 hintText: 'Search for notes...',
-                hintStyle: TextStyle(color: VaultColors.mutedText, fontSize: 14),
-                prefixIcon: Icon(Icons.search_rounded, color: VaultColors.mutedText),
+                hintStyle:
+                    TextStyle(color: VaultColors.mutedText, fontSize: 14),
+                prefixIcon:
+                    Icon(Icons.search_rounded, color: VaultColors.mutedText),
                 border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                contentPadding:
+                    EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               ),
             ),
           ),
@@ -1740,7 +1929,8 @@ class VaultHomeScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
-                            color: VaultColors.terracotta.withValues(alpha: 0.25),
+                            color:
+                                VaultColors.terracotta.withValues(alpha: 0.25),
                             blurRadius: 14,
                             offset: const Offset(0, 4),
                           ),
@@ -1754,15 +1944,22 @@ class VaultHomeScreen extends StatelessWidget {
                             children: [
                               Text(
                                 'My Downloads',
-                                style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
+                                style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500),
                               ),
-                              Icon(Icons.arrow_forward_rounded, color: Colors.white70, size: 16),
+                              Icon(Icons.arrow_forward_rounded,
+                                  color: Colors.white70, size: 16),
                             ],
                           ),
                           const SizedBox(height: 6),
                           Text(
                             '$downloadsCount',
-                            style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 32,
+                                fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -1781,10 +1978,14 @@ class VaultHomeScreen extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
-                        color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
+                        color: isDark
+                            ? VaultColors.darkCard
+                            : VaultColors.softPeach,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05),
+                          color: isDark
+                              ? VaultColors.darkBorder
+                              : Colors.black.withValues(alpha: 0.05),
                         ),
                       ),
                       child: Column(
@@ -1796,13 +1997,19 @@ class VaultHomeScreen extends StatelessWidget {
                               Text(
                                 'Global Vault',
                                 style: TextStyle(
-                                  color: isDark ? Colors.white70 : VaultColors.charcoal.withValues(alpha: 0.7),
+                                  color: isDark
+                                      ? Colors.white70
+                                      : VaultColors.charcoal
+                                          .withValues(alpha: 0.7),
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                               Icon(Icons.arrow_forward_rounded,
-                                  color: isDark ? Colors.white70 : VaultColors.charcoal.withValues(alpha: 0.7),
+                                  color: isDark
+                                      ? Colors.white70
+                                      : VaultColors.charcoal
+                                          .withValues(alpha: 0.7),
                                   size: 16),
                             ],
                           ),
@@ -1810,7 +2017,8 @@ class VaultHomeScreen extends StatelessWidget {
                           Text(
                             totalCountStr,
                             style: TextStyle(
-                              color: isDark ? Colors.white : VaultColors.charcoal,
+                              color:
+                                  isDark ? Colors.white : VaultColors.charcoal,
                               fontSize: 30,
                               fontWeight: FontWeight.bold,
                             ),
@@ -1831,7 +2039,8 @@ class VaultHomeScreen extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
               decoration: BoxDecoration(
-                color: isDark ? VaultColors.darkCard : VaultColors.terracottaSoft,
+                color:
+                    isDark ? VaultColors.darkCard : VaultColors.terracottaSoft,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: VaultColors.terracotta.withValues(alpha: 0.3),
@@ -1840,7 +2049,8 @@ class VaultHomeScreen extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  const Icon(Icons.file_upload_outlined, color: VaultColors.terracotta, size: 28),
+                  const Icon(Icons.file_upload_outlined,
+                      color: VaultColors.terracotta, size: 28),
                   const SizedBox(height: 6),
                   Text(
                     'Upload Note',
@@ -1920,7 +2130,8 @@ class VaultHomeScreen extends StatelessWidget {
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) => Container(
                         color: fallbackColor.withValues(alpha: 0.15),
-                        child: Icon(fallbackIcon, size: size * 0.5, color: fallbackColor),
+                        child: Icon(fallbackIcon,
+                            size: size * 0.5, color: fallbackColor),
                       ),
                     ),
                   ),
@@ -1937,10 +2148,14 @@ class VaultHomeScreen extends StatelessWidget {
                       height: isNarrowMobile ? 140 : 165,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: isDark ? VaultColors.darkCard : VaultColors.lightBlue,
+                        color: isDark
+                            ? VaultColors.darkCard
+                            : VaultColors.lightBlue,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: isDark ? VaultColors.darkBorder : Colors.blue.withValues(alpha: 0.18),
+                          color: isDark
+                              ? VaultColors.darkBorder
+                              : Colors.blue.withValues(alpha: 0.18),
                         ),
                         boxShadow: [
                           BoxShadow(
@@ -1957,13 +2172,15 @@ class VaultHomeScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 5),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.9),
                                   borderRadius: BorderRadius.circular(10),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.04),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.04),
                                       blurRadius: 4,
                                       offset: const Offset(0, 2),
                                     ),
@@ -1972,9 +2189,14 @@ class VaultHomeScreen extends StatelessWidget {
                                 child: const Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.code_rounded, size: 15, color: Colors.blueAccent),
+                                    Icon(Icons.code_rounded,
+                                        size: 15, color: Colors.blueAccent),
                                     SizedBox(width: 4),
-                                    Text('Algorithms & Code', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.blueGrey)),
+                                    Text('Algorithms & Code',
+                                        style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.blueGrey)),
                                   ],
                                 ),
                               ),
@@ -1991,7 +2213,8 @@ class VaultHomeScreen extends StatelessWidget {
                           Text(
                             'Computer Science',
                             style: TextStyle(
-                              color: isDark ? Colors.white : VaultColors.charcoal,
+                              color:
+                                  isDark ? Colors.white : VaultColors.charcoal,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                               height: 1.2,
@@ -2029,7 +2252,8 @@ class VaultHomeScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
-                            color: VaultColors.terracotta.withValues(alpha: 0.35),
+                            color:
+                                VaultColors.terracotta.withValues(alpha: 0.35),
                             blurRadius: 14,
                             offset: const Offset(0, 5),
                           ),
@@ -2042,7 +2266,8 @@ class VaultHomeScreen extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 5),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.22),
                                   borderRadius: BorderRadius.circular(10),
@@ -2050,9 +2275,14 @@ class VaultHomeScreen extends StatelessWidget {
                                 child: const Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
+                                    Icon(Icons.auto_awesome_rounded,
+                                        size: 14, color: Colors.white),
                                     SizedBox(width: 4),
-                                    Text('ML & Neural Systems', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white)),
+                                    Text('ML & Neural Systems',
+                                        style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white)),
                                   ],
                                 ),
                               ),
@@ -2101,12 +2331,17 @@ class VaultHomeScreen extends StatelessWidget {
                     onTap: () => onCategoryTap('IT'),
                     child: Container(
                       height: fullWidth ? 94 : (isNarrowMobile ? 140 : 165),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
-                        color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
+                        color: isDark
+                            ? VaultColors.darkCard
+                            : VaultColors.softPeach,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06),
+                          color: isDark
+                              ? VaultColors.darkBorder
+                              : Colors.black.withValues(alpha: 0.06),
                         ),
                         boxShadow: [
                           BoxShadow(
@@ -2128,7 +2363,8 @@ class VaultHomeScreen extends StatelessWidget {
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
                                       Row(
@@ -2136,42 +2372,63 @@ class VaultHomeScreen extends StatelessWidget {
                                           Text(
                                             'IT',
                                             style: TextStyle(
-                                              color: isDark ? Colors.white : VaultColors.charcoal,
+                                              color: isDark
+                                                  ? Colors.white
+                                                  : VaultColors.charcoal,
                                               fontSize: 16,
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
                                           const SizedBox(width: 8),
                                           Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 7, vertical: 2.5),
                                             decoration: BoxDecoration(
-                                              color: VaultColors.forestGreen.withValues(alpha: 0.14),
-                                              borderRadius: BorderRadius.circular(6),
+                                              color: VaultColors.forestGreen
+                                                  .withValues(alpha: 0.14),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
                                             ),
-                                            child: const Text('Cloud & Networks', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: VaultColors.forestGreen)),
+                                            child: const Text(
+                                                'Cloud & Networks',
+                                                style: TextStyle(
+                                                    fontSize: 9,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: VaultColors
+                                                        .forestGreen)),
                                           ),
                                         ],
                                       ),
                                       const SizedBox(height: 3),
                                       const Text(
                                         'Information Technology',
-                                        style: TextStyle(color: VaultColors.mutedText, fontSize: 12),
+                                        style: TextStyle(
+                                            color: VaultColors.mutedText,
+                                            fontSize: 12),
                                       ),
                                     ],
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
-                                    color: VaultColors.forestGreen.withValues(alpha: 0.15),
+                                    color: VaultColors.forestGreen
+                                        .withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: const Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text('Explore', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: VaultColors.forestGreen)),
+                                      Text('Explore',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                              color: VaultColors.forestGreen)),
                                       SizedBox(width: 4),
-                                      Icon(Icons.arrow_forward_rounded, size: 14, color: VaultColors.forestGreen),
+                                      Icon(Icons.arrow_forward_rounded,
+                                          size: 14,
+                                          color: VaultColors.forestGreen),
                                     ],
                                   ),
                                 ),
@@ -2184,23 +2441,33 @@ class VaultHomeScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 5),
                                       decoration: BoxDecoration(
-                                        color: VaultColors.forestGreen.withValues(alpha: 0.15),
+                                        color: VaultColors.forestGreen
+                                            .withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(10),
                                       ),
                                       child: const Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
-                                          Icon(Icons.cloud_sync_rounded, size: 15, color: VaultColors.forestGreen),
+                                          Icon(Icons.cloud_sync_rounded,
+                                              size: 15,
+                                              color: VaultColors.forestGreen),
                                           SizedBox(width: 4),
-                                          Text('Cloud & Networks', style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: VaultColors.forestGreen)),
+                                          Text('Cloud & Networks',
+                                              style: TextStyle(
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.bold,
+                                                  color:
+                                                      VaultColors.forestGreen)),
                                         ],
                                       ),
                                     ),
                                     const Spacer(),
                                     buildDeptLogoBadge(
-                                      assetPath: 'assets/images/it_dept_logo.jpg',
+                                      assetPath:
+                                          'assets/images/it_dept_logo.jpg',
                                       fallbackIcon: Icons.cloud_sync_rounded,
                                       fallbackColor: VaultColors.forestGreen,
                                       size: logoSize,
@@ -2211,7 +2478,9 @@ class VaultHomeScreen extends StatelessWidget {
                                 Text(
                                   'IT',
                                   style: TextStyle(
-                                    color: isDark ? Colors.white : VaultColors.charcoal,
+                                    color: isDark
+                                        ? Colors.white
+                                        : VaultColors.charcoal,
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -2219,7 +2488,10 @@ class VaultHomeScreen extends StatelessWidget {
                                 const SizedBox(height: 2),
                                 const Text(
                                   'Information Technology',
-                                  style: TextStyle(color: VaultColors.mutedText, fontSize: 11, fontWeight: FontWeight.w500),
+                                  style: TextStyle(
+                                      color: VaultColors.mutedText,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -2296,17 +2568,27 @@ class VaultHomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (loading)
-            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: VaultColors.terracotta)))
+            const Center(
+                child: Padding(
+                    padding: EdgeInsets.all(20),
+                    child: CircularProgressIndicator(
+                        color: VaultColors.terracotta)))
           else if (resources.isEmpty)
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05)),
+                border: Border.all(
+                    color: isDark
+                        ? VaultColors.darkBorder
+                        : Colors.black.withValues(alpha: 0.05)),
               ),
               child: const Center(
-                child: Text('No notes published yet. Tap "Upload Note" above to share!', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                child: Text(
+                    'No notes published yet. Tap "Upload Note" above to share!',
+                    style:
+                        TextStyle(color: VaultColors.mutedText, fontSize: 13)),
               ),
             )
           else
@@ -2314,7 +2596,8 @@ class VaultHomeScreen extends StatelessWidget {
               final note = item as Map<String, dynamic>;
               final title = note['title']?.toString() ?? 'Study Note';
               final course = note['course_code']?.toString() ?? 'GEN101';
-              final rating = (note['average_rating'] as num?)?.toDouble() ?? 5.0;
+              final rating =
+                  (note['average_rating'] as num?)?.toDouble() ?? 5.0;
               final dls = (note['download_count'] as num?)?.toInt() ?? 0;
 
               return Container(
@@ -2322,40 +2605,61 @@ class VaultHomeScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.05)),
+                  border: Border.all(
+                      color: isDark
+                          ? VaultColors.darkBorder
+                          : Colors.black.withValues(alpha: 0.05)),
                 ),
                 child: Material(
                   color: Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: isDark ? VaultColors.darkCardElevated : VaultColors.softPeach,
-                      borderRadius: BorderRadius.circular(10),
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? VaultColors.darkCardElevated
+                            : VaultColors.softPeach,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.picture_as_pdf_outlined,
+                          color: VaultColors.terracotta, size: 22),
                     ),
-                    child: const Icon(Icons.picture_as_pdf_outlined, color: VaultColors.terracotta, size: 22),
+                    title: Text(title,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 14),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis),
+                    subtitle: Row(
+                      children: [
+                        Text(course,
+                            style: const TextStyle(
+                                color: VaultColors.mutedText,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500)),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.star,
+                            size: 12, color: VaultColors.amberOrange),
+                        const SizedBox(width: 2),
+                        Text(rating.toStringAsFixed(1),
+                            style: const TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.bold)),
+                        const SizedBox(width: 8),
+                        Text('$dls downloads',
+                            style: const TextStyle(
+                                fontSize: 11, color: VaultColors.forestGreen)),
+                        const SizedBox(width: 6),
+                        _buildTrustBadgeChip(note['trust_badge']?.toString()),
+                      ],
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded,
+                        color: VaultColors.mutedText),
+                    onTap: () => onNoteTap(note),
                   ),
-                  title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Row(
-                    children: [
-                      Text(course, style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500)),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.star, size: 12, color: VaultColors.amberOrange),
-                      const SizedBox(width: 2),
-                      Text(rating.toStringAsFixed(1), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                      const SizedBox(width: 8),
-                      Text('$dls downloads', style: const TextStyle(fontSize: 11, color: VaultColors.forestGreen)),
-                      const SizedBox(width: 6),
-                      _buildTrustBadgeChip(note['trust_badge']?.toString()),
-                    ],
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded, color: VaultColors.mutedText),
-                  onTap: () => onNoteTap(note),
                 ),
-              ),
-            );
+              );
             }),
         ],
       ),
@@ -2484,19 +2788,26 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                 decoration: BoxDecoration(
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.07)),
+                  border: Border.all(
+                      color: isDark
+                          ? VaultColors.darkBorder
+                          : Colors.black.withValues(alpha: 0.07)),
                 ),
                 child: TextField(
                   controller: _searchCtrl,
-                  onSubmitted: (q) => widget.onFilterChanged(q.trim(), _selectedType),
+                  onSubmitted: (q) =>
+                      widget.onFilterChanged(q.trim(), _selectedType),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
                     hintText: 'Search by course, code, or topic...',
-                    hintStyle: const TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                    hintStyle: const TextStyle(
+                        color: VaultColors.mutedText, fontSize: 13),
                     prefixIcon: IconButton(
-                      icon: const Icon(Icons.search_rounded, color: VaultColors.mutedText),
+                      icon: const Icon(Icons.search_rounded,
+                          color: VaultColors.mutedText),
                       tooltip: 'Search',
-                      onPressed: () => widget.onFilterChanged(_searchCtrl.text.trim(), _selectedType),
+                      onPressed: () => widget.onFilterChanged(
+                          _searchCtrl.text.trim(), _selectedType),
                     ),
                     suffixIcon: _searchCtrl.text.isNotEmpty
                         ? IconButton(
@@ -2510,7 +2821,8 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           )
                         : null,
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 12),
                   ),
                 ),
               ),
@@ -2529,21 +2841,25 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         ('unverified', 'Unverified'),
                       ]) ...[
                         ChoiceChip(
-                          label: Text(entry.$2, style: const TextStyle(fontSize: 11)),
+                          label: Text(entry.$2,
+                              style: const TextStyle(fontSize: 11)),
                           selected: widget.initialTrustBadge == entry.$1,
                           onSelected: (selected) {
                             if (selected) {
-                              widget.onTrustFilterChanged!(entry.$1, widget.sortByTrusted);
+                              widget.onTrustFilterChanged!(
+                                  entry.$1, widget.sortByTrusted);
                             }
                           },
                         ),
                         const SizedBox(width: 6),
                       ],
                       FilterChip(
-                        label: const Text('Most trusted', style: TextStyle(fontSize: 11)),
+                        label: const Text('Most trusted',
+                            style: TextStyle(fontSize: 11)),
                         selected: widget.sortByTrusted,
                         onSelected: (selected) {
-                          widget.onTrustFilterChanged!(widget.initialTrustBadge, selected);
+                          widget.onTrustFilterChanged!(
+                              widget.initialTrustBadge, selected);
                         },
                       ),
                     ],
@@ -2557,9 +2873,11 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                   child: Row(
                     children: [
                       ChoiceChip(
-                        label: const Text('Keyword Search', style: TextStyle(fontSize: 12)),
+                        label: const Text('Keyword Search',
+                            style: TextStyle(fontSize: 12)),
                         selected: !widget.aiSearchMode,
-                        selectedColor: VaultColors.terracotta.withValues(alpha: 0.18),
+                        selectedColor:
+                            VaultColors.terracotta.withValues(alpha: 0.18),
                         onSelected: (selected) {
                           if (selected && widget.aiSearchMode) {
                             widget.onAISearchModeChanged!(false);
@@ -2571,14 +2889,18 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         avatar: Icon(
                           Icons.auto_awesome_rounded,
                           size: 15,
-                          color: widget.aiSearchMode ? Colors.white : VaultColors.terracotta,
+                          color: widget.aiSearchMode
+                              ? Colors.white
+                              : VaultColors.terracotta,
                         ),
                         label: Text(
                           'AI Smart Search',
                           style: TextStyle(
                             fontSize: 12,
                             color: widget.aiSearchMode ? Colors.white : null,
-                            fontWeight: widget.aiSearchMode ? FontWeight.bold : FontWeight.w500,
+                            fontWeight: widget.aiSearchMode
+                                ? FontWeight.bold
+                                : FontWeight.w500,
                           ),
                         ),
                         selected: widget.aiSearchMode,
@@ -2620,7 +2942,9 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
         // List of Note Cards
         Expanded(
           child: widget.loading
-              ? const Center(child: CircularProgressIndicator(color: VaultColors.terracotta))
+              ? const Center(
+                  child:
+                      CircularProgressIndicator(color: VaultColors.terracotta))
               : widget.errorMessage != null && widget.resources.isEmpty
                   ? Center(
                       child: Padding(
@@ -2628,12 +2952,15 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.cloud_off_rounded, size: 56, color: Colors.red.withValues(alpha: 0.7)),
+                            Icon(Icons.cloud_off_rounded,
+                                size: 56,
+                                color: Colors.red.withValues(alpha: 0.7)),
                             const SizedBox(height: 12),
                             Text(
                               widget.errorMessage!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 15),
                             ),
                             const SizedBox(height: 12),
                             ElevatedButton.icon(
@@ -2641,7 +2968,8 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                                 backgroundColor: VaultColors.terracotta,
                                 foregroundColor: Colors.white,
                               ),
-                              onPressed: () => widget.onFilterChanged(_searchCtrl.text.trim(), _selectedType),
+                              onPressed: () => widget.onFilterChanged(
+                                  _searchCtrl.text.trim(), _selectedType),
                               icon: const Icon(Icons.refresh_rounded, size: 18),
                               label: const Text('Retry'),
                             ),
@@ -2654,11 +2982,21 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.search_off_rounded, size: 60, color: VaultColors.mutedText.withValues(alpha: 0.5)),
+                              Icon(Icons.search_off_rounded,
+                                  size: 60,
+                                  color: VaultColors.mutedText
+                                      .withValues(alpha: 0.5)),
                               const SizedBox(height: 12),
-                              const Text('No study materials found.', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                              const Text('No study materials found.',
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16)),
                               const SizedBox(height: 4),
-                              const Text('Try adjusting your search terms or category.', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                              const Text(
+                                  'Try adjusting your search terms or category.',
+                                  style: TextStyle(
+                                      color: VaultColors.mutedText,
+                                      fontSize: 13)),
                             ],
                           ),
                         )
@@ -2666,7 +3004,8 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                           itemCount: widget.resources.length,
                           itemBuilder: (ctx, i) {
-                            final item = widget.resources[i] as Map<String, dynamic>;
+                            final item =
+                                widget.resources[i] as Map<String, dynamic>;
                             return _buildNoteFeedCard(item, isDark);
                           },
                         ),
@@ -2706,8 +3045,12 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
     final resId = (item['id'] as num?)?.toInt();
     final aiReason = resId != null ? widget.aiSearchReasons[resId] : null;
     final title = item['title']?.toString() ?? 'Study Notes';
-    final courseCode = item['course_code']?.toString() ?? item['subject_code']?.toString() ?? 'CS101';
-    final uploaderName = item['uploader_name']?.toString() ?? item['uploader_username']?.toString() ?? 'Student';
+    final courseCode = item['course_code']?.toString() ??
+        item['subject_code']?.toString() ??
+        'CS101';
+    final uploaderName = item['uploader_name']?.toString() ??
+        item['uploader_username']?.toString() ??
+        'Student';
     final rating = (item['average_rating'] as num?)?.toDouble() ?? 5.0;
     final downloadCount = (item['download_count'] as num?)?.toInt() ?? 0;
 
@@ -2716,7 +3059,10 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
       decoration: BoxDecoration(
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+        border: Border.all(
+            color: isDark
+                ? VaultColors.darkBorder
+                : Colors.black.withValues(alpha: 0.06)),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
@@ -2732,22 +3078,38 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                 height: 72,
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: isDark ? VaultColors.darkCardElevated : VaultColors.softPeach,
+                  color: isDark
+                      ? VaultColors.darkCardElevated
+                      : VaultColors.softPeach,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+                  border:
+                      Border.all(color: Colors.black.withValues(alpha: 0.05)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(height: 4, width: 28, color: VaultColors.terracotta.withValues(alpha: 0.6)),
+                    Container(
+                        height: 4,
+                        width: 28,
+                        color: VaultColors.terracotta.withValues(alpha: 0.6)),
                     const SizedBox(height: 4),
-                    Container(height: 2, width: 40, color: VaultColors.mutedText.withValues(alpha: 0.4)),
+                    Container(
+                        height: 2,
+                        width: 40,
+                        color: VaultColors.mutedText.withValues(alpha: 0.4)),
                     const SizedBox(height: 3),
-                    Container(height: 2, width: 34, color: VaultColors.mutedText.withValues(alpha: 0.4)),
+                    Container(
+                        height: 2,
+                        width: 34,
+                        color: VaultColors.mutedText.withValues(alpha: 0.4)),
                     const SizedBox(height: 3),
-                    Container(height: 2, width: 38, color: VaultColors.mutedText.withValues(alpha: 0.4)),
+                    Container(
+                        height: 2,
+                        width: 38,
+                        color: VaultColors.mutedText.withValues(alpha: 0.4)),
                     const Spacer(),
-                    const Icon(Icons.picture_as_pdf, size: 14, color: VaultColors.terracotta),
+                    const Icon(Icons.picture_as_pdf,
+                        size: 14, color: VaultColors.terracotta),
                   ],
                 ),
               ),
@@ -2764,12 +3126,14 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         Expanded(
                           child: Text(
                             title,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold, fontSize: 16),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        const Icon(Icons.more_vert, size: 18, color: VaultColors.mutedText),
+                        const Icon(Icons.more_vert,
+                            size: 18, color: VaultColors.mutedText),
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -2777,15 +3141,23 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                       children: [
                         Text(
                           courseCode,
-                          style: const TextStyle(color: VaultColors.mutedText, fontSize: 13, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                              color: VaultColors.mutedText,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(width: 6),
-                        const Text('•', style: TextStyle(color: VaultColors.mutedText, fontSize: 12)),
+                        const Text('•',
+                            style: TextStyle(
+                                color: VaultColors.mutedText, fontSize: 12)),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             'by @$uploaderName',
-                            style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500),
+                            style: const TextStyle(
+                                color: VaultColors.mutedText,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -2794,18 +3166,24 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        const Icon(Icons.star, size: 14, color: VaultColors.amberOrange),
+                        const Icon(Icons.star,
+                            size: 14, color: VaultColors.amberOrange),
                         const SizedBox(width: 4),
                         Text(
                           rating.toStringAsFixed(1),
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(width: 12),
-                        const Icon(Icons.arrow_downward_rounded, size: 14, color: VaultColors.forestGreen),
+                        const Icon(Icons.arrow_downward_rounded,
+                            size: 14, color: VaultColors.forestGreen),
                         const SizedBox(width: 3),
                         Text(
                           '$downloadCount Downloads',
-                          style: const TextStyle(fontSize: 12, color: VaultColors.forestGreen, fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                              fontSize: 12,
+                              color: VaultColors.forestGreen,
+                              fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(width: 8),
                         _buildTrustBadgeChip(item['trust_badge']?.toString()),
@@ -2814,15 +3192,18 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                     if (aiReason != null && aiReason.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: VaultColors.forestGreen.withValues(alpha: 0.12),
+                          color:
+                              VaultColors.forestGreen.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.auto_awesome_rounded, size: 12, color: VaultColors.forestGreen),
+                            const Icon(Icons.auto_awesome_rounded,
+                                size: 12, color: VaultColors.forestGreen),
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
@@ -2846,18 +3227,24 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                       children: [
                         const Text(
                           'Tap to open details',
-                          style: TextStyle(color: VaultColors.mutedText, fontSize: 11, fontWeight: FontWeight.w500),
+                          style: TextStyle(
+                              color: VaultColors.mutedText,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: VaultColors.terracotta.withValues(alpha: 0.12),
+                            color:
+                                VaultColors.terracotta.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.visibility_outlined, size: 13, color: VaultColors.terracotta),
+                              Icon(Icons.visibility_outlined,
+                                  size: 13, color: VaultColors.terracotta),
                               SizedBox(width: 4),
                               Text(
                                 'View',
@@ -2909,10 +3296,12 @@ class StudentWorkspaceScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<StudentWorkspaceScreen> createState() => _StudentWorkspaceScreenState();
+  ConsumerState<StudentWorkspaceScreen> createState() =>
+      _StudentWorkspaceScreenState();
 }
 
-class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen> {
+class _StudentWorkspaceScreenState
+    extends ConsumerState<StudentWorkspaceScreen> {
   List<dynamic> _pendingAdmins = [];
   bool _loadingAdmins = false;
   List<dynamic> _reports = [];
@@ -2940,7 +3329,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             // Remove any legacy starter tasks so workspace is purely user-driven
             _studyTasks = decoded
                 .map((e) => Map<String, dynamic>.from(e as Map))
-                .where((t) => t['id'] != 'task_starter_1' && t['id'] != 'task_starter_2')
+                .where((t) =>
+                    t['id'] != 'task_starter_1' && t['id'] != 'task_starter_2')
                 .toList();
           });
           return;
@@ -2986,7 +3376,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Task "$completedTitle" completed and moved to Tasks History!'),
+          content: Text(
+              'Task "$completedTitle" completed and moved to Tasks History!'),
           backgroundColor: VaultColors.forestGreen,
           duration: const Duration(seconds: 2),
         ),
@@ -3049,7 +3440,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
         allNotes: allNotes,
         onCreateTask: (taskTitle, chosenNote) {
           final noteTitle = chosenNote['title']?.toString() ?? 'Feed Note';
-          final courseCode = chosenNote['course_code']?.toString() ?? chosenNote['subject_code']?.toString() ?? 'GEN101';
+          final courseCode = chosenNote['course_code']?.toString() ??
+              chosenNote['subject_code']?.toString() ??
+              'GEN101';
           final noteId = (chosenNote['id'] as num?)?.toInt();
 
           final newTask = {
@@ -3087,7 +3480,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       final dio = ref.read(dioProvider);
       final res = await dio.get<dynamic>('auth/pending-admins/');
       if (res.statusCode == 200 && res.data != null) {
-        final data = res.data is Map ? res.data as Map<String, dynamic> : <String, dynamic>{};
+        final data = res.data is Map
+            ? res.data as Map<String, dynamic>
+            : <String, dynamic>{};
         _pendingAdmins = (data['data'] as List? ?? []).toList();
       }
     } catch (_) {}
@@ -3108,8 +3503,13 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
         res = await dio.get<dynamic>('reports/');
       }
       if (res != null && res.statusCode == 200 && res.data != null) {
-        final data = res.data is Map ? res.data as Map<String, dynamic> : <String, dynamic>{};
-        _reports = (data['results'] as List? ?? data['data'] as List? ?? (res.data is List ? res.data as List : [])).toList();
+        final data = res.data is Map
+            ? res.data as Map<String, dynamic>
+            : <String, dynamic>{};
+        _reports = (data['results'] as List? ??
+                data['data'] as List? ??
+                (res.data is List ? res.data as List : []))
+            .toList();
       }
     } catch (_) {}
     if (mounted) setState(() => _loadingReports = false);
@@ -3118,11 +3518,14 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
   Future<void> _handleApproveAdmin(int adminId, String action) async {
     try {
       final dio = ref.read(dioProvider);
-      final res = await dio.post<dynamic>('auth/approve-admin/$adminId/', data: {'action': action});
+      final res = await dio.post<dynamic>('auth/approve-admin/$adminId/',
+          data: {'action': action});
       if (res.statusCode == 200) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(res.data?['message']?.toString() ?? 'Action completed.')),
+            SnackBar(
+                content: Text(
+                    res.data?['message']?.toString() ?? 'Action completed.')),
           );
         }
         _fetchPendingAdmins();
@@ -3143,7 +3546,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       widget.onRefresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Report dismissed.'), backgroundColor: VaultColors.mutedText),
+          const SnackBar(
+              content: Text('Report dismissed.'),
+              backgroundColor: VaultColors.mutedText),
         );
       }
     } catch (e) {
@@ -3159,7 +3564,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     try {
       final dio = ref.read(dioProvider);
       await dio.post<dynamic>('reports/$reportId/ask-owner-to-fix/', data: {
-        'admin_notes': 'Please review and fix the reported issue on this resource.',
+        'admin_notes':
+            'Please review and fix the reported issue on this resource.',
       });
       widget.onRefresh();
       if (mounted) {
@@ -3179,7 +3585,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     }
   }
 
-  Future<void> _handleRemoveReportedResource(int reportId, int? resourceId) async {
+  Future<void> _handleRemoveReportedResource(
+      int reportId, int? resourceId) async {
     try {
       final dio = ref.read(dioProvider);
       await dio.post<dynamic>('reports/$reportId/resolve/');
@@ -3188,13 +3595,17 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Report resolved and resource removed.'), backgroundColor: Colors.red),
+          const SnackBar(
+              content: Text('Report resolved and resource removed.'),
+              backgroundColor: Colors.red),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error removing resource: $e'), backgroundColor: Colors.red),
+          SnackBar(
+              content: Text('Error removing resource: $e'),
+              backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -3231,7 +3642,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
     final currentUser = ref.watch(userProvider);
 
     // Calculate user's uploads
-    final myUploads = widget.resources.where((r) => r['uploader'] == currentUser.id).length;
+    final myUploads =
+        widget.resources.where((r) => r['uploader'] == currentUser.id).length;
 
     // Calculate user's downloaded notes
     final downloadedNotes = widget.resources.where((r) {
@@ -3239,12 +3651,17 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       return id != null && widget.downloadedIds.contains(id);
     }).toList();
 
-    final activeTasks = _studyTasks.where((t) => t['is_completed'] != true).toList();
-    final completedTasks = _studyTasks.where((t) => t['is_completed'] == true).toList();
+    final activeTasks =
+        _studyTasks.where((t) => t['is_completed'] != true).toList();
+    final completedTasks =
+        _studyTasks.where((t) => t['is_completed'] == true).toList();
 
     final totalStats = myUploads + widget.downloadedCount + widget.savedCount;
-    final uploadProgress = totalStats > 0 ? (myUploads / totalStats).clamp(0.0, 1.0) : 0.0;
-    final downloadProgress = totalStats > 0 ? (widget.downloadedCount / totalStats).clamp(0.0, 1.0) : 0.0;
+    final uploadProgress =
+        totalStats > 0 ? (myUploads / totalStats).clamp(0.0, 1.0) : 0.0;
+    final downloadProgress = totalStats > 0
+        ? (widget.downloadedCount / totalStats).clamp(0.0, 1.0)
+        : 0.0;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -3268,7 +3685,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   ),
                   Text(
                     'Personal Study Stats',
-                    style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                    style:
+                        TextStyle(color: VaultColors.mutedText, fontSize: 13),
                   ),
                 ],
               ),
@@ -3276,7 +3694,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 icon: const Icon(Icons.notifications_none_rounded, size: 24),
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('All study notifications caught up!')),
+                    const SnackBar(
+                        content: Text('All study notifications caught up!')),
                   );
                 },
               ),
@@ -3290,7 +3709,10 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             decoration: BoxDecoration(
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              border: Border.all(
+                  color: isDark
+                      ? VaultColors.darkBorder
+                      : Colors.black.withValues(alpha: 0.06)),
             ),
             child: Row(
               children: [
@@ -3304,7 +3726,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                       greenProgress: downloadProgress,
                     ),
                     child: const Center(
-                      child: Icon(Icons.bar_chart_rounded, size: 28, color: VaultColors.terracotta),
+                      child: Icon(Icons.bar_chart_rounded,
+                          size: 28, color: VaultColors.terracotta),
                     ),
                   ),
                 ),
@@ -3317,14 +3740,16 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                     children: [
                       const Text(
                         'Study Progress',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           _buildStatColumn('$myUploads', 'Uploads'),
-                          _buildStatColumn('${widget.downloadedCount}', 'Downloads'),
+                          _buildStatColumn(
+                              '${widget.downloadedCount}', 'Downloads'),
                           _buildStatColumn('${widget.savedCount}', 'Saved'),
                         ],
                       ),
@@ -3341,24 +3766,32 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             children: [
               const Row(
                 children: [
-                  Icon(Icons.download_done_rounded, color: VaultColors.forestGreen, size: 20),
+                  Icon(Icons.download_done_rounded,
+                      color: VaultColors.forestGreen, size: 20),
                   SizedBox(width: 8),
                   Text(
                     'My Downloaded Notes',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
               if (downloadedNotes.isNotEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
                     color: VaultColors.forestGreen.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     '${downloadedNotes.length} offline',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: VaultColors.forestGreen),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: VaultColors.forestGreen),
                   ),
                 ),
             ],
@@ -3371,11 +3804,16 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               decoration: BoxDecoration(
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+                border: Border.all(
+                    color: isDark
+                        ? VaultColors.darkBorder
+                        : Colors.black.withValues(alpha: 0.06)),
               ),
               child: Column(
                 children: [
-                  Icon(Icons.file_download_outlined, size: 38, color: VaultColors.mutedText.withValues(alpha: 0.7)),
+                  Icon(Icons.file_download_outlined,
+                      size: 38,
+                      color: VaultColors.mutedText.withValues(alpha: 0.7)),
                   const SizedBox(height: 8),
                   const Text(
                     'No downloaded notes yet',
@@ -3385,18 +3823,22 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   const Text(
                     'Lecture notes, past papers, and study guides you download from the vault will appear here for quick offline access.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                    style:
+                        TextStyle(color: VaultColors.mutedText, fontSize: 13),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: VaultColors.terracotta,
                       side: const BorderSide(color: VaultColors.terracotta),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
                     ),
                     icon: const Icon(Icons.search_rounded, size: 16),
-                    label: const Text('Browse Notes in Vault', style: TextStyle(fontWeight: FontWeight.bold)),
+                    label: const Text('Browse Notes in Vault',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
                     onPressed: () => widget.onBrowseVault != null
                         ? widget.onBrowseVault!()
                         : widget.onFilterByCourse?.call(''),
@@ -3405,7 +3847,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               ),
             )
           else
-            ...downloadedNotes.map((note) => _buildDownloadedNoteCard(note as Map<String, dynamic>, isDark)),
+            ...downloadedNotes.map((note) =>
+                _buildDownloadedNoteCard(note as Map<String, dynamic>, isDark)),
           const SizedBox(height: 22),
 
           Row(
@@ -3413,11 +3856,15 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             children: [
               const Row(
                 children: [
-                  Icon(Icons.checklist_rounded, color: VaultColors.terracotta, size: 20),
+                  Icon(Icons.checklist_rounded,
+                      color: VaultColors.terracotta, size: 20),
                   SizedBox(width: 8),
                   Text(
                     'Course Study Tasks',
-                    style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -3425,12 +3872,16 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: VaultColors.terracotta,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: () => _showCreateTaskDialog(context, isDark),
                 icon: const Icon(Icons.add, size: 16),
-                label: const Text('New Task', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                label: const Text('New Task',
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -3442,16 +3893,22 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               decoration: BoxDecoration(
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+                border: Border.all(
+                    color: isDark
+                        ? VaultColors.darkBorder
+                        : Colors.black.withValues(alpha: 0.06)),
               ),
               child: Row(
                 children: [
-                  Icon(Icons.assignment_outlined, color: VaultColors.mutedText.withValues(alpha: 0.6), size: 28),
+                  Icon(Icons.assignment_outlined,
+                      color: VaultColors.mutedText.withValues(alpha: 0.6),
+                      size: 28),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
                       'No active study tasks. Tap "+ New Task" to plan your next study session!',
-                      style: TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                      style:
+                          TextStyle(color: VaultColors.mutedText, fontSize: 13),
                     ),
                   ),
                 ],
@@ -3463,11 +3920,15 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
 
           Row(
             children: [
-              const Icon(Icons.history_rounded, color: VaultColors.forestGreen, size: 20),
+              const Icon(Icons.history_rounded,
+                  color: VaultColors.forestGreen, size: 20),
               const SizedBox(width: 8),
               const Text(
                 'Tasks History',
-                style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                    fontFamily: 'serif',
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
               ),
               const SizedBox(width: 8),
               Container(
@@ -3478,7 +3939,10 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 ),
                 child: Text(
                   '${completedTasks.length}',
-                  style: const TextStyle(color: VaultColors.forestGreen, fontSize: 11, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      color: VaultColors.forestGreen,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -3491,9 +3955,13 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               decoration: BoxDecoration(
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+                border: Border.all(
+                    color: isDark
+                        ? VaultColors.darkBorder
+                        : Colors.black.withValues(alpha: 0.06)),
               ),
-              child: const Text('Completed study tasks will appear here.', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+              child: const Text('Completed study tasks will appear here.',
+                  style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
             )
           else
             ...completedTasks.map((task) => _buildTaskCard(task, isDark)),
@@ -3503,11 +3971,15 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
           if (currentUser.isAdmin) ...[
             Row(
               children: [
-                const Icon(Icons.security_rounded, color: VaultColors.terracotta, size: 20),
+                const Icon(Icons.security_rounded,
+                    color: VaultColors.terracotta, size: 20),
                 const SizedBox(width: 8),
                 const Text(
                   'Pending Admin Approvals',
-                  style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
                 ),
                 const Spacer(),
                 IconButton(
@@ -3522,7 +3994,10 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             ),
             const SizedBox(height: 10),
             if (_loadingAdmins)
-              const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+              const Center(
+                  child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: CircularProgressIndicator()))
             else if (_pendingAdmins.isEmpty)
               Container(
                 padding: const EdgeInsets.all(16),
@@ -3530,7 +4005,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Text('No pending admin requests at this time.', style: TextStyle(color: VaultColors.mutedText)),
+                child: const Text('No pending admin requests at this time.',
+                    style: TextStyle(color: VaultColors.mutedText)),
               )
             else
               ListView.builder(
@@ -3539,13 +4015,16 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 itemCount: _pendingAdmins.length,
                 itemBuilder: (ctx, idx) {
                   final adm = _pendingAdmins[idx] as Map<String, dynamic>;
-                  final name = '${adm['first_name'] ?? ''} ${adm['last_name'] ?? ''}'.trim();
+                  final name =
+                      '${adm['first_name'] ?? ''} ${adm['last_name'] ?? ''}'
+                          .trim();
                   final email = adm['email']?.toString() ?? '';
                   final username = adm['username']?.toString() ?? '';
                   final int admId = (adm['id'] as num).toInt();
 
                   return Card(
-                    color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                    color:
+                        isDark ? VaultColors.darkCard : VaultColors.creamCard,
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
                       leading: const CircleAvatar(
@@ -3553,20 +4032,27 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                         foregroundColor: Colors.white,
                         child: Icon(Icons.person_add, size: 20),
                       ),
-                      title: Text(name.isNotEmpty ? name : username, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      subtitle: Text('Email: $email\nUsername: $username', style: const TextStyle(fontSize: 12)),
+                      title: Text(name.isNotEmpty ? name : username,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text('Email: $email\nUsername: $username',
+                          style: const TextStyle(fontSize: 12)),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           ElevatedButton(
-                            style: ElevatedButton.styleFrom(backgroundColor: VaultColors.forestGreen, foregroundColor: Colors.white),
-                            onPressed: () => _handleApproveAdmin(admId, 'approve'),
+                            style: ElevatedButton.styleFrom(
+                                backgroundColor: VaultColors.forestGreen,
+                                foregroundColor: Colors.white),
+                            onPressed: () =>
+                                _handleApproveAdmin(admId, 'approve'),
                             child: const Text('Approve'),
                           ),
                           const SizedBox(width: 6),
                           OutlinedButton(
-                            style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-                            onPressed: () => _handleApproveAdmin(admId, 'reject'),
+                            style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.red),
+                            onPressed: () =>
+                                _handleApproveAdmin(admId, 'reject'),
                             child: const Text('Reject'),
                           ),
                         ],
@@ -3580,17 +4066,24 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             // Reported Documents Moderation
             const Row(
               children: [
-                Icon(Icons.flag_rounded, color: VaultColors.terracotta, size: 20),
+                Icon(Icons.flag_rounded,
+                    color: VaultColors.terracotta, size: 20),
                 SizedBox(width: 8),
                 Text(
                   'Resource Reports Moderation',
-                  style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
                 ),
               ],
             ),
             const SizedBox(height: 10),
             if (_loadingReports)
-              const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()))
+              const Center(
+                  child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: CircularProgressIndicator()))
             else if (_reports.isEmpty)
               Container(
                 padding: const EdgeInsets.all(16),
@@ -3598,7 +4091,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Text('No active resource flags or reports.', style: TextStyle(color: VaultColors.mutedText)),
+                child: const Text('No active resource flags or reports.',
+                    style: TextStyle(color: VaultColors.mutedText)),
               )
             else
               ListView.builder(
@@ -3613,31 +4107,47 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                   final isResolved = rep['is_resolved'] == true;
 
                   return Card(
-                    color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                    color:
+                        isDark ? VaultColors.darkCard : VaultColors.creamCard,
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
                       leading: Icon(
-                        isResolved ? Icons.check_circle_outline : Icons.report_problem_outlined,
-                        color: isResolved ? VaultColors.forestGreen : Colors.orange,
+                        isResolved
+                            ? Icons.check_circle_outline
+                            : Icons.report_problem_outlined,
+                        color: isResolved
+                            ? VaultColors.forestGreen
+                            : Colors.orange,
                         size: 24,
                       ),
-                      title: Text('Reason: $reason', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      title: Text('Reason: $reason',
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
                       subtitle: Text(
-                        details.isNotEmpty ? details : (isResolved ? 'Status: Resolved' : 'Status: Pending Review'),
+                        details.isNotEmpty
+                            ? details
+                            : (isResolved
+                                ? 'Status: Resolved'
+                                : 'Status: Pending Review'),
                         style: const TextStyle(fontSize: 12),
                       ),
                       trailing: isResolved
                           ? Chip(
                               label: Text(
-                                (rep['status']?.toString() ?? 'resolved') == 'dismissed' ? 'Dismissed' : 'Resolved',
-                                style: const TextStyle(fontSize: 10, color: VaultColors.forestGreen),
+                                (rep['status']?.toString() ?? 'resolved') ==
+                                        'dismissed'
+                                    ? 'Dismissed'
+                                    : 'Resolved',
+                                style: const TextStyle(
+                                    fontSize: 10,
+                                    color: VaultColors.forestGreen),
                               ),
                               backgroundColor: VaultColors.softPeach,
                             )
                           : PopupMenuButton<String>(
                               icon: const Icon(Icons.more_vert, size: 20),
                               onSelected: (val) {
-                                final resId = (rep['resource'] as num?)?.toInt();
+                                final resId =
+                                    (rep['resource'] as num?)?.toInt();
                                 if (val == 'resolve') {
                                   _handleResolveReport(reportId);
                                 } else if (val == 'dismiss') {
@@ -3645,14 +4155,22 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                                 } else if (val == 'ask_owner') {
                                   _handleAskOwnerToFix(reportId);
                                 } else if (val == 'remove') {
-                                  _handleRemoveReportedResource(reportId, resId);
+                                  _handleRemoveReportedResource(
+                                      reportId, resId);
                                 }
                               },
                               itemBuilder: (_) => const [
-                                PopupMenuItem(value: 'resolve', child: Text('Resolve')),
-                                PopupMenuItem(value: 'dismiss', child: Text('Dismiss')),
-                                PopupMenuItem(value: 'ask_owner', child: Text('Ask owner to fix')),
-                                PopupMenuItem(value: 'remove', child: Text('Remove resource', style: TextStyle(color: Colors.red))),
+                                PopupMenuItem(
+                                    value: 'resolve', child: Text('Resolve')),
+                                PopupMenuItem(
+                                    value: 'dismiss', child: Text('Dismiss')),
+                                PopupMenuItem(
+                                    value: 'ask_owner',
+                                    child: Text('Ask owner to fix')),
+                                PopupMenuItem(
+                                    value: 'remove',
+                                    child: Text('Remove resource',
+                                        style: TextStyle(color: Colors.red))),
                               ],
                             ),
                     ),
@@ -3669,10 +4187,15 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
 
   Widget _buildDownloadedNoteCard(Map<String, dynamic> note, bool isDark) {
     final title = note['title']?.toString() ?? 'Study Note';
-    final courseCode = note['course_code']?.toString() ?? note['subject_code']?.toString() ?? 'GEN101';
-    final type = note['resource_type']?.toString().replaceAll('_', ' ').toUpperCase() ?? 'NOTE';
+    final courseCode = note['course_code']?.toString() ??
+        note['subject_code']?.toString() ??
+        'GEN101';
+    final type =
+        note['resource_type']?.toString().replaceAll('_', ' ').toUpperCase() ??
+            'NOTE';
     final fileName = note['file']?.toString().split('/').last ?? 'Document.pdf';
-    final ext = (fileName.contains('.') ? fileName.split('.').last : 'pdf').toUpperCase();
+    final ext = (fileName.contains('.') ? fileName.split('.').last : 'pdf')
+        .toUpperCase();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -3680,7 +4203,10 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
       decoration: BoxDecoration(
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+        border: Border.all(
+            color: isDark
+                ? VaultColors.darkBorder
+                : Colors.black.withValues(alpha: 0.06)),
       ),
       child: Row(
         children: [
@@ -3692,7 +4218,10 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             ),
             child: Text(
               ext,
-              style: const TextStyle(color: VaultColors.terracotta, fontWeight: FontWeight.bold, fontSize: 11),
+              style: const TextStyle(
+                  color: VaultColors.terracotta,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11),
             ),
           ),
           const SizedBox(width: 12),
@@ -3702,14 +4231,18 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 14),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '$courseCode • $type',
-                  style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500),
+                  style: const TextStyle(
+                      color: VaultColors.mutedText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500),
                 ),
               ],
             ),
@@ -3720,10 +4253,12 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
               backgroundColor: VaultColors.forestGreen,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
             ),
             icon: const Icon(Icons.visibility_outlined, size: 14),
-            label: const Text('Open', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            label: const Text('Open',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
             onPressed: () => widget.onNoteTap(note),
           ),
         ],
@@ -3734,16 +4269,19 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
   Widget _buildStatColumn(String val, String label) {
     return Column(
       children: [
-        Text(val, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        Text(val,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 11, color: VaultColors.mutedText)),
+        Text(label,
+            style: const TextStyle(fontSize: 11, color: VaultColors.mutedText)),
       ],
     );
   }
 
   void _showTaskAIHelpDialog(String title, String code, String noteTitle) {
     final promptCtrl = TextEditingController(
-      text: 'Help me with my study task: "$title"${code.isNotEmpty ? ' for $code' : ''}${noteTitle.isNotEmpty ? ' (Note: $noteTitle)' : ''}. Give me a clear step-by-step plan.',
+      text:
+          'Help me with my study task: "$title"${code.isNotEmpty ? ' for $code' : ''}${noteTitle.isNotEmpty ? ' (Note: $noteTitle)' : ''}. Give me a clear step-by-step plan.',
     );
     String? aiReply;
     bool loading = false;
@@ -3771,11 +4309,14 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                     maxLines: 3,
                     decoration: InputDecoration(
                       labelText: 'What do you need help with?',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  if (loading) const LinearProgressIndicator(color: VaultColors.terracotta),
+                  if (loading)
+                    const LinearProgressIndicator(
+                        color: VaultColors.terracotta),
                   if (aiReply != null) ...[
                     const SizedBox(height: 8),
                     Container(
@@ -3784,7 +4325,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                         color: VaultColors.terracotta.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: SelectableText(aiReply!, style: const TextStyle(fontSize: 13.5, height: 1.4)),
+                      child: SelectableText(aiReply!,
+                          style: const TextStyle(fontSize: 13.5, height: 1.4)),
                     ),
                   ],
                 ],
@@ -3792,9 +4334,13 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close')),
             ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: VaultColors.terracotta,
+                  foregroundColor: Colors.white),
               onPressed: loading
                   ? null
                   : () async {
@@ -3805,7 +4351,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                         final ai = ref.read(vaultAiServiceProvider);
                         final res = await ai.askGroundedTutor(
                           courseCode: code.isNotEmpty ? code : 'General',
-                          documentTitle: noteTitle.isNotEmpty ? noteTitle : title,
+                          documentTitle:
+                              noteTitle.isNotEmpty ? noteTitle : title,
                           groundedContext: '',
                           history: const <ChatTurn>[],
                           question: q,
@@ -3848,7 +4395,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
         border: Border.all(
           color: isCompleted
               ? VaultColors.forestGreen.withValues(alpha: 0.35)
-              : (isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              : (isDark
+                  ? VaultColors.darkBorder
+                  : Colors.black.withValues(alpha: 0.06)),
         ),
       ),
       child: Column(
@@ -3870,16 +4419,20 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
-                              decoration: isCompleted ? TextDecoration.lineThrough : null,
+                              decoration: isCompleted
+                                  ? TextDecoration.lineThrough
+                                  : null,
                             ),
                           ),
                         ),
                         if (isCompleted) ...[
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
-                              color: VaultColors.forestGreen.withValues(alpha: 0.15),
+                              color: VaultColors.forestGreen
+                                  .withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Text(
@@ -3896,17 +4449,22 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      code.isNotEmpty && noteTitle.isNotEmpty && noteTitle != title
+                      code.isNotEmpty &&
+                              noteTitle.isNotEmpty &&
+                              noteTitle != title
                           ? '$code • $noteTitle'
                           : (code.isNotEmpty ? code : noteTitle),
-                      style: const TextStyle(color: VaultColors.mutedText, fontSize: 13),
+                      style: const TextStyle(
+                          color: VaultColors.mutedText, fontSize: 13),
                     ),
                   ],
                 ),
               ),
               PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, size: 20, color: VaultColors.mutedText),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                icon: const Icon(Icons.more_vert,
+                    size: 20, color: VaultColors.mutedText),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
                 onSelected: (val) {
                   if (val == 'ai_help') {
                     _showTaskAIHelpDialog(title, code, noteTitle);
@@ -3921,9 +4479,13 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                     value: 'ai_help',
                     child: Row(
                       children: [
-                        Icon(Icons.auto_awesome, color: VaultColors.terracotta, size: 18),
+                        Icon(Icons.auto_awesome,
+                            color: VaultColors.terracotta, size: 18),
                         SizedBox(width: 10),
-                        Text('Ask AI for Help', style: TextStyle(fontWeight: FontWeight.w600, color: VaultColors.terracotta)),
+                        Text('Ask AI for Help',
+                            style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: VaultColors.terracotta)),
                       ],
                     ),
                   ),
@@ -3932,9 +4494,11 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                       value: 'complete',
                       child: Row(
                         children: [
-                          Icon(Icons.check_circle_outline, color: VaultColors.forestGreen, size: 18),
+                          Icon(Icons.check_circle_outline,
+                              color: VaultColors.forestGreen, size: 18),
                           SizedBox(width: 10),
-                          Text('Task Completed', style: TextStyle(fontWeight: FontWeight.w600)),
+                          Text('Task Completed',
+                              style: TextStyle(fontWeight: FontWeight.w600)),
                         ],
                       ),
                     ),
@@ -3944,7 +4508,8 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                       children: [
                         Icon(Icons.delete_outline, color: Colors.red, size: 18),
                         SizedBox(width: 10),
-                        Text('Delete Task', style: TextStyle(color: Colors.red)),
+                        Text('Delete Task',
+                            style: TextStyle(color: Colors.red)),
                       ],
                     ),
                   ),
@@ -3959,10 +4524,11 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
             children: [
               Checkbox(
                 value: isCompleted ? true : isWorking,
-                activeColor: isCompleted ? VaultColors.forestGreen : VaultColors.terracotta,
-                onChanged: isCompleted
-                    ? null
-                    : (val) => _toggleTaskWorking(id, val),
+                activeColor: isCompleted
+                    ? VaultColors.forestGreen
+                    : VaultColors.terracotta,
+                onChanged:
+                    isCompleted ? null : (val) => _toggleTaskWorking(id, val),
               ),
               Text(
                 isCompleted ? 'Completed' : 'Working',
@@ -3982,7 +4548,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                     value: isCompleted ? 1.0 : (isWorking ? 1.0 : 0.0),
                     color: isCompleted
                         ? VaultColors.forestGreen
-                        : (isWorking ? VaultColors.terracotta : Colors.transparent),
+                        : (isWorking
+                            ? VaultColors.terracotta
+                            : Colors.transparent),
                     backgroundColor: isDark
                         ? Colors.white12
                         : Colors.black.withValues(alpha: 0.08),
@@ -3995,12 +4563,16 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                 style: ElevatedButton.styleFrom(
                   backgroundColor: VaultColors.forestGreen,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
                 ),
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Starting study review for $title ($code)...')),
+                    SnackBar(
+                        content: Text(
+                            'Starting study review for $title ($code)...')),
                   );
                   final noteId = (task['note_id'] as num?)?.toInt();
                   if (noteId != null) {
@@ -4020,7 +4592,9 @@ class _StudentWorkspaceScreenState extends ConsumerState<StudentWorkspaceScreen>
                     widget.onFilterByCourse?.call(code);
                   }
                 },
-                child: const Text('Review', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                child: const Text('Review',
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -4035,7 +4609,8 @@ class DonutProgressPainter extends CustomPainter {
   final double terracottaProgress;
   final double greenProgress;
 
-  DonutProgressPainter({required this.terracottaProgress, required this.greenProgress});
+  DonutProgressPainter(
+      {required this.terracottaProgress, required this.greenProgress});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -4125,7 +4700,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
       setState(() {
         _notifications = prefs.getBool('setting_notifications') ?? true;
         _accountSecurity = prefs.getBool('setting_account_security') ?? false;
-        _academicAffiliation = prefs.getBool('setting_academic_affiliation') ?? true;
+        _academicAffiliation =
+            prefs.getBool('setting_academic_affiliation') ?? true;
       });
     }
   }
@@ -4162,7 +4738,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
       widget.onProfileUpdated();
     } on DioException catch (e) {
       if (mounted) {
-        final msg = extractApiErrorMessage(e.response?.data, fallback: 'Failed to update profile.');
+        final msg = extractApiErrorMessage(e.response?.data,
+            fallback: 'Failed to update profile.');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(msg)),
         );
@@ -4215,17 +4792,25 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Centralized Academic Resource & Notes Platform', style: TextStyle(fontWeight: FontWeight.bold)),
+                          const Text(
+                              'Centralized Academic Resource & Notes Platform',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
                           const SizedBox(height: 10),
-                          Text('Base API: ${getApiBaseUrl()}', style: const TextStyle(fontSize: 12, color: VaultColors.mutedText)),
+                          Text('Base API: ${getApiBaseUrl()}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: VaultColors.mutedText)),
                           const SizedBox(height: 6),
-                          Text('Account: ${user.email}', style: const TextStyle(fontSize: 12, color: VaultColors.mutedText)),
+                          Text('Account: ${user.email}',
+                              style: const TextStyle(
+                                  fontSize: 12, color: VaultColors.mutedText)),
                           const SizedBox(height: 6),
                           Text(
                             'Role: ${user.role.toUpperCase()} (${user.isApproved ? 'Approved' : 'Pending Approval'})',
                             style: TextStyle(
                               fontSize: 12,
-                              color: user.isApproved ? VaultColors.forestGreen : VaultColors.terracotta,
+                              color: user.isApproved
+                                  ? VaultColors.forestGreen
+                                  : VaultColors.terracotta,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -4250,20 +4835,28 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
               children: [
                 CircleAvatar(
                   radius: 38,
-                  backgroundColor: VaultColors.terracotta.withValues(alpha: 0.15),
+                  backgroundColor:
+                      VaultColors.terracotta.withValues(alpha: 0.15),
                   child: Text(
-                    user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: VaultColors.terracotta),
+                    user.firstName.isNotEmpty
+                        ? user.firstName[0].toUpperCase()
+                        : 'U',
+                    style: const TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                        color: VaultColors.terracotta),
                   ),
                 ),
                 const SizedBox(height: 10),
                 Text(
                   user.displayName,
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
                     color: user.isAdmin
                         ? VaultColors.forestGreen.withValues(alpha: 0.15)
@@ -4275,7 +4868,9 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
-                      color: user.isAdmin ? VaultColors.forestGreen : VaultColors.terracotta,
+                      color: user.isAdmin
+                          ? VaultColors.forestGreen
+                          : VaultColors.terracotta,
                     ),
                   ),
                 ),
@@ -4290,7 +4885,10 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
             decoration: BoxDecoration(
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              border: Border.all(
+                  color: isDark
+                      ? VaultColors.darkBorder
+                      : Colors.black.withValues(alpha: 0.06)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -4318,7 +4916,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                   icon: Icons.dark_mode_outlined,
                   title: 'Dark Mode',
                   value: isDark,
-                  onChanged: (v) => ref.read(themeModeProvider.notifier).toggleTheme(v),
+                  onChanged: (v) =>
+                      ref.read(themeModeProvider.notifier).toggleTheme(v),
                 ),
                 const Divider(height: 18),
 
@@ -4355,12 +4954,17 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
             decoration: BoxDecoration(
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+              border: Border.all(
+                  color: isDark
+                      ? VaultColors.darkBorder
+                      : Colors.black.withValues(alpha: 0.06)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Edit Profile Details', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const Text('Edit Profile Details',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -4370,7 +4974,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                         onChanged: (_) => _profileDirty = true,
                         decoration: InputDecoration(
                           labelText: 'First Name',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
                     ),
@@ -4381,7 +4986,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                         onChanged: (_) => _profileDirty = true,
                         decoration: InputDecoration(
                           labelText: 'Last Name',
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
                     ),
@@ -4395,7 +5001,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                   decoration: InputDecoration(
                     labelText: 'Department',
                     prefixIcon: const Icon(Icons.school_outlined),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   items: kAvailableDepartments.map((dept) {
                     return DropdownMenuItem<String>(
@@ -4410,12 +5017,17 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                               width: 18,
                               height: 18,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(Icons.school, size: 16),
+                              errorBuilder: (_, __, ___) =>
+                                  const Icon(Icons.school, size: 16),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Flexible(
-                            child: Text(dept == 'IT' ? 'IT (Information Technology)' : dept, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                                dept == 'IT'
+                                    ? 'IT (Information Technology)'
+                                    : dept,
+                                overflow: TextOverflow.ellipsis),
                           ),
                         ],
                       ),
@@ -4438,7 +5050,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                   decoration: InputDecoration(
                     labelText: 'Semester',
                     prefixIcon: const Icon(Icons.calendar_today_outlined),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   items: kAvailableSemesters.map((sem) {
                     return DropdownMenuItem<String>(
@@ -4462,7 +5075,8 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                   decoration: InputDecoration(
                     labelText: 'Student ID',
                     prefixIcon: const Icon(Icons.badge_outlined),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                 ),
               ],
@@ -4476,12 +5090,19 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
               backgroundColor: VaultColors.forestGreen,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
             ),
             onPressed: _saving ? null : _handleSaveProfile,
             child: _saving
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        color: Colors.white, strokeWidth: 2))
+                : const Text('Save Changes',
+                    style:
+                        TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           ),
           const SizedBox(height: 12),
 
@@ -4497,10 +5118,12 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
               foregroundColor: Colors.red,
               side: const BorderSide(color: Colors.red),
               padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
             ),
             icon: const Icon(Icons.logout, size: 18),
-            label: const Text('Sign Out from Vault', style: TextStyle(fontWeight: FontWeight.bold)),
+            label: const Text('Sign Out from Vault',
+                style: TextStyle(fontWeight: FontWeight.bold)),
             onPressed: () => ref.read(userProvider.notifier).logout(),
           ),
         ],
@@ -4518,7 +5141,10 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
       children: [
         Icon(icon, size: 20, color: VaultColors.mutedText),
         const SizedBox(width: 12),
-        Expanded(child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
+        Expanded(
+            child: Text(title,
+                style: const TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w500))),
         Switch(
           value: value,
           activeTrackColor: VaultColors.forestGreen.withValues(alpha: 0.5),
@@ -4529,7 +5155,6 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
     );
   }
 }
-
 
 // ============================================================================
 // 02 / DOC INSPECTOR (Detail View Modal)
@@ -4594,7 +5219,9 @@ Widget _buildTrustBadgeChip(String? badge) {
       children: [
         Icon(icon, size: 13, color: color),
         const SizedBox(width: 4),
-        Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),
+        Text(label,
+            style: TextStyle(
+                fontSize: 11, fontWeight: FontWeight.w600, color: color)),
       ],
     ),
   );
@@ -4614,9 +5241,13 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
         builder: (ctx, setDialogState) {
           if (loading && error == null && versions.isEmpty) {
             dio.get<dynamic>('resources/$resId/versions/').then((res) {
-              final list = res.data is List ? res.data as List : const <dynamic>[];
+              final list =
+                  res.data is List ? res.data as List : const <dynamic>[];
               setDialogState(() {
-                versions = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+                versions = list
+                    .whereType<Map<dynamic, dynamic>>()
+                    .map((e) => Map<String, dynamic>.from(e))
+                    .toList();
                 loading = false;
               });
             }).catchError((Object e) {
@@ -4638,7 +5269,9 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
             content: SizedBox(
               width: 420,
               child: loading
-                  ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
+                  ? const SizedBox(
+                      height: 120,
+                      child: Center(child: CircularProgressIndicator()))
                   : error != null
                       ? Text('Error loading versions: $error')
                       : versions.isEmpty
@@ -4647,38 +5280,57 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                               height: 260,
                               child: ListView.separated(
                                 itemCount: versions.length,
-                                separatorBuilder: (_, __) => const Divider(height: 1),
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: 1),
                                 itemBuilder: (_, i) {
                                   final v = versions[i];
                                   return ListTile(
                                     dense: true,
                                     leading: CircleAvatar(
                                       radius: 14,
-                                      backgroundColor: VaultColors.terracotta.withValues(alpha: 0.15),
-                                      child: Text('v${v['version_number'] ?? i + 1}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: VaultColors.terracotta)),
+                                      backgroundColor: VaultColors.terracotta
+                                          .withValues(alpha: 0.15),
+                                      child: Text(
+                                          'v${v['version_number'] ?? i + 1}',
+                                          style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: VaultColors.terracotta)),
                                     ),
-                                    title: Text(v['changelog']?.toString() ?? 'Version update', style: const TextStyle(fontWeight: FontWeight.w600)),
-                                    subtitle: Text('${v['file_type']?.toString().toUpperCase() ?? ''} • ${v['created_at']?.toString().split('T').first ?? ''}', style: const TextStyle(fontSize: 12)),
+                                    title: Text(
+                                        v['changelog']?.toString() ??
+                                            'Version update',
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w600)),
+                                    subtitle: Text(
+                                        '${v['file_type']?.toString().toUpperCase() ?? ''} • ${v['created_at']?.toString().split('T').first ?? ''}',
+                                        style: const TextStyle(fontSize: 12)),
                                   );
                                 },
                               ),
                             ),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Close')),
               if (ref.read(userProvider).role == 'admin' ||
                   ref.read(userProvider).id == widget.resource['uploader'])
                 ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: VaultColors.terracotta,
+                      foregroundColor: Colors.white),
                   icon: const Icon(Icons.upload_file_rounded, size: 16),
                   label: const Text('Upload New Version'),
                   onPressed: () async {
-                    final picked = await FilePicker.pickFiles(type: FileType.any);
+                    final picked =
+                        await FilePicker.pickFiles(type: FileType.any);
                     if (picked.isEmpty) return;
                     final file = picked.first;
                     final bytes = await file.readAsBytes();
                     if (!ctx.mounted) return;
-                    final changelogCtrl = TextEditingController(text: 'Updated via app');
+                    final changelogCtrl =
+                        TextEditingController(text: 'Updated via app');
                     final confirmed = await showDialog<bool>(
                       context: ctx,
                       builder: (c) => AlertDialog(
@@ -4691,8 +5343,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           ),
                         ),
                         actions: [
-                          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-                          ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Upload')),
+                          TextButton(
+                              onPressed: () => Navigator.pop(c, false),
+                              child: const Text('Cancel')),
+                          ElevatedButton(
+                              onPressed: () => Navigator.pop(c, true),
+                              child: const Text('Upload')),
                         ],
                       ),
                     );
@@ -4703,14 +5359,24 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                     });
                     try {
                       final formData = FormData.fromMap({
-                        'file': MultipartFile.fromBytes(bytes, filename: file.name),
-                        'changelog': changelogCtrl.text.trim().isEmpty ? 'Version update' : changelogCtrl.text.trim(),
+                        'file':
+                            MultipartFile.fromBytes(bytes, filename: file.name),
+                        'changelog': changelogCtrl.text.trim().isEmpty
+                            ? 'Version update'
+                            : changelogCtrl.text.trim(),
                       });
-                      await dio.post<dynamic>('resources/$resId/versions/', data: formData);
-                      final refreshed = await dio.get<dynamic>('resources/$resId/versions/');
-                      final list = refreshed.data is List ? refreshed.data as List : const <dynamic>[];
+                      await dio.post<dynamic>('resources/$resId/versions/',
+                          data: formData);
+                      final refreshed =
+                          await dio.get<dynamic>('resources/$resId/versions/');
+                      final list = refreshed.data is List
+                          ? refreshed.data as List
+                          : const <dynamic>[];
                       setDialogState(() {
-                        versions = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+                        versions = list
+                            .whereType<Map<dynamic, dynamic>>()
+                            .map((e) => Map<String, dynamic>.from(e))
+                            .toList();
                         loading = false;
                       });
                     } on DioException catch (e) {
@@ -4738,6 +5404,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
       ),
     );
   }
+
   int _userRating = 0;
 
   @override
@@ -4758,10 +5425,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     try {
       final dio = ref.read(dioProvider);
       final resId = widget.resource['id'];
-      await dio.post<dynamic>('resources/$resId/ratings/', data: {'score': stars});
+      await dio
+          .post<dynamic>('resources/$resId/ratings/', data: {'score': stars});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Rated $stars stars! Thank you for reviewing.')),
+          SnackBar(
+              content: Text('Rated $stars stars! Thank you for reviewing.')),
         );
       }
       widget.onUpdated();
@@ -4769,7 +5438,8 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
       try {
         final dio = ref.read(dioProvider);
         final resId = widget.resource['id'];
-        await dio.post<dynamic>('resources/$resId/rate/', data: {'score': stars});
+        await dio
+            .post<dynamic>('resources/$resId/rate/', data: {'score': stars});
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Rated $stars stars!')),
@@ -4780,7 +5450,8 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
         if (mounted) {
           setState(() => _userRating = prevRating);
           final msg = e is DioException
-              ? extractApiErrorMessage(e.response?.data, fallback: 'Could not submit rating.')
+              ? extractApiErrorMessage(e.response?.data,
+                  fallback: 'Could not submit rating.')
               : 'Could not submit rating.';
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(msg)),
@@ -4808,7 +5479,8 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
       final res = await dio.get<dynamic>('resources/$resId/download/');
       if (res.statusCode == 200 && res.data != null) {
         if (res.data is Map) {
-          dlUrl = res.data['data']?['download_url']?.toString() ?? res.data['download_url']?.toString();
+          dlUrl = res.data['data']?['download_url']?.toString() ??
+              res.data['download_url']?.toString();
         }
       }
     } catch (_) {}
@@ -4839,7 +5511,8 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     if (rawFileUrl == null || rawFileUrl.trim().isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No document or image file attached to view.')),
+          const SnackBar(
+              content: Text('No document or image file attached to view.')),
         );
       }
       return;
@@ -4847,7 +5520,8 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
 
     final resolved = resolveMediaUrl(rawFileUrl.trim());
     final title = widget.resource['title']?.toString() ?? 'Document Viewer';
-    final course = widget.resource['course_code']?.toString() ?? widget.resource['subject_code']?.toString();
+    final course = widget.resource['course_code']?.toString() ??
+        widget.resource['subject_code']?.toString();
     final resId = (widget.resource['id'] as num?)?.toInt();
 
     Navigator.push(
@@ -4895,16 +5569,20 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Document'),
-        content: const Text('Are you sure you want to permanently delete this resource?'),
+        content: const Text(
+            'Are you sure you want to permanently delete this resource?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red, foregroundColor: Colors.white),
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
               try {
                 final dio = ref.read(dioProvider);
-                await dio.delete<dynamic>('resources/${widget.resource['id']}/');
+                await dio
+                    .delete<dynamic>('resources/${widget.resource['id']}/');
                 if (ctx.mounted) Navigator.pop(ctx);
                 widget.onUpdated();
                 if (mounted) Navigator.pop(context);
@@ -4912,10 +5590,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                   const SnackBar(content: Text('Document deleted.')),
                 );
               } on DioException catch (e) {
-                final msg = extractApiErrorMessage(e.response?.data, fallback: 'Delete failed.');
+                final msg = extractApiErrorMessage(e.response?.data,
+                    fallback: 'Delete failed.');
                 messenger.showSnackBar(SnackBar(content: Text(msg)));
               } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+                messenger
+                    .showSnackBar(SnackBar(content: Text('Delete failed: $e')));
               }
             },
             child: const Text('Delete'),
@@ -4929,25 +5609,35 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentUser = ref.watch(userProvider);
-    final title = widget.resource['title']?.toString() ?? 'Database Systems (CS302)';
+    final title =
+        widget.resource['title']?.toString() ?? 'Database Systems (CS302)';
     final courseCode = widget.resource['course_code']?.toString() ?? 'CS302';
-    final desc = widget.resource['description']?.toString() ?? '$title Course Information and lecture summary.';
+    final desc = widget.resource['description']?.toString() ??
+        '$title Course Information and lecture summary.';
     final uploaderId = (widget.resource['uploader'] as num?)?.toInt();
-    final uploaderName = widget.resource['uploader_username']?.toString() ?? widget.resource['uploader_name']?.toString() ?? 'Vault User';
-    final isOwnerOrAdmin = (uploaderId == currentUser.id) || currentUser.isAdmin;
+    final uploaderName = widget.resource['uploader_username']?.toString() ??
+        widget.resource['uploader_name']?.toString() ??
+        'Vault User';
+    final isOwnerOrAdmin =
+        (uploaderId == currentUser.id) || currentUser.isAdmin;
 
     final rawFileUrl = widget.resource['file_url']?.toString() ??
         widget.resource['file']?.toString() ??
         widget.resource['latest_version']?['file_url']?.toString() ??
         widget.resource['latest_version']?['file']?.toString();
-    final bool hasAttachedFile = rawFileUrl != null && rawFileUrl.trim().isNotEmpty;
+    final bool hasAttachedFile =
+        rawFileUrl != null && rawFileUrl.trim().isNotEmpty;
 
     final fileName = hasAttachedFile
         ? rawFileUrl.trim().split('/').last
         : 'No file attached';
 
-    final ext = (hasAttachedFile && fileName.contains('.') ? fileName.split('.').last : '').toLowerCase();
-    final isImage = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].contains(ext);
+    final ext = (hasAttachedFile && fileName.contains('.')
+            ? fileName.split('.').last
+            : '')
+        .toLowerCase();
+    final isImage =
+        ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'].contains(ext);
     final isWord = ['doc', 'docx'].contains(ext);
     final isPpt = ['ppt', 'pptx'].contains(ext);
     final isExcel = ['xls', 'xlsx', 'csv'].contains(ext);
@@ -5006,22 +5696,27 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                   onPressed: () => Navigator.pop(context),
                 ),
                 const SizedBox(width: 4),
-                const Text('Detail View', style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                const Text('Detail View',
+                    style:
+                        TextStyle(color: VaultColors.mutedText, fontSize: 13)),
                 const SizedBox(width: 8),
                 InkWell(
                   onTap: _openInternalViewer,
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: VaultColors.terracotta.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.4)),
+                      border: Border.all(
+                          color: VaultColors.terracotta.withValues(alpha: 0.4)),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.visibility_rounded, size: 14, color: VaultColors.terracotta),
+                        Icon(Icons.visibility_rounded,
+                            size: 14, color: VaultColors.terracotta),
                         SizedBox(width: 4),
                         Text(
                           'View',
@@ -5037,19 +5732,24 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(Icons.flag_outlined, size: 20, color: VaultColors.mutedText),
+                  icon: const Icon(Icons.flag_outlined,
+                      size: 20, color: VaultColors.mutedText),
                   tooltip: 'Report Document',
                   onPressed: _showReportDialog,
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
                     color: VaultColors.softPeach,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     isOwnerOrAdmin ? 'Owner' : 'Verified',
-                    style: const TextStyle(color: VaultColors.terracotta, fontSize: 11, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        color: VaultColors.terracotta,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
                 if (isOwnerOrAdmin)
@@ -5061,9 +5761,14 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                       if (val == 'report') _showReportDialog();
                     },
                     itemBuilder: (ctx) => [
-                      const PopupMenuItem(value: 'edit', child: Text('Edit Document')),
-                      const PopupMenuItem(value: 'report', child: Text('Report Issue')),
-                      const PopupMenuItem(value: 'delete', child: Text('Delete Document', style: TextStyle(color: Colors.red))),
+                      const PopupMenuItem(
+                          value: 'edit', child: Text('Edit Document')),
+                      const PopupMenuItem(
+                          value: 'report', child: Text('Report Issue')),
+                      const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete Document',
+                              style: TextStyle(color: Colors.red))),
                     ],
                   ),
               ],
@@ -5086,16 +5791,22 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(desc, style: const TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+                  Text(desc,
+                      style: const TextStyle(
+                          color: VaultColors.mutedText, fontSize: 13)),
                   const SizedBox(height: 18),
 
                   // Inline Document Preview Card (Clickable to Open Viewer)
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
+                      color:
+                          isDark ? VaultColors.darkCard : VaultColors.creamCard,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+                      border: Border.all(
+                          color: isDark
+                              ? VaultColors.darkBorder
+                              : Colors.black.withValues(alpha: 0.06)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -5104,18 +5815,27 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              isImage ? 'Inline Image preview' : 'Inline Document preview',
-                              style: const TextStyle(color: VaultColors.mutedText, fontSize: 12, fontWeight: FontWeight.w500),
+                              isImage
+                                  ? 'Inline Image preview'
+                                  : 'Inline Document preview',
+                              style: const TextStyle(
+                                  color: VaultColors.mutedText,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500),
                             ),
                             InkWell(
                               onTap: _openInternalViewer,
                               child: const Row(
                                 children: [
-                                  Icon(Icons.open_in_full_rounded, size: 12, color: VaultColors.terracotta),
+                                  Icon(Icons.open_in_full_rounded,
+                                      size: 12, color: VaultColors.terracotta),
                                   SizedBox(width: 4),
                                   Text(
                                     'Click to view',
-                                    style: TextStyle(color: VaultColors.terracotta, fontSize: 11, fontWeight: FontWeight.bold),
+                                    style: TextStyle(
+                                        color: VaultColors.terracotta,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold),
                                   ),
                                 ],
                               ),
@@ -5136,16 +5856,23 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                     height: 180,
                                     width: double.infinity,
                                     fit: BoxFit.cover,
-                                    errorBuilder: (ctx, err, stack) => Container(
+                                    errorBuilder: (ctx, err, stack) =>
+                                        Container(
                                       height: 100,
                                       color: VaultColors.terracottaSoft,
                                       alignment: Alignment.center,
                                       child: const Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
                                         children: [
-                                          Icon(Icons.image_outlined, size: 36, color: VaultColors.terracotta),
+                                          Icon(Icons.image_outlined,
+                                              size: 36,
+                                              color: VaultColors.terracotta),
                                           SizedBox(height: 4),
-                                          Text('Image preview unavailable', style: TextStyle(color: VaultColors.terracotta, fontSize: 12)),
+                                          Text('Image preview unavailable',
+                                              style: TextStyle(
+                                                  color: VaultColors.terracotta,
+                                                  fontSize: 12)),
                                         ],
                                       ),
                                     ),
@@ -5155,7 +5882,9 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                         height: 140,
                                         color: VaultColors.terracottaSoft,
                                         alignment: Alignment.center,
-                                        child: const CircularProgressIndicator(color: VaultColors.terracotta, strokeWidth: 2),
+                                        child: const CircularProgressIndicator(
+                                            color: VaultColors.terracotta,
+                                            strokeWidth: 2),
                                       );
                                     },
                                   ),
@@ -5164,17 +5893,24 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                   bottom: 8,
                                   right: 8,
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.7),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.7),
                                       borderRadius: BorderRadius.circular(16),
                                     ),
                                     child: const Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(Icons.zoom_in, color: Colors.white, size: 14),
+                                        Icon(Icons.zoom_in,
+                                            color: Colors.white, size: 14),
                                         SizedBox(width: 4),
-                                        Text('Open full image', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                        Text('Open full image',
+                                            style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold)),
                                       ],
                                     ),
                                   ),
@@ -5191,9 +5927,14 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: isDark ? VaultColors.darkCardElevated : VaultColors.terracottaSoft.withValues(alpha: 0.4),
+                              color: isDark
+                                  ? VaultColors.darkCardElevated
+                                  : VaultColors.terracottaSoft
+                                      .withValues(alpha: 0.4),
                               borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.2)),
+                              border: Border.all(
+                                  color: VaultColors.terracotta
+                                      .withValues(alpha: 0.2)),
                             ),
                             child: Row(
                               children: [
@@ -5203,26 +5944,34 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                     color: VaultColors.terracottaSoft,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: Icon(fileIcon, color: VaultColors.terracotta, size: 28),
+                                  child: Icon(fileIcon,
+                                      color: VaultColors.terracotta, size: 28),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         fileName,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       const SizedBox(height: 2),
-                                      Text('$courseCode • $fileTypeLabel', style: const TextStyle(color: VaultColors.mutedText, fontSize: 12)),
+                                      Text('$courseCode • $fileTypeLabel',
+                                          style: const TextStyle(
+                                              color: VaultColors.mutedText,
+                                              fontSize: 12)),
                                     ],
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
                                   decoration: BoxDecoration(
                                     color: VaultColors.terracotta,
                                     borderRadius: BorderRadius.circular(10),
@@ -5230,9 +5979,14 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                   child: const Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Icon(Icons.visibility_rounded, color: Colors.white, size: 14),
+                                      Icon(Icons.visibility_rounded,
+                                          color: Colors.white, size: 14),
                                       SizedBox(width: 4),
-                                      Text('View', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                      Text('View',
+                                          style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold)),
                                     ],
                                   ),
                                 ),
@@ -5245,34 +5999,44 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: VaultColors.terracotta,
                             foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
                           icon: const Icon(Icons.visibility_rounded, size: 18),
-                          label: const Text('View File', style: TextStyle(fontWeight: FontWeight.bold)),
+                          label: const Text('View File',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
                           onPressed: _openInternalViewer,
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: VaultColors.terracotta,
-                            side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.5)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            side: BorderSide(
+                                color: VaultColors.terracotta
+                                    .withValues(alpha: 0.5)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
                           icon: const Icon(Icons.history_rounded, size: 18),
-                          label: const Text('Version History & Upload New Version', style: TextStyle(fontWeight: FontWeight.bold)),
+                          label: const Text(
+                              'Version History & Upload New Version',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
                           onPressed: () => _showVersionHistoryDialog(context),
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: VaultColors.terracotta,
-                            side: const BorderSide(color: VaultColors.terracotta),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            side:
+                                const BorderSide(color: VaultColors.terracotta),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
-                          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                          icon:
+                              const Icon(Icons.auto_awesome_rounded, size: 18),
                           label: const Text(
                             'AI Study Studio (Summary, Quiz, Urdu)',
                             style: TextStyle(fontWeight: FontWeight.bold),
@@ -5298,12 +6062,17 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             foregroundColor: VaultColors.terracotta,
-                            side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.5)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            side: BorderSide(
+                                color: VaultColors.terracotta
+                                    .withValues(alpha: 0.5)),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
                             padding: const EdgeInsets.symmetric(vertical: 11),
                           ),
                           icon: const Icon(Icons.history_rounded, size: 18),
-                          label: const Text('Version History & Upload New Version', style: TextStyle(fontWeight: FontWeight.bold)),
+                          label: const Text(
+                              'Version History & Upload New Version',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
                           onPressed: () => _showVersionHistoryDialog(context),
                         ),
                         const SizedBox(height: 10),
@@ -5312,12 +6081,17 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: isDark ? Colors.white : VaultColors.charcoal,
+                                  foregroundColor: isDark
+                                      ? Colors.white
+                                      : VaultColors.charcoal,
                                   side: BorderSide(color: Colors.grey.shade400),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14)),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
                                 ),
-                                icon: const Icon(Icons.download_rounded, size: 18),
+                                icon: const Icon(Icons.download_rounded,
+                                    size: 18),
                                 label: const Text('Download'),
                                 onPressed: _handleDownload,
                               ),
@@ -5326,13 +6100,27 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                             Expanded(
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: widget.isBookmarked ? VaultColors.terracotta : (isDark ? Colors.white : VaultColors.charcoal),
-                                  side: BorderSide(color: widget.isBookmarked ? VaultColors.terracotta : Colors.grey.shade400),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  foregroundColor: widget.isBookmarked
+                                      ? VaultColors.terracotta
+                                      : (isDark
+                                          ? Colors.white
+                                          : VaultColors.charcoal),
+                                  side: BorderSide(
+                                      color: widget.isBookmarked
+                                          ? VaultColors.terracotta
+                                          : Colors.grey.shade400),
+                                  shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14)),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
                                 ),
-                                icon: Icon(widget.isBookmarked ? Icons.bookmark : Icons.bookmark_border_rounded, size: 18),
-                                label: Text(widget.isBookmarked ? 'Saved' : 'Bookmark'),
+                                icon: Icon(
+                                    widget.isBookmarked
+                                        ? Icons.bookmark
+                                        : Icons.bookmark_border_rounded,
+                                    size: 18),
+                                label: Text(
+                                    widget.isBookmarked ? 'Saved' : 'Bookmark'),
                                 onPressed: widget.onBookmarkToggle,
                               ),
                             ),
@@ -5353,14 +6141,20 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                             radius: 14,
                             backgroundColor: VaultColors.terracotta,
                             child: Text(
-                              uploaderName.isNotEmpty ? uploaderName[0].toUpperCase() : 'U',
-                              style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.bold),
+                              uploaderName.isNotEmpty
+                                  ? uploaderName[0].toUpperCase()
+                                  : 'U',
+                              style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
                             '$uploaderName / Student',
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.bold),
                           ),
                         ],
                       ),
@@ -5373,7 +6167,9 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                             return GestureDetector(
                               onTap: () => _submitRating(starIdx + 1),
                               child: Icon(
-                                starIdx < _userRating ? Icons.star : Icons.star_border,
+                                starIdx < _userRating
+                                    ? Icons.star
+                                    : Icons.star_border,
                                 color: VaultColors.amberOrange,
                                 size: 18,
                               ),
@@ -5388,38 +6184,58 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      _buildTrustBadgeChip(widget.resource['trust_badge']?.toString()),
+                      _buildTrustBadgeChip(
+                          widget.resource['trust_badge']?.toString()),
                       if (ref.watch(userProvider).isAdmin)
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: (widget.resource['is_verified'] == true) ? Colors.grey : VaultColors.forestGreen,
-                            side: BorderSide(color: (widget.resource['is_verified'] == true) ? Colors.grey : VaultColors.forestGreen),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            foregroundColor:
+                                (widget.resource['is_verified'] == true)
+                                    ? Colors.grey
+                                    : VaultColors.forestGreen,
+                            side: BorderSide(
+                                color: (widget.resource['is_verified'] == true)
+                                    ? Colors.grey
+                                    : VaultColors.forestGreen),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
                           ),
                           icon: Icon(
-                            (widget.resource['is_verified'] == true) ? Icons.verified_outlined : Icons.verified_user_rounded,
+                            (widget.resource['is_verified'] == true)
+                                ? Icons.verified_outlined
+                                : Icons.verified_user_rounded,
                             size: 16,
                           ),
                           label: Text(
-                            (widget.resource['is_verified'] == true) ? 'Remove Verification' : 'Verify Resource',
-                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                            (widget.resource['is_verified'] == true)
+                                ? 'Remove Verification'
+                                : 'Verify Resource',
+                            style: const TextStyle(
+                                fontSize: 12, fontWeight: FontWeight.w600),
                           ),
                           onPressed: () async {
                             try {
                               final dio = ref.read(dioProvider);
-                              final r = await dio.post<dynamic>('resources/${widget.resource['id']}/verify/');
+                              final r = await dio.post<dynamic>(
+                                  'resources/${widget.resource['id']}/verify/');
                               if (r.data is Map && mounted) {
                                 setState(() {
-                                  widget.resource['is_verified'] = r.data['is_verified'];
-                                  widget.resource['verified_by_name'] = r.data['verified_by_name'];
-                                  widget.resource['verified_at'] = r.data['verified_at'];
-                                  widget.resource['trust_badge'] = r.data['trust_badge'];
+                                  widget.resource['is_verified'] =
+                                      r.data['is_verified'];
+                                  widget.resource['verified_by_name'] =
+                                      r.data['verified_by_name'];
+                                  widget.resource['verified_at'] =
+                                      r.data['verified_at'];
+                                  widget.resource['trust_badge'] =
+                                      r.data['trust_badge'];
                                 });
                               }
                             } catch (e) {
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Verification failed: $e'), backgroundColor: Colors.red),
+                                  SnackBar(
+                                      content: Text('Verification failed: $e'),
+                                      backgroundColor: Colors.red),
                                 );
                               }
                             }
@@ -5428,11 +6244,17 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                     ],
                   ),
                   if (widget.resource['is_verified'] == true &&
-                      (widget.resource['verified_by_name']?.toString().isNotEmpty ?? false)) ...[
+                      (widget.resource['verified_by_name']
+                              ?.toString()
+                              .isNotEmpty ??
+                          false)) ...[
                     const SizedBox(height: 6),
                     Text(
                       'Verified by ${widget.resource['verified_by_name']} on ${(widget.resource['verified_at']?.toString().split('T').first ?? '')}',
-                      style: const TextStyle(fontSize: 11.5, color: VaultColors.forestGreen, fontWeight: FontWeight.w500),
+                      style: const TextStyle(
+                          fontSize: 11.5,
+                          color: VaultColors.forestGreen,
+                          fontWeight: FontWeight.w500),
                     ),
                   ],
                   const SizedBox(height: 20),
@@ -5442,17 +6264,31 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                     children: [
                       Text(
                         'Course Topics',
-                        style: TextStyle(fontFamily: 'serif', fontSize: 18, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontFamily: 'serif',
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold),
                       ),
                       Spacer(),
-                      Icon(Icons.keyboard_arrow_down, color: VaultColors.mutedText),
+                      Icon(Icons.keyboard_arrow_down,
+                          color: VaultColors.mutedText),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  _buildTopicAccordionTile('Note Topics', Icons.format_list_bulleted_rounded, 'Key lecture concepts, schema diagrams & data normalization.'),
-                  _buildTopicAccordionTile('Papers Topics', Icons.menu_book_rounded, 'Midterm exams, sample quizzes & past solution keys.'),
-                  _buildTopicAccordionTile('Quizzes', Icons.quiz_outlined, 'Multiple choice tests, database queries & mock practice.'),
-                  _buildTopicAccordionTile('Study Topics', Icons.lightbulb_outline_rounded, 'Peer annotations, review threads & course recommendations.'),
+                  _buildTopicAccordionTile(
+                      'Note Topics',
+                      Icons.format_list_bulleted_rounded,
+                      'Key lecture concepts, schema diagrams & data normalization.'),
+                  _buildTopicAccordionTile(
+                      'Papers Topics',
+                      Icons.menu_book_rounded,
+                      'Midterm exams, sample quizzes & past solution keys.'),
+                  _buildTopicAccordionTile('Quizzes', Icons.quiz_outlined,
+                      'Multiple choice tests, database queries & mock practice.'),
+                  _buildTopicAccordionTile(
+                      'Study Topics',
+                      Icons.lightbulb_outline_rounded,
+                      'Peer annotations, review threads & course recommendations.'),
                 ],
               ),
             ),
@@ -5462,7 +6298,8 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     );
   }
 
-  Widget _buildTopicAccordionTile(String title, IconData icon, String subtitle) {
+  Widget _buildTopicAccordionTile(
+      String title, IconData icon, String subtitle) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -5473,11 +6310,15 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
           shape: const Border(),
           collapsedShape: const Border(),
           leading: Icon(icon, size: 20, color: VaultColors.terracotta),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          title: Text(title,
+              style:
+                  const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Text(subtitle, style: const TextStyle(color: VaultColors.mutedText, fontSize: 13)),
+              child: Text(subtitle,
+                  style: const TextStyle(
+                      color: VaultColors.mutedText, fontSize: 13)),
             ),
           ],
         ),
@@ -5523,6 +6364,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         return 'image/jpeg';
     }
   }
+
   String _selectedDepartment = kAvailableDepartments.first;
   String _selectedSemester = kAvailableSemesters.first;
   final _descCtrl = TextEditingController();
@@ -5532,6 +6374,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   Uint8List? _pickedFileBytes;
   bool _recordingPermissionConfirmed = false;
   String? _audioNotesText;
+  String? _extractionMethod;
   Map<String, dynamic>? _similarityResult;
   bool _uploading = false;
   String? _errorMessage;
@@ -5566,7 +6409,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   }
 
   String _getPickedFileTypeBadge(String name) {
-    final ext = name.contains('.') ? name.split('.').last.toUpperCase() : 'DOCUMENT';
+    final ext =
+        name.contains('.') ? name.split('.').last.toUpperCase() : 'DOCUMENT';
     return '$ext File';
   }
 
@@ -5575,8 +6419,24 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
       final List<PlatformFile> result = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: [
-          'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'txt', 'rtf', 'odt', 'csv',
-          'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg'
+          'pdf',
+          'doc',
+          'docx',
+          'ppt',
+          'pptx',
+          'xls',
+          'xlsx',
+          'txt',
+          'rtf',
+          'odt',
+          'csv',
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+          'gif',
+          'bmp',
+          'svg'
         ],
       );
 
@@ -5607,14 +6467,16 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
     });
     try {
       final repo = ref.read(aiRepositoryProvider);
-      final isImage = RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp)$', caseSensitive: false).hasMatch(_pickedFileName!);
+      final isImage =
+          RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp)$', caseSensitive: false)
+              .hasMatch(_pickedFileName!);
       String text = '';
       Map<String, dynamic> extracted = const {};
       if (isImage) {
         text = await ref.read(vaultAiServiceProvider).transcribeImage(
-          bytes: _pickedFileBytes!,
-          mimeType: _imageMimeType(_pickedFileName!),
-        );
+              bytes: _pickedFileBytes!,
+              mimeType: _imageMimeType(_pickedFileName!),
+            );
         _lastTranscribedImageText = text;
       } else {
         extracted = await repo.extractUploadedFile(
@@ -5622,7 +6484,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
           filename: _pickedFileName!,
         );
         if (extracted['similarity'] is Map) {
-          _similarityResult = Map<String, dynamic>.from(extracted['similarity'] as Map<dynamic, dynamic>);
+          _similarityResult = Map<String, dynamic>.from(
+              extracted['similarity'] as Map<dynamic, dynamic>);
         }
         text = (extracted['full_text']?.toString() ?? '').trim();
       }
@@ -5634,7 +6497,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         final coursesRes = await dio.get<dynamic>(nextUrl);
         if (coursesRes.data is Map) {
           final list = coursesRes.data['results'] as List? ?? const <dynamic>[];
-          allCourses.addAll(list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)));
+          allCourses.addAll(list
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => Map<String, dynamic>.from(e)));
           final rawNext = coursesRes.data['next']?.toString();
           if (rawNext != null && rawNext.isNotEmpty) {
             final uri = Uri.parse(rawNext);
@@ -5643,13 +6508,17 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
             nextUrl = null;
           }
         } else if (coursesRes.data is List) {
-          allCourses.addAll((coursesRes.data as List).whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)));
+          allCourses.addAll((coursesRes.data as List)
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => Map<String, dynamic>.from(e)));
           nextUrl = null;
         } else {
           nextUrl = null;
         }
       }
-      final courseNames = allCourses.map((c) => '${c['name'] ?? ''} (${c['code'] ?? ''})').toList();
+      final courseNames = allCourses
+          .map((c) => '${c['name'] ?? ''} (${c['code'] ?? ''})')
+          .toList();
 
       final ai = ref.read(vaultAiServiceProvider);
       final suggestion = await ai.suggestUploadMetadata(
@@ -5663,15 +6532,23 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         final suggestedTitle = suggestion['title']?.toString().trim() ?? '';
         if (suggestedTitle.isNotEmpty) _titleCtrl.text = suggestedTitle;
 
-        final rawSuggestedCourse = (suggestion['course_name']?.toString() ?? '').trim();
-        final cleanedCourse = rawSuggestedCourse.replaceAll(RegExp(r'\s*\([^)]+\)\s*$'), '').trim();
+        final rawSuggestedCourse =
+            (suggestion['course_name']?.toString() ?? '').trim();
+        final cleanedCourse = rawSuggestedCourse
+            .replaceAll(RegExp(r'\s*\([^)]+\)\s*$'), '')
+            .trim();
         if (cleanedCourse.isNotEmpty) {
-          final matched = allCourses.where((c) =>
-              (c['name']?.toString().toLowerCase() ?? '') == cleanedCourse.toLowerCase() ||
-              (c['code']?.toString().toLowerCase() ?? '') == cleanedCourse.toLowerCase()).firstOrNull;
+          final matched = allCourses
+              .where((c) =>
+                  (c['name']?.toString().toLowerCase() ?? '') ==
+                      cleanedCourse.toLowerCase() ||
+                  (c['code']?.toString().toLowerCase() ?? '') ==
+                      cleanedCourse.toLowerCase())
+              .firstOrNull;
           if (matched != null) {
             _selectedCourseCode = matched['code']?.toString();
-            final display = '${matched['name'] ?? ''} (${matched['code'] ?? ''})';
+            final display =
+                '${matched['name'] ?? ''} (${matched['code'] ?? ''})';
             _courseCtrl.text = display;
             _courseAutocompleteCtrl?.text = display;
           } else {
@@ -5688,7 +6565,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         if (kAvailableSemesters.contains(sem)) _selectedSemester = sem;
 
         final rtype = suggestion['resource_type']?.toString() ?? '';
-        if (const ['lecture_note', 'past_paper', 'assignment', 'syllabus'].contains(rtype)) {
+        if (const ['lecture_note', 'past_paper', 'assignment', 'syllabus']
+            .contains(rtype)) {
           _resourceType = rtype;
         }
 
@@ -5703,13 +6581,16 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
           }
         }
         if (isImage && text.isNotEmpty) {
-          if (RegExp(r'(?<!\d)(?:\d{5}-\d{7}-\d|\d{13})(?!\d)').hasMatch(text)) {
+          if (RegExp(r'(?<!\d)(?:\d{5}-\d{7}-\d|\d{13})(?!\d)')
+              .hasMatch(text)) {
             mergedWarnings.add('CNIC detected in image');
           }
-          if (RegExp(r'(?<!\d)(?:\+92[\s-]?|0)3\d{2}[\s-]?\d{7}(?!\d)').hasMatch(text)) {
+          if (RegExp(r'(?<!\d)(?:\+92[\s-]?|0)3\d{2}[\s-]?\d{7}(?!\d)')
+              .hasMatch(text)) {
             mergedWarnings.add('Phone Number detected in image');
           }
-          if (RegExp(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b').hasMatch(text)) {
+          if (RegExp(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b')
+              .hasMatch(text)) {
             mergedWarnings.add('Email Address detected in image');
           }
         }
@@ -5717,7 +6598,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         if (warnings is List) {
           for (final w in warnings) {
             final s = w.toString().trim();
-            if (s.isNotEmpty && !mergedWarnings.contains(s)) mergedWarnings.add(s);
+            if (s.isNotEmpty && !mergedWarnings.contains(s))
+              mergedWarnings.add(s);
           }
         }
         _piiWarnings = mergedWarnings;
@@ -5725,7 +6607,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('AI Auto-Fill failed: $e'), backgroundColor: Colors.red),
+          SnackBar(
+              content: Text('AI Auto-Fill failed: $e'),
+              backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -5740,7 +6624,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
     }
 
     if (_pickedFileBytes == null) {
-      setState(() => _errorMessage = 'Please choose a document file to upload.');
+      setState(
+          () => _errorMessage = 'Please choose a document file to upload.');
       return;
     }
 
@@ -5752,31 +6637,40 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
     try {
       final dio = ref.read(dioProvider);
       final rawCourse = _courseCtrl.text.trim();
-      final isCode = RegExp(r'^[A-Za-z]{2,6}[\s\-]?\d{2,4}[A-Za-z]?$').hasMatch(rawCourse);
+      final isCode =
+          RegExp(r'^[A-Za-z]{2,6}[\s\-]?\d{2,4}[A-Za-z]?$').hasMatch(rawCourse);
       final formData = FormData.fromMap({
         'title': _titleCtrl.text.trim(),
         if (_selectedCourseCode != null)
           'course_code': _selectedCourseCode!
         else if (isCode)
-          'course_code': rawCourse.replaceAll(RegExp(r'[\s\-]+'), '').toUpperCase()
+          'course_code':
+              rawCourse.replaceAll(RegExp(r'[\s\-]+'), '').toUpperCase()
         else
           'course_name': rawCourse,
         'department': _selectedDepartment,
         'semester': _selectedSemester,
         'resource_type': _resourceType,
-        if (_recordingPermissionConfirmed) 'recording_permission_confirmed': 'true',
-        if (_audioNotesText != null && _audioNotesText!.isNotEmpty) 'notes_text': _audioNotesText!,
+        if (_recordingPermissionConfirmed)
+          'recording_permission_confirmed': 'true',
+        if (_audioNotesText != null && _audioNotesText!.isNotEmpty)
+          'notes_text': _audioNotesText!,
+        if (_extractionMethod != null) 'extraction_method': _extractionMethod!,
         'description': _descCtrl.text.trim(),
-        'file': MultipartFile.fromBytes(_pickedFileBytes!, filename: _pickedFileName ?? 'notes.pdf'),
+        'file': MultipartFile.fromBytes(_pickedFileBytes!,
+            filename: _pickedFileName ?? 'notes.pdf'),
       });
 
       final res = await dio.post<dynamic>('resources/', data: formData);
       if (res.statusCode == 201 || res.statusCode == 200) {
-        final uploadedId = res.data is Map ? (res.data['id'] as num?)?.toInt() : null;
+        final uploadedId =
+            res.data is Map ? (res.data['id'] as num?)?.toInt() : null;
         final fileName = _pickedFileName ?? '';
         final fileBytes = _pickedFileBytes;
         final cachedOcr = _lastTranscribedImageText;
-        final isImage = RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp)$', caseSensitive: false).hasMatch(fileName);
+        final isImage =
+            RegExp(r'\.(jpg|jpeg|png|webp|gif|bmp)$', caseSensitive: false)
+                .hasMatch(fileName);
         if (isImage && uploadedId != null && fileBytes != null) {
           final ai = ref.read(vaultAiServiceProvider);
           final repo = ref.read(aiRepositoryProvider);
@@ -5787,7 +6681,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                   ? cachedOcr
                   : await ai.transcribeImage(bytes: fileBytes, mimeType: mime);
               if (ocrText.trim().isNotEmpty) {
-                await repo.saveResourceOcrText(resourceId: uploadedId, text: ocrText);
+                await repo.saveResourceOcrText(
+                    resourceId: uploadedId, text: ocrText);
               }
             } catch (e) {
               debugPrint('Background OCR save failed: $e');
@@ -5796,14 +6691,16 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         }
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Note uploaded successfully to vault!')),
+            const SnackBar(
+                content: Text('Note uploaded successfully to vault!')),
           );
           Navigator.pop(context);
         }
         widget.onUploaded();
       }
     } on DioException catch (e) {
-      final msg = extractApiErrorMessage(e.response?.data, fallback: 'Upload failed.');
+      final msg =
+          extractApiErrorMessage(e.response?.data, fallback: 'Upload failed.');
       setState(() => _errorMessage = msg);
     } catch (e) {
       setState(() => _errorMessage = 'Error: $e');
@@ -5834,12 +6731,17 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('Upload Note', style: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.bold)),
+                const Text('Upload Note',
+                    style: TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold)),
                 Row(
                   children: [
                     OutlinedButton.icon(
                       onPressed: () async {
-                        final res = await showModalBottomSheet<Map<String, dynamic>>(
+                        final res =
+                            await showModalBottomSheet<Map<String, dynamic>>(
                           context: context,
                           isScrollControlled: true,
                           builder: (_) => _LectureAudioToNotesSheet(
@@ -5853,22 +6755,64 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                             _descCtrl.text = notes;
                             _resourceType = 'lecture_note';
                             _pickedFileName = 'lecture_notes.txt';
-                            _pickedFileBytes = Uint8List.fromList(utf8.encode(notes));
-                            _recordingPermissionConfirmed = res['recording_permission_confirmed'] == true;
+                            _pickedFileBytes =
+                                Uint8List.fromList(utf8.encode(notes));
+                            _recordingPermissionConfirmed =
+                                res['recording_permission_confirmed'] == true;
                             _audioNotesText = notes;
+                            _extractionMethod = 'audio_notes';
                           });
                         }
                       },
                       icon: const Icon(Icons.mic_none_rounded, size: 16),
-                      label: const Text('Lecture audio', style: TextStyle(fontSize: 12)),
+                      label: const Text('Lecture audio',
+                          style: TextStyle(fontSize: 12)),
                     ),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+                    const SizedBox(width: 6),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final res =
+                            await showModalBottomSheet<Map<String, dynamic>>(
+                          context: context,
+                          isScrollControlled: true,
+                          builder: (_) => _LectureVideoToTranscriptSheet(
+                            aiService: ref.read(vaultAiServiceProvider),
+                            dio: ref.read(dioProvider),
+                          ),
+                        );
+                        if (res != null && mounted) {
+                          setState(() {
+                            final transcript =
+                                res['transcript']?.toString() ?? '';
+                            _descCtrl.text = transcript;
+                            _resourceType = 'lecture_note';
+                            _pickedFileName = 'lecture_transcript.txt';
+                            _pickedFileBytes =
+                                Uint8List.fromList(utf8.encode(transcript));
+                            _recordingPermissionConfirmed =
+                                res['recording_permission_confirmed'] == true;
+                            _audioNotesText = transcript;
+                            _extractionMethod = 'video_transcript';
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.videocam_outlined, size: 16),
+                      label: const Text('Lecture video',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context)),
                   ],
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            if (_similarityResult != null && ((_similarityResult!['similarity_percent'] as num?)?.toDouble() ?? 0) > 0) ...[
+            if (_similarityResult != null &&
+                ((_similarityResult!['similarity_percent'] as num?)
+                            ?.toDouble() ??
+                        0) >
+                    0) ...[
               Container(
                 padding: const EdgeInsets.all(10),
                 margin: const EdgeInsets.only(bottom: 12),
@@ -5880,13 +6824,20 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final m in (_similarityResult!['matches'] as List? ?? const <dynamic>[]).take(2))
+                    for (final m in (_similarityResult!['matches'] as List? ??
+                            const <dynamic>[])
+                        .take(2))
                       if (m is Map) ...[
                         Text(
                           '${m['similarity_percent']}% similar to ${m['resource_title'] ?? 'existing resource'}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.deepOrange),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                              color: Colors.deepOrange),
                         ),
-                        for (final s in (m['sections'] as List? ?? const <dynamic>[]).take(2))
+                        for (final s
+                            in (m['sections'] as List? ?? const <dynamic>[])
+                                .take(2))
                           if (s is Map)
                             Text(
                               'Page ${s['source_page']}: "${s['snippet'] ?? ''}"',
@@ -5905,7 +6856,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                   color: Colors.red.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text(_errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                child: Text(_errorMessage!,
+                    style: const TextStyle(color: Colors.red, fontSize: 13)),
               ),
 
             TextField(
@@ -5913,33 +6865,44 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               decoration: InputDecoration(
                 labelText: 'Note Title *',
                 hintText: 'e.g. Data Structures Midterm Guide',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
             ),
             const SizedBox(height: 12),
             Autocomplete<Map<String, dynamic>>(
               initialValue: TextEditingValue(text: _courseCtrl.text),
-              displayStringForOption: (opt) => '${opt['name'] ?? ''} (${opt['code'] ?? ''})',
+              displayStringForOption: (opt) =>
+                  '${opt['name'] ?? ''} (${opt['code'] ?? ''})',
               optionsBuilder: (TextEditingValue textEditingValue) async {
                 final q = textEditingValue.text.trim();
                 await Future<void>.delayed(const Duration(milliseconds: 300));
-                if (q != _courseCtrl.text.trim() && _courseAutocompleteCtrl != null && q != _courseAutocompleteCtrl!.text.trim()) {
+                if (q != _courseCtrl.text.trim() &&
+                    _courseAutocompleteCtrl != null &&
+                    q != _courseAutocompleteCtrl!.text.trim()) {
                   return const Iterable<Map<String, dynamic>>.empty();
                 }
                 try {
                   final dio = ref.read(dioProvider);
-                  final res = await dio.get<dynamic>('courses/', queryParameters: q.isNotEmpty ? {'search': q} : null);
+                  final res = await dio.get<dynamic>('courses/',
+                      queryParameters: q.isNotEmpty ? {'search': q} : null);
                   final list = res.data is Map && res.data['results'] is List
                       ? res.data['results'] as List
-                      : (res.data is List ? res.data as List : const <dynamic>[]);
-                  return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+                      : (res.data is List
+                          ? res.data as List
+                          : const <dynamic>[]);
+                  return list
+                      .whereType<Map<dynamic, dynamic>>()
+                      .map((e) => Map<String, dynamic>.from(e))
+                      .toList();
                 } catch (_) {
                   return const Iterable<Map<String, dynamic>>.empty();
                 }
               },
               onSelected: (opt) {
                 _selectedCourseCode = opt['code']?.toString();
-                _courseCtrl.text = '${opt['name'] ?? ''} (${opt['code'] ?? ''})';
+                _courseCtrl.text =
+                    '${opt['name'] ?? ''} (${opt['code'] ?? ''})';
               },
               fieldViewBuilder: (ctx, controller, focusNode, onFieldSubmitted) {
                 _courseAutocompleteCtrl = controller;
@@ -5952,8 +6915,10 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                   },
                   decoration: InputDecoration(
                     labelText: 'Course *',
-                    hintText: 'Search by course name or code (e.g. CS101 or Deep Learning)',
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    hintText:
+                        'Search by course name or code (e.g. CS101 or Deep Learning)',
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 );
               },
@@ -5969,7 +6934,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                   decoration: InputDecoration(
                     labelText: 'Department *',
                     prefixIcon: const Icon(Icons.school_outlined),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                   items: kAvailableDepartments.map((dept) {
                     return DropdownMenuItem<String>(
@@ -5984,18 +6950,24 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                               width: 18,
                               height: 18,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(Icons.school, size: 16),
+                              errorBuilder: (_, __, ___) =>
+                                  const Icon(Icons.school, size: 16),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Flexible(
-                            child: Text(dept == 'IT' ? 'IT (Information Technology)' : dept, overflow: TextOverflow.ellipsis),
+                            child: Text(
+                                dept == 'IT'
+                                    ? 'IT (Information Technology)'
+                                    : dept,
+                                overflow: TextOverflow.ellipsis),
                           ),
                         ],
                       ),
                     );
                   }).toList(),
-                  onChanged: (v) => setState(() => _selectedDepartment = v ?? kAvailableDepartments.first),
+                  onChanged: (v) => setState(() =>
+                      _selectedDepartment = v ?? kAvailableDepartments.first),
                 );
 
                 final semDropdown = DropdownButtonFormField<String>(
@@ -6005,7 +6977,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                   decoration: InputDecoration(
                     labelText: 'Semester *',
                     prefixIcon: const Icon(Icons.calendar_today_outlined),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                   items: kAvailableSemesters.map((sem) {
                     return DropdownMenuItem<String>(
@@ -6013,7 +6986,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                       child: Text(sem),
                     );
                   }).toList(),
-                  onChanged: (v) => setState(() => _selectedSemester = v ?? kAvailableSemesters.first),
+                  onChanged: (v) => setState(
+                      () => _selectedSemester = v ?? kAvailableSemesters.first),
                 );
 
                 if (isNarrow) {
@@ -6040,15 +7014,20 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               initialValue: _resourceType,
               decoration: InputDecoration(
                 labelText: 'Category',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
               items: const [
-                DropdownMenuItem(value: 'lecture_note', child: Text('Lecture Note')),
-                DropdownMenuItem(value: 'past_paper', child: Text('Past Paper')),
-                DropdownMenuItem(value: 'assignment', child: Text('Assignment / Quiz')),
+                DropdownMenuItem(
+                    value: 'lecture_note', child: Text('Lecture Note')),
+                DropdownMenuItem(
+                    value: 'past_paper', child: Text('Past Paper')),
+                DropdownMenuItem(
+                    value: 'assignment', child: Text('Assignment / Quiz')),
                 DropdownMenuItem(value: 'syllabus', child: Text('Syllabus')),
               ],
-              onChanged: (v) => setState(() => _resourceType = v ?? 'lecture_note'),
+              onChanged: (v) =>
+                  setState(() => _resourceType = v ?? 'lecture_note'),
             ),
             const SizedBox(height: 12),
             if (_pickedFileBytes != null) ...[
@@ -6056,13 +7035,19 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: VaultColors.terracotta,
                   side: const BorderSide(color: VaultColors.terracotta),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: _aiSuggesting ? null : _runAiUploadAssistant,
                 icon: _aiSuggesting
-                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.auto_awesome, size: 18),
-                label: Text(_aiSuggesting ? 'Analyzing document...' : 'AI Auto-Fill & Privacy Check'),
+                label: Text(_aiSuggesting
+                    ? 'Analyzing document...'
+                    : 'AI Auto-Fill & Privacy Check'),
               ),
               if (_isDuplicateFile) ...[
                 const SizedBox(height: 8),
@@ -6075,7 +7060,10 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                   ),
                   child: const Text(
                     'This file is already in the vault.',
-                    style: TextStyle(fontSize: 12, color: Colors.redAccent, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.redAccent,
+                        fontWeight: FontWeight.w600),
                   ),
                 ),
               ],
@@ -6090,7 +7078,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                   ),
                   child: Text(
                     'Privacy Warning: Possible personal info detected (${_piiWarnings.join(', ')}). Please review before uploading.',
-                    style: const TextStyle(fontSize: 12, color: Colors.deepOrange),
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.deepOrange),
                   ),
                 ),
               ],
@@ -6102,7 +7091,8 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
               decoration: InputDecoration(
                 labelText: 'Description (Optional)',
                 hintText: 'Topics covered, professor, or exam details...',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
             ),
             const SizedBox(height: 14),
@@ -6111,9 +7101,12 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
             GestureDetector(
               onTap: _pickFile,
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                 decoration: BoxDecoration(
-                  color: isDark ? VaultColors.darkCard : VaultColors.terracottaSoft,
+                  color: isDark
+                      ? VaultColors.darkCard
+                      : VaultColors.terracottaSoft,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: VaultColors.terracotta.withValues(alpha: 0.4),
@@ -6129,19 +7122,25 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _pickedFileName ?? 'Tap to pick Document / Image (PDF, DOC, PPT, PNG, JPG, etc.)',
+                      _pickedFileName ??
+                          'Tap to pick Document / Image (PDF, DOC, PPT, PNG, JPG, etc.)',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
-                        color: _pickedFileName != null ? VaultColors.forestGreen : VaultColors.terracotta,
+                        color: _pickedFileName != null
+                            ? VaultColors.forestGreen
+                            : VaultColors.terracotta,
                       ),
                     ),
                     if (_pickedFileName != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         'Format: ${_getPickedFileTypeBadge(_pickedFileName!)}',
-                        style: const TextStyle(fontSize: 12, color: VaultColors.mutedText, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                            fontSize: 12,
+                            color: VaultColors.mutedText,
+                            fontWeight: FontWeight.w600),
                       ),
                     ],
                   ],
@@ -6155,12 +7154,19 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 backgroundColor: VaultColors.terracotta,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
               ),
               onPressed: _uploading ? null : _handleUpload,
               child: _uploading
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                  : const Text('Publish Note to Vault', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          color: Colors.white, strokeWidth: 2))
+                  : const Text('Publish Note to Vault',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
             ),
           ],
         ),
@@ -6210,23 +7216,32 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
     final filteredNotes = widget.allNotes.where((note) {
       if (searchQuery.isEmpty) return true;
       final t = (note['title']?.toString() ?? '').toLowerCase();
-      final c = (note['course_code']?.toString() ?? note['subject_code']?.toString() ?? '').toLowerCase();
+      final c = (note['course_code']?.toString() ??
+              note['subject_code']?.toString() ??
+              '')
+          .toLowerCase();
       final u = (note['uploader_name']?.toString() ?? '').toLowerCase();
-      return t.contains(searchQuery) || c.contains(searchQuery) || u.contains(searchQuery);
+      return t.contains(searchQuery) ||
+          c.contains(searchQuery) ||
+          u.contains(searchQuery);
     }).toList();
 
-    final currentNote = (_selectedNote != null && filteredNotes.contains(_selectedNote))
-        ? _selectedNote
-        : (filteredNotes.isNotEmpty ? filteredNotes.first : null);
+    final currentNote =
+        (_selectedNote != null && filteredNotes.contains(_selectedNote))
+            ? _selectedNote
+            : (filteredNotes.isNotEmpty ? filteredNotes.first : null);
 
     return AlertDialog(
-      backgroundColor: widget.isDark ? VaultColors.darkCard : VaultColors.creamCard,
+      backgroundColor:
+          widget.isDark ? VaultColors.darkCard : VaultColors.creamCard,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: const Row(
         children: [
           Icon(Icons.add_task_rounded, color: VaultColors.terracotta, size: 24),
           SizedBox(width: 8),
-          Text('Create Study Task', style: TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold)),
+          Text('Create Study Task',
+              style:
+                  TextStyle(fontFamily: 'serif', fontWeight: FontWeight.bold)),
         ],
       ),
       content: SizedBox(
@@ -6236,7 +7251,8 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Task Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              const Text('Task Name',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
               const SizedBox(height: 6),
               TextField(
                 controller: _nameController,
@@ -6244,22 +7260,29 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                 decoration: InputDecoration(
                   hintText: 'e.g. Chapter 4 Practice Problems',
                   filled: true,
-                  fillColor: widget.isDark ? VaultColors.darkBackground : Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  fillColor:
+                      widget.isDark ? VaultColors.darkBackground : Colors.white,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: widget.isDark ? VaultColors.darkBorder : Colors.black12),
+                    borderSide: BorderSide(
+                        color: widget.isDark
+                            ? VaultColors.darkBorder
+                            : Colors.black12),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text('Search Note by Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              const Text('Search Note by Name',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
               const SizedBox(height: 6),
               TextField(
                 controller: _searchController,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Type to filter notes in real-time (e.g. A, Math)...',
+                  hintText:
+                      'Type to filter notes in real-time (e.g. A, Math)...',
                   prefixIcon: const Icon(Icons.search, size: 20),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
@@ -6271,23 +7294,34 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                         )
                       : null,
                   filled: true,
-                  fillColor: widget.isDark ? VaultColors.darkBackground : Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  fillColor:
+                      widget.isDark ? VaultColors.darkBackground : Colors.white,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(color: widget.isDark ? VaultColors.darkBorder : Colors.black12),
+                    borderSide: BorderSide(
+                        color: widget.isDark
+                            ? VaultColors.darkBorder
+                            : Colors.black12),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              const Text('Select Associated Note', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              const Text('Select Associated Note',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
-                  color: widget.isDark ? VaultColors.darkBackground : Colors.white,
+                  color:
+                      widget.isDark ? VaultColors.darkBackground : Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: widget.isDark ? VaultColors.darkBorder : Colors.black26),
+                  border: Border.all(
+                      color: widget.isDark
+                          ? VaultColors.darkBorder
+                          : Colors.black26),
                 ),
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<Map<String, dynamic>>(
@@ -6297,22 +7331,30 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                       widget.allNotes.isEmpty
                           ? 'No notes available in feed yet'
                           : 'No notes match "${_searchController.text}"',
-                      style: const TextStyle(fontSize: 13, color: VaultColors.mutedText),
+                      style: const TextStyle(
+                          fontSize: 13, color: VaultColors.mutedText),
                     ),
-                    icon: const Icon(Icons.keyboard_arrow_down_rounded, color: VaultColors.terracotta),
-                    dropdownColor: widget.isDark ? VaultColors.darkCard : Colors.white,
+                    icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                        color: VaultColors.terracotta),
+                    dropdownColor:
+                        widget.isDark ? VaultColors.darkCard : Colors.white,
                     items: filteredNotes.map((note) {
-                      final title = note['title']?.toString() ?? 'Untitled Note';
-                      final code = note['course_code']?.toString() ?? note['subject_code']?.toString() ?? 'GEN101';
+                      final title =
+                          note['title']?.toString() ?? 'Untitled Note';
+                      final code = note['course_code']?.toString() ??
+                          note['subject_code']?.toString() ??
+                          'GEN101';
                       final uploader = note['uploader_name']?.toString();
                       return DropdownMenuItem<Map<String, dynamic>>(
                         value: note,
                         child: Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: VaultColors.terracotta.withValues(alpha: 0.12),
+                                color: VaultColors.terracotta
+                                    .withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -6330,14 +7372,16 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                                 title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                                style: const TextStyle(
+                                    fontSize: 13, fontWeight: FontWeight.w500),
                               ),
                             ),
                             if (uploader != null && uploader.isNotEmpty) ...[
                               const SizedBox(width: 6),
                               Text(
                                 'by @$uploader',
-                                style: const TextStyle(fontSize: 11, color: VaultColors.mutedText),
+                                style: const TextStyle(
+                                    fontSize: 11, color: VaultColors.mutedText),
                               ),
                             ],
                           ],
@@ -6365,7 +7409,8 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
           style: ElevatedButton.styleFrom(
             backgroundColor: VaultColors.forestGreen,
             foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
           onPressed: () {
             final taskTitle = _nameController.text.trim();
@@ -6377,7 +7422,9 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
             }
             if (currentNote == null) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Please select an uploaded note from the feed.')),
+                const SnackBar(
+                    content:
+                        Text('Please select an uploaded note from the feed.')),
               );
               return;
             }
@@ -6390,7 +7437,6 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
     );
   }
 }
-
 
 class _ReportDocumentDialog extends StatefulWidget {
   final dynamic resourceId;
@@ -6436,13 +7482,21 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
               initialValue: _selectedReason,
               decoration: InputDecoration(
                 labelText: 'Reason for report',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               items: const [
-                DropdownMenuItem(value: 'inaccurate', child: Text('Inaccurate or Wrong Content')),
-                DropdownMenuItem(value: 'inappropriate', child: Text('Inappropriate / Offensive')),
-                DropdownMenuItem(value: 'copyright', child: Text('Copyright Infringement')),
-                DropdownMenuItem(value: 'broken_file', child: Text('Corrupt or Unreadable File')),
+                DropdownMenuItem(
+                    value: 'inaccurate',
+                    child: Text('Inaccurate or Wrong Content')),
+                DropdownMenuItem(
+                    value: 'inappropriate',
+                    child: Text('Inappropriate / Offensive')),
+                DropdownMenuItem(
+                    value: 'copyright', child: Text('Copyright Infringement')),
+                DropdownMenuItem(
+                    value: 'broken_file',
+                    child: Text('Corrupt or Unreadable File')),
                 DropdownMenuItem(value: 'other', child: Text('Other Issue')),
               ],
               onChanged: (val) {
@@ -6456,7 +7510,8 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
               decoration: InputDecoration(
                 labelText: 'Details / Description',
                 hintText: 'Describe the issue...',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
             ),
           ],
@@ -6484,26 +7539,34 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
                     });
                     if (context.mounted) Navigator.of(context).pop();
                     widget.parentMessenger.showSnackBar(
-                      const SnackBar(content: Text('Report submitted. Administrators will review it.')),
+                      const SnackBar(
+                          content: Text(
+                              'Report submitted. Administrators will review it.')),
                     );
                   } on DioException catch (e) {
-                    final msg = extractApiErrorMessage(e.response?.data, fallback: 'Report submission failed.');
-                    widget.parentMessenger.showSnackBar(SnackBar(content: Text(msg)));
+                    final msg = extractApiErrorMessage(e.response?.data,
+                        fallback: 'Report submission failed.');
+                    widget.parentMessenger
+                        .showSnackBar(SnackBar(content: Text(msg)));
                   } catch (e) {
-                    widget.parentMessenger.showSnackBar(SnackBar(content: Text('Report error: $e')));
+                    widget.parentMessenger.showSnackBar(
+                        SnackBar(content: Text('Report error: $e')));
                   } finally {
                     if (mounted) setState(() => _submitting = false);
                   }
                 },
           child: _submitting
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                      color: Colors.white, strokeWidth: 2))
               : const Text('Submit Report'),
         ),
       ],
     );
   }
 }
-
 
 class _EditDocumentDialog extends StatefulWidget {
   final Map<String, dynamic> resource;
@@ -6531,9 +7594,12 @@ class _EditDocumentDialogState extends State<_EditDocumentDialog> {
   @override
   void initState() {
     super.initState();
-    _titleCtrl = TextEditingController(text: widget.resource['title']?.toString() ?? '');
-    _codeCtrl = TextEditingController(text: widget.resource['course_code']?.toString() ?? '');
-    _descCtrl = TextEditingController(text: widget.resource['description']?.toString() ?? '');
+    _titleCtrl =
+        TextEditingController(text: widget.resource['title']?.toString() ?? '');
+    _codeCtrl = TextEditingController(
+        text: widget.resource['course_code']?.toString() ?? '');
+    _descCtrl = TextEditingController(
+        text: widget.resource['description']?.toString() ?? '');
   }
 
   @override
@@ -6551,9 +7617,15 @@ class _EditDocumentDialogState extends State<_EditDocumentDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(controller: _titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
-          TextField(controller: _codeCtrl, decoration: const InputDecoration(labelText: 'Course Code')),
-          TextField(controller: _descCtrl, decoration: const InputDecoration(labelText: 'Description')),
+          TextField(
+              controller: _titleCtrl,
+              decoration: const InputDecoration(labelText: 'Title')),
+          TextField(
+              controller: _codeCtrl,
+              decoration: const InputDecoration(labelText: 'Course Code')),
+          TextField(
+              controller: _descCtrl,
+              decoration: const InputDecoration(labelText: 'Description')),
         ],
       ),
       actions: [
@@ -6569,33 +7641,44 @@ class _EditDocumentDialogState extends State<_EditDocumentDialog> {
                   final code = _codeCtrl.text.trim().toUpperCase();
                   if (title.isEmpty || code.isEmpty) {
                     widget.parentMessenger.showSnackBar(
-                      const SnackBar(content: Text('Title and course code cannot be empty.')),
+                      const SnackBar(
+                          content:
+                              Text('Title and course code cannot be empty.')),
                     );
                     return;
                   }
                   setState(() => _saving = true);
                   try {
-                    await widget.dio.patch<dynamic>('resources/${widget.resource['id']}/', data: {
-                      'title': title,
-                      'course_code': code,
-                      'description': _descCtrl.text.trim(),
-                    });
+                    await widget.dio.patch<dynamic>(
+                        'resources/${widget.resource['id']}/',
+                        data: {
+                          'title': title,
+                          'course_code': code,
+                          'description': _descCtrl.text.trim(),
+                        });
                     if (context.mounted) Navigator.pop(context);
                     widget.onSaved();
                     widget.parentMessenger.showSnackBar(
-                      const SnackBar(content: Text('Document updated successfully.')),
+                      const SnackBar(
+                          content: Text('Document updated successfully.')),
                     );
                   } on DioException catch (e) {
-                    final msg = extractApiErrorMessage(e.response?.data, fallback: 'Update failed.');
-                    widget.parentMessenger.showSnackBar(SnackBar(content: Text(msg)));
+                    final msg = extractApiErrorMessage(e.response?.data,
+                        fallback: 'Update failed.');
+                    widget.parentMessenger
+                        .showSnackBar(SnackBar(content: Text(msg)));
                   } catch (e) {
-                    widget.parentMessenger.showSnackBar(SnackBar(content: Text('Update failed: $e')));
+                    widget.parentMessenger.showSnackBar(
+                        SnackBar(content: Text('Update failed: $e')));
                   } finally {
                     if (mounted) setState(() => _saving = false);
                   }
                 },
           child: _saving
-              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2))
               : const Text('Save'),
         ),
       ],
@@ -6607,10 +7690,12 @@ class NotificationsBellButton extends ConsumerStatefulWidget {
   const NotificationsBellButton({super.key});
 
   @override
-  ConsumerState<NotificationsBellButton> createState() => _NotificationsBellButtonState();
+  ConsumerState<NotificationsBellButton> createState() =>
+      _NotificationsBellButtonState();
 }
 
-class _NotificationsBellButtonState extends ConsumerState<NotificationsBellButton> {
+class _NotificationsBellButtonState
+    extends ConsumerState<NotificationsBellButton> {
   int _unreadCount = 0;
 
   @override
@@ -6621,7 +7706,9 @@ class _NotificationsBellButtonState extends ConsumerState<NotificationsBellButto
 
   Future<void> _fetchUnreadCount() async {
     try {
-      final resp = await ref.read(dioProvider).get<dynamic>('/notifications/unread-count/');
+      final resp = await ref
+          .read(dioProvider)
+          .get<dynamic>('/notifications/unread-count/');
       if (resp.data is Map && mounted) {
         setState(() {
           _unreadCount = (resp.data['unread_count'] as num?)?.toInt() ?? 0;
@@ -6657,23 +7744,29 @@ class _NotificationsBellButtonState extends ConsumerState<NotificationsBellButto
               decoration: BoxDecoration(
                 color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.25)),
+                border: Border.all(
+                    color: VaultColors.terracotta.withValues(alpha: 0.25)),
               ),
-              child: const Icon(Icons.notifications_none_rounded, size: 18, color: VaultColors.terracotta),
+              child: const Icon(Icons.notifications_none_rounded,
+                  size: 18, color: VaultColors.terracotta),
             ),
             if (_unreadCount > 0)
               Positioned(
                 right: -3,
                 top: -3,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                   decoration: BoxDecoration(
                     color: Colors.redAccent,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     _unreadCount > 99 ? '99+' : '$_unreadCount',
-                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -6710,10 +7803,15 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
       final resp = await widget.dio.get<dynamic>('/notifications/');
       final list = (resp.data is Map && resp.data['results'] is List)
           ? resp.data['results'] as List<dynamic>
-          : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
+          : (resp.data is List
+              ? resp.data as List<dynamic>
+              : const <dynamic>[]);
       if (mounted) {
         setState(() {
-          _items = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _items = list
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           _loading = false;
         });
       }
@@ -6778,7 +7876,9 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
               child: Row(
                 children: [
                   const Expanded(
-                    child: Text('Notifications', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    child: Text('Notifications',
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
                   ),
                   TextButton(
                     onPressed: _markAllRead,
@@ -6798,19 +7898,36 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                           itemBuilder: (ctx, i) {
                             final item = _items[i];
                             final isRead = item['is_read'] == true;
-                            final typeLabel = (item['type']?.toString() ?? 'notification').replaceAll('_', ' ');
-                            final createdAt = (item['created_at']?.toString() ?? '').split('T').first;
+                            final typeLabel =
+                                (item['type']?.toString() ?? 'notification')
+                                    .replaceAll('_', ' ');
+                            final createdAt =
+                                (item['created_at']?.toString() ?? '')
+                                    .split('T')
+                                    .first;
                             return ListTile(
-                              tileColor: isRead ? null : VaultColors.terracotta.withValues(alpha: 0.08),
+                              tileColor: isRead
+                                  ? null
+                                  : VaultColors.terracotta
+                                      .withValues(alpha: 0.08),
                               leading: Icon(
-                                isRead ? Icons.notifications_none : Icons.notifications_active,
-                                color: isRead ? Colors.grey : VaultColors.terracotta,
+                                isRead
+                                    ? Icons.notifications_none
+                                    : Icons.notifications_active,
+                                color: isRead
+                                    ? Colors.grey
+                                    : VaultColors.terracotta,
                               ),
                               title: Text(
                                 item['message']?.toString() ?? '',
-                                style: TextStyle(fontWeight: isRead ? FontWeight.normal : FontWeight.bold),
+                                style: TextStyle(
+                                    fontWeight: isRead
+                                        ? FontWeight.normal
+                                        : FontWeight.bold),
                               ),
-                              subtitle: Text(createdAt.isNotEmpty ? '$typeLabel • $createdAt' : typeLabel),
+                              subtitle: Text(createdAt.isNotEmpty
+                                  ? '$typeLabel • $createdAt'
+                                  : typeLabel),
                               onTap: () => _onTapItem(item),
                             );
                           },
@@ -6828,7 +7945,8 @@ class _NoteRequestsSheet extends StatefulWidget {
   final String? currentUsername;
   final int? currentUserId;
 
-  const _NoteRequestsSheet({required this.dio, this.currentUsername, this.currentUserId});
+  const _NoteRequestsSheet(
+      {required this.dio, this.currentUsername, this.currentUserId});
 
   @override
   State<_NoteRequestsSheet> createState() => _NoteRequestsSheetState();
@@ -6857,13 +7975,19 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
       final params = <String, dynamic>{};
       final c = _courseFilterCtrl.text.trim();
       if (c.isNotEmpty) params['course_code'] = c;
-      final resp = await widget.dio.get<dynamic>('/note-requests/', queryParameters: params);
+      final resp = await widget.dio
+          .get<dynamic>('/note-requests/', queryParameters: params);
       final list = (resp.data is Map && resp.data['results'] is List)
           ? resp.data['results'] as List<dynamic>
-          : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
+          : (resp.data is List
+              ? resp.data as List<dynamic>
+              : const <dynamic>[]);
       if (mounted) {
         setState(() {
-          _requests = list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+          _requests = list
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           _loading = false;
         });
       }
@@ -6899,7 +8023,9 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
               child: Row(
                 children: [
                   const Expanded(
-                    child: Text('Note Requests', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    child: Text('Note Requests',
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
                   ),
                   FilledButton.icon(
                     onPressed: () async {
@@ -6925,8 +8051,10 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                 decoration: InputDecoration(
                   isDense: true,
                   labelText: 'Filter by course code (e.g. CS101)',
-                  suffixIcon: IconButton(icon: const Icon(Icons.search), onPressed: _load),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  suffixIcon: IconButton(
+                      icon: const Icon(Icons.search), onPressed: _load),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
                 onSubmitted: (_) => _load(),
               ),
@@ -6942,37 +8070,58 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                             final req = _requests[i];
                             final id = (req['id'] as num?)?.toInt() ?? 0;
                             final status = req['status']?.toString() ?? 'open';
-                            final votes = (req['vote_count'] as num?)?.toInt() ?? 0;
+                            final votes =
+                                (req['vote_count'] as num?)?.toInt() ?? 0;
                             final hasVoted = req['has_voted'] == true;
-                            final fulfilledId = (req['fulfilled_resource_id'] as num?)?.toInt();
+                            final fulfilledId =
+                                (req['fulfilled_resource_id'] as num?)?.toInt();
                             final isOwner = widget.currentUserId != null &&
-                                (req['requester_id'] as num?)?.toInt() == widget.currentUserId;
+                                (req['requester_id'] as num?)?.toInt() ==
+                                    widget.currentUserId;
                             return Card(
-                              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                              margin: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 6),
                               child: ListTile(
-                                title: Text('${req['course_code'] ?? ''} • ${req['resource_type'] ?? 'lecture_note'}'),
+                                title: Text(
+                                    '${req['course_code'] ?? ''} • ${req['resource_type'] ?? 'lecture_note'}'),
                                 subtitle: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(req['description']?.toString() ?? ''),
                                     const SizedBox(height: 4),
-                                    Text('Status: $status • $votes votes', style: const TextStyle(fontSize: 11)),
+                                    Text('Status: $status • $votes votes',
+                                        style: const TextStyle(fontSize: 11)),
                                     if (fulfilledId != null)
                                       TextButton(
-                                        style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 28)),
+                                        style: TextButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            minimumSize: const Size(0, 28)),
                                         onPressed: () async {
                                           try {
-                                            final resp = await widget.dio.get<dynamic>('/resources/$fulfilledId/');
-                                            if (resp.data is Map && context.mounted) {
-                                              final res = Map<String, dynamic>.from(resp.data as Map<dynamic, dynamic>);
-                                              final rawUrl = (res['file_url'] ?? res['file'])?.toString() ?? '';
+                                            final resp = await widget.dio
+                                                .get<dynamic>(
+                                                    '/resources/$fulfilledId/');
+                                            if (resp.data is Map &&
+                                                context.mounted) {
+                                              final res =
+                                                  Map<String, dynamic>.from(resp
+                                                          .data
+                                                      as Map<dynamic, dynamic>);
+                                              final rawUrl = (res['file_url'] ??
+                                                          res['file'])
+                                                      ?.toString() ??
+                                                  '';
                                               if (rawUrl.isNotEmpty) {
                                                 Navigator.push(
                                                   context,
                                                   MaterialPageRoute<void>(
-                                                    builder: (_) => ViewerScreen(
-                                                      fileUrl: resolveMediaUrl(rawUrl.trim()),
-                                                      title: res['title']?.toString() ?? 'Document',
+                                                    builder: (_) =>
+                                                        ViewerScreen(
+                                                      fileUrl: resolveMediaUrl(
+                                                          rawUrl.trim()),
+                                                      title: res['title']
+                                                              ?.toString() ??
+                                                          'Document',
                                                       resourceId: fulfilledId,
                                                       dio: widget.dio,
                                                     ),
@@ -6982,7 +8131,8 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                                             }
                                           } catch (_) {}
                                         },
-                                        child: const Text('View uploaded file', style: TextStyle(fontSize: 12)),
+                                        child: const Text('View uploaded file',
+                                            style: TextStyle(fontSize: 12)),
                                       ),
                                   ],
                                 ),
@@ -6991,13 +8141,17 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                                   children: [
                                     if (!isOwner)
                                       TextButton(
-                                        onPressed: hasVoted ? null : () => _vote(id),
+                                        onPressed:
+                                            hasVoted ? null : () => _vote(id),
                                         child: Text('+1 ($votes)'),
                                       ),
                                     if (isOwner)
                                       TextButton(
-                                        onPressed: () => _toggleClose(id, status),
-                                        child: Text(status == 'open' ? 'Close' : 'Reopen'),
+                                        onPressed: () =>
+                                            _toggleClose(id, status),
+                                        child: Text(status == 'open'
+                                            ? 'Close'
+                                            : 'Reopen'),
                                       ),
                                   ],
                                 ),
@@ -7056,7 +8210,8 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
       });
       if (resp.data is Map && resp.data['already_exists'] == true) {
         final existing = resp.data['request'];
-        final existingId = existing is Map ? (existing['id'] as num?)?.toInt() : null;
+        final existingId =
+            existing is Map ? (existing['id'] as num?)?.toInt() : null;
         final isOwn = existing is Map &&
             widget.currentUserId != null &&
             (existing['requester_id'] as num?)?.toInt() == widget.currentUserId;
@@ -7108,22 +8263,30 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
             optionsBuilder: (val) async {
               final q = val.text.trim();
               _courseCtrl.text = q;
-              if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
+              if (q.isEmpty)
+                return const Iterable<Map<String, dynamic>>.empty();
               try {
-                final resp = await widget.dio.get<dynamic>('/courses/', queryParameters: {'search': q});
+                final resp = await widget.dio
+                    .get<dynamic>('/courses/', queryParameters: {'search': q});
                 final list = (resp.data is Map && resp.data['results'] is List)
                     ? resp.data['results'] as List<dynamic>
-                    : (resp.data is List ? resp.data as List<dynamic> : const <dynamic>[]);
-                return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e));
+                    : (resp.data is List
+                        ? resp.data as List<dynamic>
+                        : const <dynamic>[]);
+                return list
+                    .whereType<Map<dynamic, dynamic>>()
+                    .map((e) => Map<String, dynamic>.from(e));
               } catch (_) {
                 return const Iterable<Map<String, dynamic>>.empty();
               }
             },
-            onSelected: (opt) => _courseCtrl.text = opt['code']?.toString() ?? '',
+            onSelected: (opt) =>
+                _courseCtrl.text = opt['code']?.toString() ?? '',
             fieldViewBuilder: (ctx, ctrl, focus, onSub) => TextField(
               controller: ctrl,
               focusNode: focus,
-              decoration: const InputDecoration(labelText: 'Course (e.g. CS101)'),
+              decoration:
+                  const InputDecoration(labelText: 'Course (e.g. CS101)'),
             ),
           ),
           const SizedBox(height: 10),
@@ -7131,7 +8294,8 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
             initialValue: _type,
             decoration: const InputDecoration(labelText: 'Resource Type'),
             items: const [
-              DropdownMenuItem(value: 'lecture_note', child: Text('Lecture Notes')),
+              DropdownMenuItem(
+                  value: 'lecture_note', child: Text('Lecture Notes')),
               DropdownMenuItem(value: 'past_paper', child: Text('Past Paper')),
               DropdownMenuItem(value: 'assignment', child: Text('Assignment')),
               DropdownMenuItem(value: 'syllabus', child: Text('Syllabus')),
@@ -7146,15 +8310,23 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+            Text(_error!,
+                style: const TextStyle(color: Colors.red, fontSize: 12)),
           ],
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel')),
         FilledButton(
           onPressed: _submitting ? null : _submit,
-          child: _submitting ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Submit'),
+          child: _submitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Submit'),
         ),
       ],
     );
@@ -7165,10 +8337,12 @@ class _PointsAndLeaderboardCard extends StatefulWidget {
   final Dio dio;
   final String department;
 
-  const _PointsAndLeaderboardCard({required this.dio, required this.department});
+  const _PointsAndLeaderboardCard(
+      {required this.dio, required this.department});
 
   @override
-  State<_PointsAndLeaderboardCard> createState() => _PointsAndLeaderboardCardState();
+  State<_PointsAndLeaderboardCard> createState() =>
+      _PointsAndLeaderboardCardState();
 }
 
 class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
@@ -7187,20 +8361,29 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
     setState(() => _loading = true);
     try {
       final meResp = await widget.dio.get<dynamic>('/points/me/');
-      final lbResp = await widget.dio.get<dynamic>('/points/leaderboard/', queryParameters: {'department': widget.department});
+      final lbResp = await widget.dio.get<dynamic>('/points/leaderboard/',
+          queryParameters: {'department': widget.department});
       if (mounted) {
         setState(() {
           if (meResp.data is Map) {
             _totalPoints = (meResp.data['total_points'] as num?)?.toInt() ?? 0;
             final ev = meResp.data['events'];
             if (ev is List) {
-              _events = ev.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+              _events = ev
+                  .whereType<Map<dynamic, dynamic>>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList();
             }
           }
           final lbList = (lbResp.data is Map && lbResp.data['leaders'] is List)
               ? lbResp.data['leaders'] as List<dynamic>
-              : (lbResp.data is List ? lbResp.data as List<dynamic> : const <dynamic>[]);
-          _leaders = lbList.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
+              : (lbResp.data is List
+                  ? lbResp.data as List<dynamic>
+                  : const <dynamic>[]);
+          _leaders = lbList
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
           _loading = false;
         });
       }
@@ -7217,36 +8400,53 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
       decoration: BoxDecoration(
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
+        border: Border.all(
+            color: isDark
+                ? VaultColors.darkBorder
+                : Colors.black.withValues(alpha: 0.06)),
       ),
       child: _loading
-          ? const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+          ? const Center(
+              child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: CircularProgressIndicator()))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.emoji_events_outlined, color: VaultColors.terracotta, size: 20),
+                    const Icon(Icons.emoji_events_outlined,
+                        color: VaultColors.terracotta, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: Text('My Points: $_totalPoints', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      child: Text('My Points: $_totalPoints',
+                          style: const TextStyle(
+                              fontSize: 16, fontWeight: FontWeight.bold)),
                     ),
-                    IconButton(icon: const Icon(Icons.refresh, size: 18), onPressed: _load),
+                    IconButton(
+                        icon: const Icon(Icons.refresh, size: 18),
+                        onPressed: _load),
                   ],
                 ),
                 if (_events.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  const Text('Recent Activity', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  const Text('Recent Activity',
+                      style:
+                          TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                   ..._events.take(5).map((e) => Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text('+${e['points']} • ${e['reason'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                        child: Text('+${e['points']} • ${e['reason'] ?? ''}',
+                            style: const TextStyle(fontSize: 12)),
                       )),
                 ],
                 const SizedBox(height: 12),
-                Text('Top contributors (${widget.department})', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                Text('Top contributors (${widget.department})',
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
                 if (_leaders.isEmpty)
-                  const Text('No contributors yet.', style: TextStyle(fontSize: 12))
+                  const Text('No contributors yet.',
+                      style: TextStyle(fontSize: 12))
                 else
                   ..._leaders.take(5).toList().asMap().entries.map((entry) {
                     final idx = entry.key + 1;
@@ -7255,9 +8455,15 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
                       padding: const EdgeInsets.only(top: 4),
                       child: Row(
                         children: [
-                          Text('#$idx ', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          Expanded(child: Text('${u['name'] ?? ''}', style: const TextStyle(fontSize: 12))),
-                          Text('${u['points'] ?? 0} pts', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          Text('#$idx ',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 12)),
+                          Expanded(
+                              child: Text('${u['name'] ?? ''}',
+                                  style: const TextStyle(fontSize: 12))),
+                          Text('${u['points'] ?? 0} pts',
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600)),
                         ],
                       ),
                     );
@@ -7275,7 +8481,8 @@ class _LectureAudioToNotesSheet extends StatefulWidget {
   const _LectureAudioToNotesSheet({required this.aiService, this.dio});
 
   @override
-  State<_LectureAudioToNotesSheet> createState() => _LectureAudioToNotesSheetState();
+  State<_LectureAudioToNotesSheet> createState() =>
+      _LectureAudioToNotesSheetState();
 }
 
 class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
@@ -7345,10 +8552,14 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
       final List<Uint8List> segments = [];
       if (bytes.length > maxDirectBytes && widget.dio != null) {
         final form = FormData.fromMap({
-          'file': MultipartFile.fromBytes(bytes, filename: _fileName ?? 'lecture.m4a'),
+          'file': MultipartFile.fromBytes(bytes,
+              filename: _fileName ?? 'lecture.m4a'),
         });
-        final splitResp = await widget.dio!.post<dynamic>('ai/split-audio/', data: form);
-        final rawSegs = splitResp.data is Map ? (splitResp.data['segments'] as List? ?? const <dynamic>[]) : const <dynamic>[];
+        final splitResp =
+            await widget.dio!.post<dynamic>('ai/split-audio/', data: form);
+        final rawSegs = splitResp.data is Map
+            ? (splitResp.data['segments'] as List? ?? const <dynamic>[])
+            : const <dynamic>[];
         for (final s in rawSegs) {
           if (s is String && s.isNotEmpty) {
             segments.add(base64Decode(s));
@@ -7365,7 +8576,8 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
           bytes: part,
           mimeType: _mimeType,
         )) as Map<String, String>;
-        if ((out['transcript'] ?? '').isNotEmpty) transcripts.add(out['transcript']!);
+        if ((out['transcript'] ?? '').isNotEmpty)
+          transcripts.add(out['transcript']!);
         if ((out['notes'] ?? '').isNotEmpty) notesList.add(out['notes']!);
       }
       if (mounted) {
@@ -7390,13 +8602,15 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+        padding: EdgeInsets.fromLTRB(
+            20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 20),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Lecture Audio to Notes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text('Lecture Audio to Notes',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               if (!_reviewReady) ...[
                 CheckboxListTile(
@@ -7406,35 +8620,50 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
                     "I have the teacher's permission to record this lecture.",
                     style: TextStyle(fontSize: 13),
                   ),
-                  onChanged: (v) => setState(() => _permissionConfirmed = v ?? false),
+                  onChanged: (v) =>
+                      setState(() => _permissionConfirmed = v ?? false),
                 ),
                 OutlinedButton.icon(
                   onPressed: _processing ? null : _pickAudio,
                   icon: const Icon(Icons.audiotrack_outlined),
-                  label: Text(_fileName ?? 'Pick Audio (m4a, mp3, wav, aac, ogg)'),
+                  label:
+                      Text(_fileName ?? 'Pick Audio (m4a, mp3, wav, aac, ogg)'),
                 ),
                 const SizedBox(height: 10),
-                if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                if (_error != null)
+                  Text(_error!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12)),
                 const SizedBox(height: 8),
                 FilledButton(
-                  onPressed: (_processing || !_permissionConfirmed || _audioBytes == null) ? null : _processAudio,
+                  onPressed: (_processing ||
+                          !_permissionConfirmed ||
+                          _audioBytes == null)
+                      ? null
+                      : _processAudio,
                   child: _processing
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('Transcribe & Generate Notes'),
                 ),
               ] else ...[
-                const Text('Review & Edit before Publishing', style: TextStyle(fontWeight: FontWeight.w600)),
+                const Text('Review & Edit before Publishing',
+                    style: TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _transcriptCtrl,
                   maxLines: 4,
-                  decoration: const InputDecoration(labelText: 'Transcript', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                      labelText: 'Transcript', border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _notesCtrl,
                   maxLines: 6,
-                  decoration: const InputDecoration(labelText: 'Structured Notes', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(
+                      labelText: 'Structured Notes',
+                      border: OutlineInputBorder()),
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
@@ -7446,6 +8675,350 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
                     });
                   },
                   child: const Text('Publish as Lecture Note'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LectureVideoToTranscriptSheet extends StatefulWidget {
+  final dynamic aiService;
+  final Dio dio;
+
+  const _LectureVideoToTranscriptSheet(
+      {required this.aiService, required this.dio});
+
+  @override
+  State<_LectureVideoToTranscriptSheet> createState() =>
+      _LectureVideoToTranscriptSheetState();
+}
+
+class _LectureVideoToTranscriptSheetState
+    extends State<_LectureVideoToTranscriptSheet> {
+  bool _permissionConfirmed = false;
+  bool _processing = false;
+  bool _reviewReady = false;
+  bool _cachedHit = false;
+  String _style = 'roman_urdu';
+  String _stepLabel = '';
+  double _uploadProgress = 0.0;
+  String? _fileName;
+  Uint8List? _videoBytes;
+  String? _error;
+
+  int _remaining = 3;
+  int _limit = 3;
+  bool _isExempt = false;
+  String? _nextAvailableAt;
+  bool _globalAvailable = true;
+
+  CancelToken? _cancelToken;
+  final _transcriptCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadQuota();
+  }
+
+  @override
+  void dispose() {
+    _cancelToken?.cancel();
+    _transcriptCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadQuota() async {
+    try {
+      final resp = await widget.dio.get<dynamic>('ai/video-quota/');
+      if (resp.data is Map && mounted) {
+        final d = resp.data as Map<dynamic, dynamic>;
+        setState(() {
+          _remaining = (d['remaining'] as num?)?.toInt() ?? 3;
+          _limit = (d['limit'] as num?)?.toInt() ?? 3;
+          _isExempt = d['is_exempt'] == true;
+          _nextAvailableAt = d['next_available_at']?.toString();
+          _globalAvailable = d['global_available'] != false;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _pickVideo() async {
+    try {
+      final res = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['mp4', 'mov', 'mkv', 'webm', '3gp'],
+      );
+      if (res.isEmpty) return;
+      final file = res.first;
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 500 * 1024 * 1024) {
+        if (mounted) setState(() => _error = 'Video exceeds 500 MB limit.');
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _fileName = file.name;
+          _videoBytes = bytes;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not pick video: $e');
+    }
+  }
+
+  Future<void> _processVideo() async {
+    if (!_permissionConfirmed || _videoBytes == null) return;
+    _cancelToken = CancelToken();
+    setState(() {
+      _processing = true;
+      _error = null;
+      _stepLabel = 'Uploading video';
+      _uploadProgress = 0.0;
+    });
+    int? vtId;
+    try {
+      final form = FormData.fromMap({
+        'file': MultipartFile.fromBytes(_videoBytes!,
+            filename: _fileName ?? 'lecture.mp4'),
+        'transcript_style': _style,
+      });
+      final resp = await widget.dio.post<dynamic>(
+        'ai/video-to-audio/',
+        data: form,
+        options: Options(
+          sendTimeout: const Duration(minutes: 5),
+          receiveTimeout: const Duration(minutes: 5),
+        ),
+        cancelToken: _cancelToken,
+        onSendProgress: (sent, total) {
+          if (mounted && total > 0) {
+            setState(() {
+              _uploadProgress = sent / total;
+              _stepLabel = sent >= total
+                  ? 'Extracting audio'
+                  : 'Uploading video (${(sent * 100 / total).round()}%)';
+            });
+          }
+        },
+      );
+      final data = resp.data is Map
+          ? resp.data as Map<dynamic, dynamic>
+          : const <dynamic, dynamic>{};
+      vtId = (data['video_transcript_id'] as num?)?.toInt();
+
+      if (data['cached'] == true) {
+        if (mounted) {
+          setState(() {
+            _transcriptCtrl.text = data['transcript']?.toString() ?? '';
+            _cachedHit = true;
+            _reviewReady = true;
+            _processing = false;
+            _stepLabel = 'Done';
+          });
+        }
+        return;
+      }
+
+      if (mounted) setState(() => _stepLabel = 'Transcribing');
+      final audioB64 = data['audio_base64']?.toString() ?? '';
+      final mime = data['mime_type']?.toString() ?? 'audio/mp4';
+      final audioBytes = base64Decode(audioB64);
+      debugPrint('[LectureVideo] Extracted audio: ${audioBytes.length} bytes ($mime), style=$_style, vtId=$vtId');
+
+      final transcript = (await widget.aiService.transcribeLectureAudio(
+        audioBytes: audioBytes,
+        mimeType: mime,
+        style: _style,
+      )) as String;
+      debugPrint('[LectureVideo] Transcription succeeded: ${transcript.length} chars');
+
+      if (vtId != null) {
+        await widget.dio
+            .post<dynamic>('ai/video-transcripts/$vtId/complete/', data: {
+          'transcript': transcript,
+          'engine': 'gemini',
+        });
+      }
+      if (mounted) {
+        setState(() {
+          _transcriptCtrl.text = transcript;
+          _cachedHit = false;
+          _reviewReady = true;
+          _processing = false;
+          _stepLabel = 'Done';
+        });
+      }
+    } catch (e, st) {
+      debugPrint('[LectureVideo] Error: $e\n$st');
+      if (vtId != null) {
+        try {
+          await widget.dio.post<dynamic>('ai/video-transcripts/$vtId/fail/');
+        } catch (_) {}
+      }
+      if (mounted) {
+        String msg = 'Transcription failed: $e';
+        if (e is DioException) {
+          final d = e.response?.data;
+          if (d is Map && d['detail'] != null) {
+            msg = d['detail'].toString();
+          }
+        }
+        setState(() {
+          _processing = false;
+          _error = msg;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quotaBlocked = (!_isExempt && _remaining <= 0) || !_globalAvailable;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+            20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Lecture Video to Transcript',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Text(
+                _isExempt
+                    ? 'Admin: exempt from per-student quota'
+                    : '$_remaining of $_limit video transcripts left${_nextAvailableAt != null ? ' · next at $_nextAvailableAt' : ''}',
+                style:
+                    const TextStyle(fontSize: 12, color: VaultColors.mutedText),
+              ),
+              const SizedBox(height: 10),
+              if (!_reviewReady) ...[
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final entry in const [
+                      ('roman_urdu', 'Roman Urdu'),
+                      ('urdu_script', 'Urdu script'),
+                      ('english', 'English'),
+                    ])
+                      ChoiceChip(
+                        label: Text(entry.$2,
+                            style: const TextStyle(fontSize: 12)),
+                        selected: _style == entry.$1,
+                        onSelected: _processing
+                            ? null
+                            : (_) => setState(() => _style = entry.$1),
+                      ),
+                  ],
+                ),
+                CheckboxListTile(
+                  value: _permissionConfirmed,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'I have permission to share this lecture video.',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  onChanged: _processing
+                      ? null
+                      : (v) =>
+                          setState(() => _permissionConfirmed = v ?? false),
+                ),
+                OutlinedButton.icon(
+                  onPressed: (_processing || quotaBlocked) ? null : _pickVideo,
+                  icon: const Icon(Icons.videocam_outlined),
+                  label: Text(_fileName ??
+                      'Pick Video (.mp4, .mov, .mkv, .webm, .3gp)'),
+                ),
+                if (_processing) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(
+                      value: _stepLabel.startsWith('Uploading')
+                          ? _uploadProgress
+                          : null),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(_stepLabel, style: const TextStyle(fontSize: 12)),
+                      TextButton(
+                        onPressed: () {
+                          _cancelToken?.cancel('Cancelled by user');
+                          setState(() => _processing = false);
+                        },
+                        child: const Text('Cancel'),
+                      ),
+                    ],
+                  ),
+                ],
+                if (_error != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_error!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ],
+                const SizedBox(height: 10),
+                FilledButton(
+                  onPressed: (_processing ||
+                          !_permissionConfirmed ||
+                          _videoBytes == null ||
+                          quotaBlocked)
+                      ? null
+                      : _processVideo,
+                  child: const Text('Extract & Transcribe'),
+                ),
+              ] else ...[
+                if (_cachedHit)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 6),
+                    child: Text('Already transcribed earlier — no AI used',
+                        style: TextStyle(fontSize: 12, color: Colors.green)),
+                  ),
+                Directionality(
+                  textDirection: _style == 'urdu_script'
+                      ? TextDirection.rtl
+                      : TextDirection.ltr,
+                  child: TextField(
+                    controller: _transcriptCtrl,
+                    maxLines: 8,
+                    decoration: const InputDecoration(
+                        labelText: 'Transcript (Editable)',
+                        border: OutlineInputBorder()),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        Clipboard.setData(
+                            ClipboardData(text: _transcriptCtrl.text));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Copied')));
+                      },
+                      icon: const Icon(Icons.copy, size: 16),
+                      label: const Text('Copy'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () {
+                          Navigator.pop(context, {
+                            'transcript': _transcriptCtrl.text.trim(),
+                            'recording_permission_confirmed': true,
+                          });
+                        },
+                        child: const Text('Publish as Lecture Note'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],
