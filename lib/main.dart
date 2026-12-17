@@ -71,7 +71,9 @@ Future<void> _initializeFirebaseAppCheck() async {
                     ? androidDebugToken
                     : null,
           )
-        : const AndroidPlayIntegrityProvider(),
+        : (androidDebugToken != null && androidDebugToken.isNotEmpty)
+            ? AndroidDebugProvider(debugToken: androidDebugToken)
+            : const AndroidPlayIntegrityProvider(),
     providerApple: kDebugMode
         ? const AppleDebugProvider()
         : const AppleDeviceCheckProvider(),
@@ -6598,8 +6600,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         if (warnings is List) {
           for (final w in warnings) {
             final s = w.toString().trim();
-            if (s.isNotEmpty && !mergedWarnings.contains(s))
+            if (s.isNotEmpty && !mergedWarnings.contains(s)) {
               mergedWarnings.add(s);
+            }
           }
         }
         _piiWarnings = mergedWarnings;
@@ -8263,8 +8266,9 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
             optionsBuilder: (val) async {
               final q = val.text.trim();
               _courseCtrl.text = q;
-              if (q.isEmpty)
+              if (q.isEmpty) {
                 return const Iterable<Map<String, dynamic>>.empty();
+              }
               try {
                 final resp = await widget.dio
                     .get<dynamic>('/courses/', queryParameters: {'search': q});
@@ -8576,8 +8580,9 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
           bytes: part,
           mimeType: _mimeType,
         )) as Map<String, String>;
-        if ((out['transcript'] ?? '').isNotEmpty)
+        if ((out['transcript'] ?? '').isNotEmpty) {
           transcripts.add(out['transcript']!);
+        }
         if ((out['notes'] ?? '').isNotEmpty) notesList.add(out['notes']!);
       }
       if (mounted) {

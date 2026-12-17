@@ -16,10 +16,10 @@ echo "🐍 Using Python: $PYTHON_BIN"
 echo "🚀 Applying database migrations..."
 $PYTHON_BIN manage.py migrate
 
-# Ensure port 8000 is available
+# Ensure port 8005 is available
 if command -v fuser >/dev/null 2>&1; then
-    fuser -k 8000/tcp >/dev/null 2>&1 || true
+    fuser -k 8005/tcp >/dev/null 2>&1 || true
 fi
 
-echo "⚡ Starting Django development server at http://127.0.0.1:8000/..."
-$PYTHON_BIN manage.py runserver 0.0.0.0:8000
+echo "⚡ Starting Django development server at http://127.0.0.1:8005/..."
+$PYTHON_BIN manage.py runserver 0.0.0.0:8005
