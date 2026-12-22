@@ -7,6 +7,7 @@ import 'package:academia_sync/features/ai/models/ai_models.dart';
 import 'package:academia_sync/features/ai/presentation/language_picker.dart';
 import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
 
+// @screen AI Hub: AIHubScreen widget
 class AIHubScreen extends ConsumerStatefulWidget {
   final List<dynamic> resources;
   final Map<String, dynamic>? initialTutorResource;
@@ -191,6 +192,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // @color AI Hub: UI color styling
       backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
@@ -198,6 +200,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           height: MediaQuery.of(sheetCtx).size.height * 0.68,
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
           decoration: BoxDecoration(
+            // @color AI Hub: UI color styling
             color: isDark ? VaultColors.darkBackground : VaultColors.cream,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
           ),
@@ -206,6 +209,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             children: [
               Row(
                 children: [
+                  // @color AI Hub: UI color styling
                   const Icon(Icons.history_rounded, color: VaultColors.terracotta),
                   const SizedBox(width: 8),
                   Expanded(
@@ -216,6 +220,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded),
+                    // @button AI Hub: user tap action
                     onPressed: () => Navigator.of(sheetCtx).pop(),
                   ),
                 ],
@@ -226,6 +231,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   future: future,
                   builder: (ctx, snap) {
                     if (snap.connectionState == ConnectionState.waiting) {
+                      // @color AI Hub: UI color styling
                       return const Center(child: CircularProgressIndicator(color: VaultColors.terracotta));
                     }
                     if (snap.hasError) {
@@ -233,6 +239,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                         child: Text(
                           formatUserFacingAIError(snap.error!, contextTag: 'ChatHistory'),
                           textAlign: TextAlign.center,
+                          // @color AI Hub: UI color styling
                           style: const TextStyle(color: VaultColors.mutedText),
                         ),
                       );
@@ -243,6 +250,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                         child: Text(
                           'No saved conversations yet. Start a new chat anytime!',
                           textAlign: TextAlign.center,
+                          // @color AI Hub: UI color styling
                           style: TextStyle(color: VaultColors.mutedText),
                         ),
                       );
@@ -263,13 +271,16 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                             (isTutor ? 'Course Tutor Session' : 'Portal Helpdesk');
 
                         return Card(
+                          // @color AI Hub: UI color styling
                           color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           child: ListTile(
                             leading: CircleAvatar(
+                              // @color AI Hub: UI color styling
                               backgroundColor: VaultColors.terracotta.withValues(alpha: 0.14),
                               child: Icon(
                                 isTutor ? Icons.psychology_alt_outlined : Icons.support_agent_rounded,
+                                // @color AI Hub: UI color styling
                                 color: VaultColors.terracotta,
                                 size: 20,
                               ),
@@ -287,6 +298,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                               style: const TextStyle(fontSize: 12),
                             ),
                             trailing: const Icon(Icons.chevron_right_rounded),
+                            // @button AI Hub: user tap action
                             onTap: () {
                               Navigator.of(sheetCtx).pop();
                               _restoreSessionFromHistory(session, mode);
@@ -505,6 +517,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         }
       }
       if (rawFileUrl == null || rawFileUrl.isEmpty) {
+        // @api AI Hub: backend API request
         final resp = await ref.read(dioProvider).get<dynamic>('/resources/$resId/');
         if (resp.data is Map) {
           rawFileUrl = (resp.data['file_url'] ?? resp.data['file'])?.toString();
@@ -765,6 +778,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             children: [
               Row(
                 children: [
+                  // @color AI Hub: UI color styling
                   const Icon(Icons.auto_awesome_rounded, color: VaultColors.terracotta, size: 26),
                   const SizedBox(width: 8),
                   const Expanded(
@@ -776,11 +790,13 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
+                      // @color AI Hub: UI color styling
                       color: VaultColors.forestGreen.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Text(
                       'Firebase AI',
+                      // @color AI Hub: UI color styling
                       style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: VaultColors.forestGreen),
                     ),
                   ),
@@ -798,7 +814,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         TabBar(
           controller: _tabController,
           isScrollable: true,
+          // @color AI Hub: UI color styling
           labelColor: VaultColors.terracotta,
+          // @color AI Hub: UI color styling
           indicatorColor: VaultColors.terracotta,
           tabs: const [
             Tab(icon: Icon(Icons.psychology_alt_outlined, size: 18), text: '24/7 Tutor'),
@@ -930,6 +948,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                 _courseQaCtrl.text = q;
                 if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
                 try {
+                  // @api AI Hub: backend API request
                   final resp = await ref.read(dioProvider).get<dynamic>('/courses/', queryParameters: {'search': q});
                   final list = (resp.data is Map && resp.data['results'] is List)
                       ? resp.data['results'] as List<dynamic>
@@ -1026,16 +1045,21 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  // @color AI Hub: UI color styling
                   side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.45)),
+                  // @color AI Hub: UI color styling
                   foregroundColor: VaultColors.terracotta,
                 ),
+                // @button AI Hub: user tap action
                 onPressed: () => _openChatHistorySheet(mode: 'tutor'),
                 icon: const Icon(Icons.history_rounded, size: 17),
                 label: const Text('History', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
               IconButton(
                 tooltip: 'New Chat',
+                // @color AI Hub: UI color styling
                 icon: const Icon(Icons.add_comment_outlined, color: VaultColors.terracotta),
+                // @button AI Hub: user tap action
                 onPressed: () => setState(_resetTutorChat),
               ),
             ],
@@ -1048,16 +1072,19 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             children: [
               ActionChip(
                 label: const Text('Guide me step-by-step', style: TextStyle(fontSize: 12)),
+                // @button AI Hub: user tap action
                 onPressed: () => _sendTutorMessage('Guide me step-by-step through the main concept in this document.'),
               ),
               const SizedBox(width: 6),
               ActionChip(
                 label: const Text('Explain in Urdu', style: TextStyle(fontSize: 12)),
+                // @button AI Hub: user tap action
                 onPressed: () => _sendTutorMessage('Kindly explain the key concept of this note in Urdu.'),
               ),
               const SizedBox(width: 6),
               ActionChip(
                 label: const Text('Check my understanding', style: TextStyle(fontSize: 12)),
+                // @button AI Hub: user tap action
                 onPressed: () => _sendTutorMessage('Ask me one practice question from this reading and wait for my attempt.'),
               ),
             ],
@@ -1072,6 +1099,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                     child: Text(
                       'Ask any concept question! Your 24/7 Course Tutor stays grounded in the selected lecture note and guides you step by step.',
                       textAlign: TextAlign.center,
+                      // @color AI Hub: UI color styling
                       style: TextStyle(color: VaultColors.mutedText),
                     ),
                   ),
@@ -1094,6 +1122,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                               children: chunks.map((c) {
                                 return ActionChip(
                                   label: Text('${c['resource_title']} – page ${c['page']}', style: const TextStyle(fontSize: 11)),
+                                  // @button AI Hub: user tap action
                                   onPressed: () => _openChunkInViewer(c),
                                 );
                               }).toList(),
@@ -1104,6 +1133,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   },
                 ),
         ),
+        // @color AI Hub: UI color styling
         if (_tutorLoading) const LinearProgressIndicator(color: VaultColors.terracotta),
         if (_uploadedFileName != null)
           Padding(
@@ -1111,6 +1141,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             child: Row(
               children: [
                 Chip(
+                  // @color AI Hub: UI color styling
                   avatar: const Icon(Icons.description_outlined, size: 16, color: VaultColors.terracotta),
                   label: Text(_uploadedFileName!, style: const TextStyle(fontSize: 12)),
                   onDeleted: () => setState(() {
@@ -1129,8 +1160,10 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   : 'Upload PDF, Word, PPT, Excel, or text file',
               icon: Icon(
                 Icons.attach_file_rounded,
+                // @color AI Hub: UI color styling
                 color: _selectedResource != null ? VaultColors.mutedText : VaultColors.terracotta,
               ),
+              // @button AI Hub: user tap action
               onPressed: (_tutorLoading || _selectedResource != null) ? null : _pickAndAnalyzeDocument,
             ),
             Expanded(
@@ -1175,17 +1208,22 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             title: const Text('Track my weak topics', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             subtitle: const Text('Only recorded if you opt in.', style: TextStyle(fontSize: 12)),
             value: _trackWeakTopics,
+            // @color AI Hub: UI color styling
             activeTrackColor: VaultColors.forestGreen.withValues(alpha: 0.5),
+            // @color AI Hub: UI color styling
             activeThumbColor: VaultColors.forestGreen,
             onChanged: (v) => setState(() => _trackWeakTopics = v),
           ),
           ElevatedButton.icon(
+            // @color AI Hub: UI color styling
             style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+            // @button AI Hub: user tap action
             onPressed: _quizLoading ? null : _generateCustomQuiz,
             icon: const Icon(Icons.auto_awesome, size: 18),
             label: const Text('Generate Custom Practice Test'),
           ),
           if (_quizLoading)
+            // @color AI Hub: UI color styling
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: VaultColors.terracotta))),
           if (_quizQuestions.isNotEmpty) ...[
             const SizedBox(height: 14),
@@ -1195,9 +1233,11 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
+                  // @color AI Hub: UI color styling
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
+                    // @color AI Hub: UI color styling
                     color: fb == null ? (isDark ? VaultColors.darkBorder : Colors.black12) : (fb.isCorrect ? VaultColors.forestGreen : Colors.red),
                   ),
                 ),
@@ -1213,6 +1253,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                             'From: ${q.sourceResourceTitle ?? 'Document'} – page ${q.sourcePage}',
                             style: const TextStyle(fontSize: 11),
                           ),
+                          // @button AI Hub: user tap action
                           onPressed: () => _openChunkInViewer({
                             'resource_id': q.sourceResourceId,
                             'resource_title': q.sourceResourceTitle ?? 'Document',
@@ -1225,17 +1266,21 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                       ...q.options.map((opt) {
                         final sel = _mcqAnswers[q.id] == opt;
                         return InkWell(
+                          // @button AI Hub: user tap action
                           onTap: () => setState(() => _mcqAnswers[q.id] = opt),
                           child: Container(
                             margin: const EdgeInsets.only(bottom: 6),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
+                              // @color AI Hub: UI color styling
                               color: sel ? VaultColors.terracotta.withValues(alpha: 0.15) : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
+                              // @color AI Hub: UI color styling
                               border: Border.all(color: sel ? VaultColors.terracotta : Colors.grey.withValues(alpha: 0.3)),
                             ),
                             child: Row(
                               children: [
+                                // @color AI Hub: UI color styling
                                 Icon(sel ? Icons.radio_button_checked : Icons.radio_button_off, size: 16, color: VaultColors.terracotta),
                                 const SizedBox(width: 8),
                                 Expanded(child: Text(opt, style: const TextStyle(fontSize: 13))),
@@ -1257,6 +1302,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                       const SizedBox(height: 6),
                       Text(
                         '${fb.isCorrect ? "Correct" : "Needs Work"}: ${fb.feedback}',
+                        // @color AI Hub: UI color styling
                         style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: fb.isCorrect ? VaultColors.forestGreen : Colors.red.shade700),
                       ),
                     ],
@@ -1265,7 +1311,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               );
             }),
             ElevatedButton(
+              // @color AI Hub: UI color styling
               style: ElevatedButton.styleFrom(backgroundColor: VaultColors.forestGreen, foregroundColor: Colors.white),
+              // @button AI Hub: user tap action
               onPressed: _quizLoading ? null : _submitCustomQuiz,
               child: const Text('Submit Solution & Get Feedback'),
             ),
@@ -1274,6 +1322,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
+                  // @color AI Hub: UI color styling
                   color: VaultColors.forestGreen.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -1295,10 +1344,12 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               children: [
                 const Text('Opt-in Weak Topics', style: TextStyle(fontFamily: 'serif', fontSize: 17, fontWeight: FontWeight.bold)),
                 TextButton(
+                  // @button AI Hub: user tap action
                   onPressed: () async {
                     await ref.read(aiRepositoryProvider).clearWeakTopics();
                     _loadQuizzesAndWeakTopics();
                   },
+                  // @color AI Hub: UI color styling
                   child: const Text('Clear All', style: TextStyle(color: Colors.red, fontSize: 12)),
                 ),
               ],
@@ -1306,13 +1357,16 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             ..._weakTopics.map((wt) {
               final resolved = wt['is_resolved'] == true;
               return Card(
+                // @color AI Hub: UI color styling
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 child: ListTile(
+                  // @color AI Hub: UI color styling
                   leading: Icon(resolved ? Icons.check_circle : Icons.track_changes, color: resolved ? VaultColors.forestGreen : VaultColors.terracotta),
                   title: Text('${wt['course_code']} • ${wt['topic']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   subtitle: Text('Missed ${wt['miss_count']}x — ${wt['last_feedback'] ?? ''}', style: const TextStyle(fontSize: 12)),
                   trailing: IconButton(
                     icon: Icon(resolved ? Icons.undo : Icons.check, size: 18),
+                    // @button AI Hub: user tap action
                     onPressed: () async {
                       await ref.read(aiRepositoryProvider).toggleWeakTopicResolved((wt['id'] as num).toInt());
                       _loadQuizzesAndWeakTopics();
@@ -1324,6 +1378,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           ],
           if (_savedQuizzes.isNotEmpty) ...[
             const SizedBox(height: 16),
+            // @color AI Hub: UI color styling
             Text('Saved Practice Quizzes (${_savedQuizzes.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: VaultColors.mutedText)),
           ],
         ],
@@ -1400,8 +1455,10 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
+              // @color AI Hub: UI color styling
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(16),
+              // @color AI Hub: UI color styling
               border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
             ),
             child: Column(
@@ -1425,7 +1482,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                       ),
                     ),
                     IconButton(
+                      // @color AI Hub: UI color styling
                       icon: const Icon(Icons.add_circle, color: VaultColors.terracotta),
+                      // @button AI Hub: user tap action
                       onPressed: () {
                         if (_examCourseCtrl.text.trim().isEmpty || _examDateCtrl.text.trim().isEmpty) return;
                         setState(() {
@@ -1482,7 +1541,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                       ),
                     ),
                     IconButton(
+                      // @color AI Hub: UI color styling
                       icon: const Icon(Icons.add_circle, color: VaultColors.forestGreen),
+                      // @button AI Hub: user tap action
                       onPressed: () {
                         if (_deadlineCtrl.text.trim().isEmpty) return;
                         setState(() {
@@ -1515,7 +1576,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   children: [
                     Expanded(
                       child: ElevatedButton.icon(
+                        // @color AI Hub: UI color styling
                         style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                        // @button AI Hub: user tap action
                         onPressed: _plannerLoading ? null : _generateStudyPlan,
                         icon: const Icon(Icons.calendar_month_rounded, size: 18),
                         label: const Text('Generate & Save Revision Plan'),
@@ -1524,6 +1587,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                     if (_studyPlans.isNotEmpty) ...[
                       const SizedBox(width: 8),
                       OutlinedButton.icon(
+                        // @button AI Hub: user tap action
                         onPressed: _plannerLoading ? null : _replanStudyPlan,
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: const Text('Re-plan'),
@@ -1535,6 +1599,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
             ),
           ),
           if (_plannerLoading)
+            // @color AI Hub: UI color styling
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: VaultColors.terracotta))),
           const SizedBox(height: 14),
           ..._studyPlans.map((plan) {
@@ -1544,8 +1609,10 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
+                // @color AI Hub: UI color styling
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(16),
+                // @color AI Hub: UI color styling
                 border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
               ),
               child: Column(
@@ -1555,7 +1622,9 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                     children: [
                       Expanded(child: Text(plan['title']?.toString() ?? 'Study Plan', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
                       IconButton(
+                        // @color AI Hub: UI color styling
                         icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
+                        // @button AI Hub: user tap action
                         onPressed: () async {
                           await ref.read(aiRepositoryProvider).deleteStudyPlan(planId);
                           _loadStudyPlans();
@@ -1564,6 +1633,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                     ],
                   ),
                   if ((plan['ai_advice']?.toString() ?? '').isNotEmpty) ...[
+                    // @color AI Hub: UI color styling
                     Text(plan['ai_advice'].toString(), style: const TextStyle(fontSize: 12.5, color: VaultColors.mutedText)),
                     const SizedBox(height: 8),
                   ],
@@ -1574,6 +1644,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       value: done,
+                      // @color AI Hub: UI color styling
                       activeColor: VaultColors.forestGreen,
                       title: Text(
                         '${item['course_code'] ?? ''} • ${item['topic'] ?? ''}',
@@ -1602,6 +1673,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
           child: Row(
             children: [
+              // @color AI Hub: UI color styling
               const Icon(Icons.support_agent_rounded, color: VaultColors.terracotta, size: 20),
               const SizedBox(width: 6),
               const Expanded(
@@ -1613,16 +1685,21 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  // @color AI Hub: UI color styling
                   side: BorderSide(color: VaultColors.terracotta.withValues(alpha: 0.45)),
+                  // @color AI Hub: UI color styling
                   foregroundColor: VaultColors.terracotta,
                 ),
+                // @button AI Hub: user tap action
                 onPressed: () => _openChatHistorySheet(mode: 'helpdesk'),
                 icon: const Icon(Icons.history_rounded, size: 17),
                 label: const Text('History', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
               IconButton(
                 tooltip: 'New Helpdesk Chat',
+                // @color AI Hub: UI color styling
                 icon: const Icon(Icons.add_comment_outlined, color: VaultColors.terracotta),
+                // @button AI Hub: user tap action
                 onPressed: () => setState(_resetHelpdeskChat),
               ),
             ],
@@ -1636,16 +1713,19 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
               children: [
                 ActionChip(
                   label: const Text('How do I upload a note?', style: TextStyle(fontSize: 12)),
+                  // @button AI Hub: user tap action
                   onPressed: () => _sendHelpdeskMessage('How do I upload a note and what file formats are allowed?'),
                 ),
                 const SizedBox(width: 6),
                 ActionChip(
                   label: const Text('Why duplicate 409 error?', style: TextStyle(fontSize: 12)),
+                  // @button AI Hub: user tap action
                   onPressed: () => _sendHelpdeskMessage('What does duplicate file detection mean when uploading?'),
                 ),
                 const SizedBox(width: 6),
                 ActionChip(
                   label: const Text('Help in Urdu', style: TextStyle(fontSize: 12)),
+                  // @button AI Hub: user tap action
                   onPressed: () => _sendHelpdeskMessage('Portal ki main features Urdu mein samjha dein.'),
                 ),
               ],
@@ -1660,6 +1740,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                     child: Text(
                       'Ask anything about Student Vault features — OTP signup, uploads, 20MB limits, reporting, bookmarks, or admin approvals.',
                       textAlign: TextAlign.center,
+                      // @color AI Hub: UI color styling
                       style: TextStyle(color: VaultColors.mutedText),
                     ),
                   ),
@@ -1670,6 +1751,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
                   itemBuilder: (ctx, i) => _buildChatBubble(_helpdeskMessages[i], isDark),
                 ),
         ),
+        // @color AI Hub: UI color styling
         if (_helpdeskLoading) const LinearProgressIndicator(color: VaultColors.forestGreen),
         _buildChatInput(
           controller: _helpdeskInputCtrl,
@@ -1690,9 +1772,12 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
         constraints: const BoxConstraints(maxWidth: 520),
         decoration: BoxDecoration(
           color: isUser
+              // @color AI Hub: UI color styling
               ? VaultColors.terracotta
+              // @color AI Hub: UI color styling
               : (isDark ? VaultColors.darkCard : VaultColors.creamCard),
           borderRadius: BorderRadius.circular(16),
+          // @color AI Hub: UI color styling
           border: isUser ? null : Border.all(color: isDark ? VaultColors.darkBorder : Colors.black12),
         ),
         child: StudyLocalizedText(
@@ -1701,6 +1786,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           style: TextStyle(
             fontSize: 13.5,
             height: 1.45,
+            // @color AI Hub: UI color styling
             color: isUser ? Colors.white : (isDark ? Colors.white : VaultColors.charcoal),
           ),
         ),
@@ -1731,9 +1817,12 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
           ),
           const SizedBox(width: 8),
           CircleAvatar(
+            // @color AI Hub: UI color styling
             backgroundColor: VaultColors.terracotta,
             child: IconButton(
+              // @color AI Hub: UI color styling
               icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+              // @button AI Hub: user tap action
               onPressed: onSend,
             ),
           ),
@@ -1743,6 +1832,7 @@ class _AIHubScreenState extends ConsumerState<AIHubScreen> with SingleTickerProv
   }
 }
 
+// @screen Viva: VivaTabWidget widget
 class _VivaTabWidget extends ConsumerStatefulWidget {
   final StudyLanguage language;
   final String customLanguage;
@@ -1955,6 +2045,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
             .toSet()
             .toList();
         if (weak.isNotEmpty) {
+          // @api Viva: backend API request
           await ref.read(dioProvider).post<dynamic>('ai/weak-topics/', data: {
             'course_code': _courseCtrl.text.trim(),
             'topics': weak,
@@ -1988,6 +2079,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
               _courseCtrl.text = q;
               if (q.isEmpty) return const Iterable<Map<String, dynamic>>.empty();
               try {
+                // @api Viva: backend API request
                 final resp = await ref.read(dioProvider).get<dynamic>('/courses/', queryParameters: {'search': q});
                 final list = (resp.data is Map && resp.data['results'] is List)
                     ? resp.data['results'] as List<dynamic>
@@ -2033,6 +2125,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
           ),
           const SizedBox(height: 8),
           ElevatedButton.icon(
+            // @button Viva: user tap action
             onPressed: _loading ? null : _startViva,
             icon: const Icon(Icons.play_arrow_rounded),
             label: const Text('Start Viva'),
@@ -2041,6 +2134,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
         if (_loading) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LinearProgressIndicator()),
         if (_error != null) ...[
           const SizedBox(height: 8),
+          // @color Viva: UI color styling
           Text(_error!, style: const TextStyle(color: Colors.red)),
         ],
         if (_inProgress && _currentIdx < _questions.length) ...[
@@ -2059,6 +2153,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
           ),
           const SizedBox(height: 8),
           ElevatedButton(
+            // @button Viva: user tap action
             onPressed: _loading ? null : _submitAnswer,
             child: const Text('Submit Answer'),
           ),
@@ -2083,6 +2178,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
                         ActionChip(
                           label: Text('From: ${t['source_resource_title'] ?? 'Document'} – page ${t['source_page']}',
                               style: const TextStyle(fontSize: 11)),
+                          // @button Viva: user tap action
                           onPressed: () => widget.onOpenSource({
                             'resource_id': t['source_resource_id'],
                             'resource_title': t['source_resource_title'] ?? 'Document',
@@ -2100,6 +2196,7 @@ class _VivaTabWidgetState extends ConsumerState<_VivaTabWidget> {
           ..._pastVivas.map((v) => ListTile(
                 title: Text('${v['course_code']} • ${v['score_out_of_10']}/10'),
                 subtitle: Text('${v['num_questions']} questions'),
+                // @button Viva: user tap action
                 onTap: () {
                   setState(() {
                     _courseCtrl.text = v['course_code']?.toString() ?? '';

@@ -1,3 +1,4 @@
+"""Module resources/extra_views.py: backend logic for Student Content Hub."""
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
@@ -8,6 +9,7 @@ from rest_framework.response import Response
 from .models import Course, NoteRequest, NoteRequestVote, Notification, PointEvent
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def my_notifications_view(request):
@@ -30,6 +32,7 @@ def my_notifications_view(request):
     return paginator.get_paginated_response(items)
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def unread_notifications_count_view(request):
@@ -37,6 +40,7 @@ def unread_notifications_count_view(request):
     return Response({'unread_count': count})
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def mark_notification_read_view(request, pk):
@@ -46,6 +50,7 @@ def mark_notification_read_view(request, pk):
     return Response({'success': True, 'id': notif.id, 'is_read': True})
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def mark_all_notifications_read_view(request):
@@ -71,6 +76,7 @@ def _serialize_note_request(nr: NoteRequest, user=None):
     }
 
 
+# @endpoint API view handler
 @api_view(['GET', 'POST'])
 @permission_classes([permissions.IsAuthenticated])
 def note_requests_list_create_view(request):
@@ -151,6 +157,7 @@ def note_request_vote_view(request, pk):
     return Response({'success': True, 'vote_count': nr.votes.count()})
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def note_request_close_view(request, pk):
@@ -162,6 +169,7 @@ def note_request_close_view(request, pk):
     return Response({'success': True, 'status': nr.status})
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def note_request_reopen_view(request, pk):
@@ -174,6 +182,7 @@ def note_request_reopen_view(request, pk):
     return Response({'success': True, 'status': nr.status})
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def my_points_view(request):

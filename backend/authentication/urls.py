@@ -1,3 +1,4 @@
+"""Module authentication/urls.py: backend logic for Student Content Hub."""
 from django.urls import path
 from rest_framework_simplejwt.views import TokenVerifyView
 

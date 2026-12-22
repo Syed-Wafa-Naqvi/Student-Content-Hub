@@ -1,3 +1,4 @@
+"""Module ai_assistant/views.py: backend logic for Student Content Hub."""
 import logging
 from django.db import transaction
 from django.db.models import F, Q
@@ -57,6 +58,7 @@ def _anonymized_resource_meta(resource: Resource) -> dict:
     }
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def resource_content_view(request, pk):
@@ -90,6 +92,7 @@ def resource_content_view(request, pk):
     })
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def resource_ocr_text_view(request, pk):
@@ -133,6 +136,7 @@ def resource_ocr_text_view(request, pk):
     return Response({'success': True, 'extraction_method': cache.extraction_method, 'total_pages': cache.total_pages})
 
 
+# @endpoint API view handler
 class ResourceArtifactListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -185,6 +189,7 @@ class ResourceArtifactListCreateView(APIView):
         )
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def course_past_papers_context_view(request, course_code):
@@ -219,6 +224,7 @@ def course_past_papers_context_view(request, course_code):
     })
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def save_course_exam_pattern_view(request, course_code):
@@ -240,6 +246,7 @@ def save_course_exam_pattern_view(request, course_code):
     return Response({'success': True, 'data': AIStudyArtifactSerializer(artifact).data}, status=status.HTTP_201_CREATED)
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def course_retrieve_view(request, course_code):
@@ -292,6 +299,7 @@ def course_retrieve_view(request, course_code):
     return Response({'success': True, 'course_code': course_code.upper(), 'chunks': selected})
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_weak_topics_report_view(request):
@@ -323,6 +331,7 @@ def admin_weak_topics_report_view(request):
     return Response({'success': True, 'total_opt_in_students': total_students, 'items': items})
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def ai_search_context_view(request):
@@ -403,6 +412,7 @@ def compute_text_similarity(text: str, exclude_resource_id=None) -> dict:
     }
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def extract_upload_view(request):
@@ -481,6 +491,7 @@ def extract_upload_view(request):
 # -------------------------------------------------------------
 # Private Tutor & Portal Helpdesk Sessions
 # -------------------------------------------------------------
+# @endpoint API view handler
 class TutorSessionListCreateView(generics.ListCreateAPIView):
     serializer_class = TutorSessionSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -496,6 +507,7 @@ class TutorSessionListCreateView(generics.ListCreateAPIView):
         serializer.save(user=self.request.user)
 
 
+# @endpoint API view handler
 class TutorSessionDetailView(generics.RetrieveDestroyAPIView):
     serializer_class = TutorSessionSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -504,6 +516,7 @@ class TutorSessionDetailView(generics.RetrieveDestroyAPIView):
         return TutorSession.objects.filter(user=self.request.user).prefetch_related('messages')
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def tutor_session_add_message_view(request, pk):
@@ -520,6 +533,7 @@ def tutor_session_add_message_view(request, pk):
 # -------------------------------------------------------------
 # Private Practice Quizzes & Opt-in Weak Topics
 # -------------------------------------------------------------
+# @endpoint API view handler
 class PracticeQuizListCreateView(generics.ListCreateAPIView):
     serializer_class = PracticeQuizSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -531,6 +545,7 @@ class PracticeQuizListCreateView(generics.ListCreateAPIView):
         serializer.save(user=self.request.user)
 
 
+# @endpoint API view handler
 class PracticeQuizDetailView(generics.RetrieveDestroyAPIView):
     serializer_class = PracticeQuizSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -539,6 +554,7 @@ class PracticeQuizDetailView(generics.RetrieveDestroyAPIView):
         return PracticeQuiz.objects.filter(user=self.request.user).prefetch_related('attempts')
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def quiz_submit_attempt_view(request, pk):
@@ -572,6 +588,7 @@ def quiz_submit_attempt_view(request, pk):
     return Response({'success': True, 'data': QuizAttemptSerializer(attempt).data}, status=status.HTTP_201_CREATED)
 
 
+# @endpoint API view handler
 class WeakTopicListView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -584,6 +601,7 @@ class WeakTopicListView(APIView):
         return Response({'success': True, 'message': 'Weak topics cleared.'})
 
 
+# @endpoint API view handler
 @api_view(['POST', 'DELETE'])
 @permission_classes([permissions.IsAuthenticated])
 def weak_topic_detail_view(request, pk):
@@ -599,6 +617,7 @@ def weak_topic_detail_view(request, pk):
 # -------------------------------------------------------------
 # Private AI Study Planner
 # -------------------------------------------------------------
+# @endpoint API view handler
 class StudyPlanListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -624,6 +643,7 @@ class StudyPlanListCreateView(APIView):
         return Response({'success': True, 'data': StudyPlanSerializer(plan).data}, status=status.HTTP_201_CREATED)
 
 
+# @endpoint API view handler
 @api_view(['DELETE'])
 @permission_classes([permissions.IsAuthenticated])
 def study_plan_delete_view(request, pk):
@@ -632,6 +652,7 @@ def study_plan_delete_view(request, pk):
     return Response({'success': True})
 
 
+# @endpoint API view handler
 @api_view(['PATCH'])
 @permission_classes([permissions.IsAuthenticated])
 def study_plan_item_toggle_view(request, pk):
@@ -645,6 +666,7 @@ def study_plan_item_toggle_view(request, pk):
 # -------------------------------------------------------------
 # Admin-Only AI Insights (Report Triage & Catalog Audit)
 # -------------------------------------------------------------
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_moderation_context_view(request):
@@ -668,6 +690,7 @@ def admin_moderation_context_view(request):
 
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_save_report_insight_view(request, report_id):
@@ -693,6 +716,7 @@ def admin_save_report_insight_view(request, report_id):
     return Response({'success': True, 'data': AdminAIInsightSerializer(insight).data}, status=status.HTTP_201_CREATED)
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_catalog_audit_context_view(request):
@@ -713,6 +737,7 @@ def admin_catalog_audit_context_view(request):
 
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_save_catalog_audit_view(request, resource_id):
@@ -737,6 +762,7 @@ def admin_save_catalog_audit_view(request, resource_id):
     return Response({'success': True, 'data': AdminAIInsightSerializer(insight).data}, status=status.HTTP_201_CREATED)
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_apply_catalog_audit_view(request, resource_id):
@@ -773,6 +799,7 @@ def admin_apply_catalog_audit_view(request, resource_id):
     })
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def ai_report_error_log_view(request):
@@ -801,6 +828,7 @@ def ai_report_error_log_view(request):
     return Response({'success': True, 'data': AIErrorLogSerializer(entry).data}, status=status.HTTP_201_CREATED)
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated, IsPlatformAdmin])
 def admin_error_logs_view(request):
@@ -808,6 +836,7 @@ def admin_error_logs_view(request):
     return Response({'success': True, 'items': AIErrorLogSerializer(logs, many=True).data})
 
 
+# @endpoint API view handler
 @api_view(['GET', 'POST'])
 @permission_classes([permissions.IsAuthenticated])
 def viva_sessions_view(request):
@@ -820,6 +849,7 @@ def viva_sessions_view(request):
     return Response({'success': True, 'data': VivaSessionSerializer(session).data}, status=status.HTTP_201_CREATED)
 
 
+# @endpoint API view handler
 @api_view(['GET', 'PATCH', 'DELETE'])
 @permission_classes([permissions.IsAuthenticated])
 def viva_session_detail_view(request, pk):
@@ -837,6 +867,7 @@ def viva_session_detail_view(request, pk):
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def split_audio_view(request):
@@ -893,6 +924,7 @@ def _last_karachi_reset_utc():
     return reset_today.astimezone(ZoneInfo('UTC'))
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def video_to_audio_view(request):
@@ -945,8 +977,9 @@ def video_to_audio_view(request):
                 tmp_v.write(chunk)
         file_hash = sha256.hexdigest()
 
-        # 4. Cache check
+        # 4. Cache check (same user only)
         cached = VideoTranscript.objects.filter(
+            user=request.user,
             file_sha256=file_hash,
             transcript_style=style,
             status=VideoTranscript.Status.DONE,
@@ -958,19 +991,21 @@ def video_to_audio_view(request):
                 'video_transcript_id': cached.id,
             })
 
-        # 5. Quota check
+        # 5. Quota check (done in window OR pending in last 60 minutes)
+        from django.db.models import Q
         now = timezone.now()
+        pending_cutoff = now - timedelta(minutes=60)
         if not IsPlatformAdmin().has_permission(request, None):
             per_24h = getattr(settings, 'VIDEO_TRANSCRIPTS_PER_24H', 3)
             window_start = now - timedelta(hours=24)
-            user_qs = VideoTranscript.objects.filter(
-                user=request.user,
-                status=VideoTranscript.Status.DONE,
-                completed_at__gte=window_start,
-            ).order_by('completed_at')
+            user_qs = VideoTranscript.objects.filter(user=request.user).filter(
+                Q(status=VideoTranscript.Status.DONE, completed_at__gte=window_start)
+                | Q(status=VideoTranscript.Status.PENDING, created_at__gte=pending_cutoff)
+            ).order_by('completed_at', 'created_at')
             if user_qs.count() >= per_24h:
                 oldest = user_qs.first()
-                next_at = oldest.completed_at + timedelta(hours=24)
+                ref_time = oldest.completed_at or oldest.created_at
+                next_at = ref_time + timedelta(hours=24)
                 rem = max(0, int((next_at - now).total_seconds()))
                 hrs, rem_m = divmod(rem // 60, 60)
                 return Response(
@@ -983,8 +1018,8 @@ def video_to_audio_view(request):
 
         global_limit = getattr(settings, 'VIDEO_TRANSCRIPTS_GLOBAL_PER_DAY', 10)
         global_count = VideoTranscript.objects.filter(
-            status=VideoTranscript.Status.DONE,
-            completed_at__gte=_last_karachi_reset_utc(),
+            Q(status=VideoTranscript.Status.DONE, completed_at__gte=_last_karachi_reset_utc())
+            | Q(status=VideoTranscript.Status.PENDING, created_at__gte=pending_cutoff)
         ).count()
         if global_count >= global_limit:
             return Response(
@@ -1017,9 +1052,10 @@ def video_to_audio_view(request):
             return Response({'detail': 'This video has no audio.'}, status=status.HTTP_400_BAD_REQUEST)
 
         duration = float((info.get('format') or {}).get('duration') or 0.0)
-        max_secs = getattr(settings, 'VIDEO_MAX_MINUTES', 20) * 60
+        max_mins = getattr(settings, 'VIDEO_MAX_MINUTES', 20)
+        max_secs = max_mins * 60
         if duration > max_secs:
-            return Response({'detail': 'Max 20 minutes. Please trim the video.'}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({'detail': f'Max {max_mins} minutes. Please trim the video.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # 7. Extract mono 16kHz 32kbps AAC & remove long silences (>1.5s)
         with tempfile.NamedTemporaryFile(suffix='.m4a', delete=False) as tmp_a:
@@ -1080,6 +1116,7 @@ def video_to_audio_view(request):
                     pass
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def video_transcript_complete_view(request, pk):
@@ -1092,6 +1129,8 @@ def video_transcript_complete_view(request, pk):
         return Response({'detail': 'Video transcript not found.'}, status=status.HTTP_404_NOT_FOUND)
     if vt.user_id != request.user.id:
         return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+    if vt.status != VideoTranscript.Status.PENDING:
+        return Response({'detail': 'This transcript is already finished.'}, status=status.HTTP_409_CONFLICT)
 
     transcript = (request.data.get('transcript') or '').strip()
     if not transcript:
@@ -1109,6 +1148,7 @@ def video_transcript_complete_view(request, pk):
     return Response({'success': True, 'video_transcript_id': vt.id, 'status': vt.status})
 
 
+# @endpoint API view handler
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def video_transcript_fail_view(request, pk):
@@ -1120,12 +1160,15 @@ def video_transcript_fail_view(request, pk):
         return Response({'detail': 'Video transcript not found.'}, status=status.HTTP_404_NOT_FOUND)
     if vt.user_id != request.user.id:
         return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+    if vt.status != VideoTranscript.Status.PENDING:
+        return Response({'detail': 'This transcript is already finished.'}, status=status.HTTP_409_CONFLICT)
 
     vt.status = VideoTranscript.Status.FAILED
     vt.save(update_fields=['status'])
     return Response({'success': True, 'video_transcript_id': vt.id, 'status': vt.status})
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def video_quota_view(request):
@@ -1168,6 +1211,7 @@ def video_quota_view(request):
     })
 
 
+# @endpoint API view handler
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def video_transcript_detail_view(request, pk):
@@ -1179,6 +1223,8 @@ def video_transcript_detail_view(request, pk):
         return Response({'detail': 'Video transcript not found.'}, status=status.HTTP_404_NOT_FOUND)
     if vt.user_id != request.user.id:
         return Response({'detail': 'Not allowed.'}, status=status.HTTP_403_FORBIDDEN)
+    if vt.status != VideoTranscript.Status.PENDING:
+        return Response({'detail': 'This transcript is already finished.'}, status=status.HTTP_409_CONFLICT)
     return Response({
         'id': vt.id,
         'status': vt.status,

@@ -1,3 +1,4 @@
+"""Module core_project/permissions.py: backend logic for Student Content Hub."""
 from rest_framework import permissions
 
 

@@ -1,3 +1,4 @@
+"""Module manage.py: backend logic for Student Content Hub."""
 #!/usr/bin/env python
 """Django's command-line utility for administrative tasks."""
 import os

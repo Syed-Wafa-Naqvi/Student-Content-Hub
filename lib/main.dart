@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show Uint8List, kDebugMode;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
@@ -136,25 +137,34 @@ class StudentVaultApp extends ConsumerWidget {
         brightness: Brightness.light,
         fontFamily: 'Inter',
         colorScheme: ColorScheme.fromSeed(
+          // @color App: UI color styling
           seedColor: VaultColors.terracotta,
+          // @color App: UI color styling
           primary: VaultColors.terracotta,
+          // @color App: UI color styling
           secondary: VaultColors.forestGreen,
+          // @color App: UI color styling
           surface: VaultColors.cream,
           brightness: Brightness.light,
         ),
+        // @color App: UI color styling
         scaffoldBackgroundColor: VaultColors.cream,
         appBarTheme: const AppBarTheme(
           centerTitle: false,
           elevation: 0,
+          // @color App: UI color styling
           backgroundColor: VaultColors.cream,
+          // @color App: UI color styling
           foregroundColor: VaultColors.charcoal,
         ),
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
+            // @color App: UI color styling
             side: BorderSide(color: Colors.black.withValues(alpha: 0.05)),
           ),
+          // @color App: UI color styling
           color: VaultColors.creamCard,
         ),
       ),
@@ -163,25 +173,34 @@ class StudentVaultApp extends ConsumerWidget {
         brightness: Brightness.dark,
         fontFamily: 'Inter',
         colorScheme: ColorScheme.fromSeed(
+          // @color App: UI color styling
           seedColor: VaultColors.terracotta,
+          // @color App: UI color styling
           primary: VaultColors.terracotta,
+          // @color App: UI color styling
           secondary: VaultColors.forestGreen,
+          // @color App: UI color styling
           surface: VaultColors.darkBackground,
           brightness: Brightness.dark,
         ),
+        // @color App: UI color styling
         scaffoldBackgroundColor: VaultColors.darkBackground,
         appBarTheme: const AppBarTheme(
           centerTitle: false,
           elevation: 0,
+          // @color App: UI color styling
           backgroundColor: VaultColors.darkBackground,
+          // @color App: UI color styling
           foregroundColor: Colors.white,
         ),
         cardTheme: CardThemeData(
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
+            // @color App: UI color styling
             side: const BorderSide(color: VaultColors.darkBorder),
           ),
+          // @color App: UI color styling
           color: VaultColors.darkCard,
         ),
       ),
@@ -193,6 +212,7 @@ class StudentVaultApp extends ConsumerWidget {
 // ============================================================================
 // AUTHENTICATION SCREEN (Sign In & OTP Registration)
 // ============================================================================
+// @screen AuthScreen: AuthScreen widget
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({super.key});
 
@@ -351,18 +371,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                 const SizedBox(height: 10),
                 Text(msg!,
                     style: const TextStyle(
+                        // @color AuthScreen: UI color styling
                         fontSize: 12, color: VaultColors.terracotta)),
               ],
             ],
           ),
           actions: [
             TextButton(
+                // @button AuthScreen: user tap action
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Cancel')),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
+                  // @color AuthScreen: UI color styling
                   backgroundColor: VaultColors.terracotta,
+                  // @color AuthScreen: UI color styling
                   foregroundColor: Colors.white),
+              // @button AuthScreen: user tap action
               onPressed: busy
                   ? null
                   : () async {
@@ -373,6 +398,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                       try {
                         final dio = ref.read(dioProvider);
                         if (!otpSent) {
+                          // @api AuthScreen: backend API request
                           final res = await dio.post<dynamic>(
                               'auth/forgot-password/',
                               data: {'email': emailCtrl.text.trim()});
@@ -388,6 +414,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                           });
                         } else {
                           await dio
+                              // @api AuthScreen: backend API request
                               .post<dynamic>('auth/reset-password/', data: {
                             'email': emailCtrl.text.trim(),
                             'otp': otpCtrl.text.trim(),
@@ -399,6 +426,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                               const SnackBar(
                                   content: Text(
                                       'Password reset! You can now sign in.'),
+                                  // @color AuthScreen: UI color styling
                                   backgroundColor: VaultColors.forestGreen),
                             );
                           }
@@ -472,6 +500,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 
     try {
       final dio = ref.read(dioProvider);
+      // @api AuthScreen: backend API request
       final res = await dio.post<dynamic>('auth/send-otp/', data: {
         'email': _studentEmailCtrl.text.trim().toLowerCase(),
         'first_name': _studentFirstCtrl.text.trim(),
@@ -516,6 +545,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 
     try {
       final dio = ref.read(dioProvider);
+      // @api AuthScreen: backend API request
       final res = await dio.post<dynamic>('auth/verify-otp-register/', data: {
         'email': _studentEmailCtrl.text.trim().toLowerCase(),
         'otp': _otpController.text.trim(),
@@ -580,6 +610,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 
     try {
       final dio = ref.read(dioProvider);
+      // @api AuthScreen: backend API request
       final res = await dio.post<dynamic>('auth/register-admin/', data: {
         'first_name': _adminFirstCtrl.text.trim(),
         'last_name': _adminLastCtrl.text.trim(),
@@ -593,10 +624,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
             context: context,
             barrierDismissible: false,
             builder: (ctx) => AlertDialog(
+              // @color AuthScreen: UI color styling
               backgroundColor: VaultColors.creamCard,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18)),
               icon: const Icon(Icons.mark_email_read_outlined,
+                  // @color AuthScreen: UI color styling
                   size: 48, color: VaultColors.forestGreen),
               title: const Text('Admin Request Submitted',
                   style: TextStyle(
@@ -607,11 +640,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
               actions: [
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
+                    // @color AuthScreen: UI color styling
                     backgroundColor: VaultColors.forestGreen,
+                    // @color AuthScreen: UI color styling
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
+                  // @button AuthScreen: user tap action
                   onPressed: () {
                     Navigator.pop(ctx);
                     _tabController.animateTo(0);
@@ -639,6 +675,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
+      // @color AuthScreen: UI color styling
       backgroundColor: isDark ? VaultColors.darkBackground : VaultColors.cream,
       appBar: AppBar(
         title: const Text(
@@ -650,7 +687,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           IconButton(
             tooltip: 'Toggle Theme',
             icon: Icon(isDark ? Icons.light_mode : Icons.dark_mode,
+                // @color AuthScreen: UI color styling
                 color: VaultColors.terracotta),
+            // @button AuthScreen: user tap action
             onPressed: () => ref.read(themeModeProvider.notifier).toggleTheme(),
           ),
         ],
@@ -661,12 +700,15 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: Card(
+              // @color AuthScreen: UI color styling
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
                 side: BorderSide(
                     color: isDark
+                        // @color AuthScreen: UI color styling
                         ? VaultColors.darkBorder
+                        // @color AuthScreen: UI color styling
                         : Colors.black.withValues(alpha: 0.06)),
               ),
               child: Padding(
@@ -677,10 +719,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
+                        // @color AuthScreen: UI color styling
                         color: VaultColors.terracotta.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.school,
+                          // @color AuthScreen: UI color styling
                           size: 40, color: VaultColors.terracotta),
                     ),
                     const SizedBox(height: 12),
@@ -695,25 +739,31 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                     const Text(
                       'Access, share & review academic resources',
                       style:
+                          // @color AuthScreen: UI color styling
                           TextStyle(color: VaultColors.mutedText, fontSize: 13),
                     ),
                     const SizedBox(height: 20),
                     Container(
                       decoration: BoxDecoration(
                         color: isDark
+                            // @color AuthScreen: UI color styling
                             ? VaultColors.darkCardElevated
+                            // @color AuthScreen: UI color styling
                             : VaultColors.softPeach,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: TabBar(
                         controller: _tabController,
                         indicator: BoxDecoration(
+                          // @color AuthScreen: UI color styling
                           color: VaultColors.terracotta,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         indicatorSize: TabBarIndicatorSize.tab,
+                        // @color AuthScreen: UI color styling
                         labelColor: Colors.white,
                         unselectedLabelColor:
+                            // @color AuthScreen: UI color styling
                             isDark ? Colors.white70 : VaultColors.charcoal,
                         labelStyle: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 14),
@@ -729,19 +779,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                         padding: const EdgeInsets.all(12),
                         margin: const EdgeInsets.only(bottom: 14),
                         decoration: BoxDecoration(
+                          // @color AuthScreen: UI color styling
                           color: Colors.red.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
+                              // @color AuthScreen: UI color styling
                               color: Colors.red.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
                             const Icon(Icons.error_outline,
+                                // @color AuthScreen: UI color styling
                                 color: Colors.red, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
                                 child: Text(_errorMsg!,
                                     style: const TextStyle(
+                                        // @color AuthScreen: UI color styling
                                         color: Colors.red, fontSize: 13))),
                           ],
                         ),
@@ -751,19 +805,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                         padding: const EdgeInsets.all(12),
                         margin: const EdgeInsets.only(bottom: 14),
                         decoration: BoxDecoration(
+                          // @color AuthScreen: UI color styling
                           color: Colors.green.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
+                              // @color AuthScreen: UI color styling
                               color: Colors.green.withValues(alpha: 0.3)),
                         ),
                         child: Row(
                           children: [
                             const Icon(Icons.check_circle_outline,
+                                // @color AuthScreen: UI color styling
                                 color: Colors.green, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
                                 child: Text(_successMsg!,
                                     style: const TextStyle(
+                                        // @color AuthScreen: UI color styling
                                         color: Colors.green, fontSize: 13))),
                           ],
                         ),
@@ -811,6 +869,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
             suffixIcon: IconButton(
               icon: Icon(
                   _obscureLoginPass ? Icons.visibility_off : Icons.visibility),
+              // @button AuthScreen: user tap action
               onPressed: () =>
                   setState(() => _obscureLoginPass = !_obscureLoginPass),
             ),
@@ -820,18 +879,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
         const SizedBox(height: 24),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
+            // @color AuthScreen: UI color styling
             backgroundColor: VaultColors.terracotta,
+            // @color AuthScreen: UI color styling
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
+          // @button AuthScreen: user tap action
           onPressed: _loading ? null : _handleLogin,
           child: _loading
               ? const SizedBox(
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
+                      // @color AuthScreen: UI color styling
                       color: Colors.white, strokeWidth: 2))
               : const Text('Sign In to Vault',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
@@ -840,8 +903,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
+            // @button AuthScreen: user tap action
             onPressed: _showForgotPasswordDialog,
             child: const Text('Forgot Password?',
+                // @color AuthScreen: UI color styling
                 style: TextStyle(color: VaultColors.terracotta, fontSize: 13)),
           ),
         ),
@@ -859,6 +924,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
               child: ChoiceChip(
                 label: const Center(child: Text('Student (OTP)')),
                 selected: _registerRole == 'student',
+                // @color AuthScreen: UI color styling
                 selectedColor: VaultColors.terracotta.withValues(alpha: 0.2),
                 onSelected: (sel) {
                   if (sel) {
@@ -881,6 +947,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
               child: ChoiceChip(
                 label: const Center(child: Text('Admin (Approval)')),
                 selected: _registerRole == 'admin',
+                // @color AuthScreen: UI color styling
                 selectedColor: VaultColors.forestGreen.withValues(alpha: 0.2),
                 onSelected: (sel) {
                   if (sel) {
@@ -1037,6 +1104,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                 icon: Icon(_obscureStudentPass
                     ? Icons.visibility_off
                     : Icons.visibility),
+                // @button AuthScreen: user tap action
                 onPressed: () =>
                     setState(() => _obscureStudentPass = !_obscureStudentPass),
               ),
@@ -1047,18 +1115,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           const SizedBox(height: 14),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
+              // @color AuthScreen: UI color styling
               backgroundColor: VaultColors.terracotta,
+              // @color AuthScreen: UI color styling
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
             ),
+            // @button AuthScreen: user tap action
             onPressed: _loading ? null : _handleSendStudentOtp,
             child: _loading
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
+                        // @color AuthScreen: UI color styling
                         color: Colors.white, strokeWidth: 2))
                 : const Text('Send 6-Digit OTP',
                     style: TextStyle(fontWeight: FontWeight.bold)),
@@ -1074,6 +1146,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Icon(Icons.mark_email_unread_outlined,
+            // @color AuthScreen: UI color styling
             size: 50, color: VaultColors.terracotta),
         const SizedBox(height: 8),
         Text(
@@ -1100,6 +1173,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(Icons.timer_outlined,
+                // @color AuthScreen: UI color styling
                 size: 16, color: VaultColors.terracotta),
             const SizedBox(width: 6),
             Text(
@@ -1108,7 +1182,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                   : 'OTP Expired',
               style: TextStyle(
                 color: _otpRemainingSeconds > 0
+                    // @color AuthScreen: UI color styling
                     ? VaultColors.terracotta
+                    // @color AuthScreen: UI color styling
                     : Colors.red,
                 fontWeight: FontWeight.bold,
               ),
@@ -1118,18 +1194,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
         const SizedBox(height: 16),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
+            // @color AuthScreen: UI color styling
             backgroundColor: VaultColors.terracotta,
+            // @color AuthScreen: UI color styling
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 14),
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
+          // @button AuthScreen: user tap action
           onPressed: _loading ? null : _handleVerifyOtpAndRegister,
           child: _loading
               ? const SizedBox(
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
+                      // @color AuthScreen: UI color styling
                       color: Colors.white, strokeWidth: 2))
               : const Text('Verify & Register',
                   style: TextStyle(fontWeight: FontWeight.bold)),
@@ -1139,6 +1219,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             TextButton(
+              // @button AuthScreen: user tap action
               onPressed: _loading
                   ? null
                   : () {
@@ -1152,6 +1233,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                   const Text('← Edit Details', style: TextStyle(fontSize: 12)),
             ),
             TextButton(
+              // @button AuthScreen: user tap action
               onPressed: (_otpRemainingSeconds == 0 && !_loading)
                   ? _handleSendStudentOtp
                   : null,
@@ -1220,6 +1302,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
                 icon: Icon(_obscureAdminPass
                     ? Icons.visibility_off
                     : Icons.visibility),
+                // @button AuthScreen: user tap action
                 onPressed: () =>
                     setState(() => _obscureAdminPass = !_obscureAdminPass),
               ),
@@ -1230,18 +1313,22 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
           const SizedBox(height: 16),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
+              // @color AuthScreen: UI color styling
               backgroundColor: VaultColors.forestGreen,
+              // @color AuthScreen: UI color styling
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
             ),
+            // @button AuthScreen: user tap action
             onPressed: _loading ? null : _handleRegisterAdmin,
             child: _loading
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
+                        // @color AuthScreen: UI color styling
                         color: Colors.white, strokeWidth: 2))
                 : const Text('Submit Admin Request',
                     style: TextStyle(fontWeight: FontWeight.bold)),
@@ -1255,6 +1342,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen>
 // ============================================================================
 // MAIN APP SCAFFOLD WITH FLOATING 4-TAB NAVIGATION
 // ============================================================================
+// @screen MainAppScaffold: MainAppScaffold widget
 class MainAppScaffold extends ConsumerStatefulWidget {
   const MainAppScaffold({super.key});
 
@@ -1338,6 +1426,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
   Future<void> _refreshAllResourcesSnapshot() async {
     try {
       final dio = ref.read(dioProvider);
+      // @api MainAppScaffold: backend API request
       final res = await dio.get<dynamic>('resources/');
       if (res.statusCode == 200 && res.data != null) {
         final list = _extractResourceList(res.data);
@@ -1381,6 +1470,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
       if (_sortByTrusted) {
         params['ordering'] = 'trust_badge';
       }
+      // @api MainAppScaffold: backend API request
       final res = await dio.get<dynamic>('resources/', queryParameters: params);
       if (res.statusCode == 200 && res.data != null) {
         _resources = _extractResourceList(res.data);
@@ -1410,6 +1500,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // @color MainAppScaffold: UI color styling
       backgroundColor: Colors.transparent,
       builder: (ctx) => UploadNoteModal(
         onUploaded: () {
@@ -1494,6 +1585,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      // @color MainAppScaffold: UI color styling
       backgroundColor: Colors.transparent,
       builder: (ctx) => DocInspectorModal(
         resource: resource,
@@ -1647,6 +1739,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
     ];
 
     return Scaffold(
+      // @color MainAppScaffold: UI color styling
       backgroundColor: isDark ? VaultColors.darkBackground : VaultColors.cream,
       body: SafeArea(
         child: IndexedStack(
@@ -1658,10 +1751,12 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
+          // @color MainAppScaffold: UI color styling
           color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
           borderRadius: BorderRadius.circular(30),
           boxShadow: [
             BoxShadow(
+              // @color MainAppScaffold: UI color styling
               color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08),
               blurRadius: 20,
               offset: const Offset(0, 6),
@@ -1669,7 +1764,9 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
           ],
           border: Border.all(
             color: isDark
+                // @color MainAppScaffold: UI color styling
                 ? VaultColors.darkBorder
+                // @color MainAppScaffold: UI color styling
                 : Colors.black.withValues(alpha: 0.05),
           ),
         ),
@@ -1690,6 +1787,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
   Widget _buildNavItem(int index, IconData icon, String label, bool isDark) {
     final isSelected = _currentIndex == index;
     return GestureDetector(
+      // @button MainAppScaffold: user tap action
       onTap: () => setState(() => _currentIndex = index),
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
@@ -1698,8 +1796,11 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
         decoration: BoxDecoration(
           color: isSelected
               ? (isDark
+                  // @color MainAppScaffold: UI color styling
                   ? VaultColors.terracotta.withValues(alpha: 0.25)
+                  // @color MainAppScaffold: UI color styling
                   : VaultColors.terracottaSoft)
+              // @color MainAppScaffold: UI color styling
               : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
@@ -1709,9 +1810,12 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
             Icon(
               icon,
               color: isSelected
+                  // @color MainAppScaffold: UI color styling
                   ? VaultColors.terracotta
                   : (isDark
+                      // @color MainAppScaffold: UI color styling
                       ? Colors.white60
+                      // @color MainAppScaffold: UI color styling
                       : VaultColors.charcoal.withValues(alpha: 0.6)),
               size: 22,
             ),
@@ -1720,6 +1824,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
               Text(
                 label,
                 style: const TextStyle(
+                  // @color MainAppScaffold: UI color styling
                   color: VaultColors.terracotta,
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
@@ -1740,6 +1845,7 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
 // @api Dashboard: GET /api/resources/ -> loads recent resources
 // @nav Dashboard: Tapping a note opens Resource Details; tapping a department filters Search Feed
 /// [DASHBOARD / VAULT HOME PAGE] Main home screen: header, search bar, metrics, department cards, and recent notes.
+// @screen Dashboard: VaultHomeScreen widget
 class VaultHomeScreen extends StatelessWidget {
   final List<dynamic> resources;
   final bool loading;
@@ -1808,20 +1914,25 @@ class VaultHomeScreen extends StatelessWidget {
                   child: Tooltip(
                     message: 'Portal Helpdesk Chatbot',
                     child: InkWell(
+                      // @button Dashboard: user tap action
                       onTap: onOpenHelpdeskTap,
                       borderRadius: BorderRadius.circular(18),
                       child: Container(
                         padding: const EdgeInsets.all(7),
                         decoration: BoxDecoration(
                           color: isDark
+                              // @color Dashboard: UI color styling
                               ? VaultColors.darkCard
+                              // @color Dashboard: UI color styling
                               : VaultColors.softPeach,
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
+                              // @color Dashboard: UI color styling
                               color: VaultColors.terracotta
                                   .withValues(alpha: 0.25)),
                         ),
                         child: const Icon(Icons.support_agent_rounded,
+                            // @color Dashboard: UI color styling
                             size: 18, color: VaultColors.terracotta),
                       ),
                     ),
@@ -1837,12 +1948,14 @@ class VaultHomeScreen extends StatelessWidget {
                   child: Tooltip(
                     message: 'AI Tutor, Quizzes & Study Planner',
                     child: InkWell(
+                      // @button Dashboard: user tap action
                       onTap: onOpenAIHubTap,
                       borderRadius: BorderRadius.circular(18),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 7),
                         decoration: BoxDecoration(
+                          // @color Dashboard: UI color styling
                           color: VaultColors.terracotta,
                           borderRadius: BorderRadius.circular(18),
                         ),
@@ -1850,12 +1963,14 @@ class VaultHomeScreen extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.auto_awesome_rounded,
+                                // @color Dashboard: UI color styling
                                 size: 15, color: Colors.white),
                             SizedBox(width: 4),
                             Text('AI Hub',
                                 style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
+                                    // @color Dashboard: UI color styling
                                     color: Colors.white)),
                           ],
                         ),
@@ -1866,21 +1981,25 @@ class VaultHomeScreen extends StatelessWidget {
               Consumer(builder: (context, ref, _) {
                 final user = ref.watch(userProvider);
                 return GestureDetector(
+                  // @button Dashboard: user tap action
                   onTap: onProfileTap,
                   child: Container(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       border:
+                          // @color Dashboard: UI color styling
                           Border.all(color: VaultColors.terracotta, width: 2),
                     ),
                     child: CircleAvatar(
                       radius: 20,
+                      // @color Dashboard: UI color styling
                       backgroundColor: VaultColors.softPeach,
                       child: Text(
                         user.firstName.isNotEmpty
                             ? user.firstName[0].toUpperCase()
                             : 'U',
                         style: const TextStyle(
+                            // @color Dashboard: UI color styling
                             color: VaultColors.terracotta,
                             fontWeight: FontWeight.bold),
                       ),
@@ -1895,11 +2014,14 @@ class VaultHomeScreen extends StatelessWidget {
           // Search Field Bar
           Container(
             decoration: BoxDecoration(
+              // @color Dashboard: UI color styling
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(18),
               border: Border.all(
                   color: isDark
+                      // @color Dashboard: UI color styling
                       ? VaultColors.darkBorder
+                      // @color Dashboard: UI color styling
                       : Colors.black.withValues(alpha: 0.07)),
             ),
             child: TextField(
@@ -1908,8 +2030,10 @@ class VaultHomeScreen extends StatelessWidget {
               decoration: const InputDecoration(
                 hintText: 'Search for notes...',
                 hintStyle:
+                    // @color Dashboard: UI color styling
                     TextStyle(color: VaultColors.mutedText, fontSize: 14),
                 prefixIcon:
+                    // @color Dashboard: UI color styling
                     Icon(Icons.search_rounded, color: VaultColors.mutedText),
                 border: InputBorder.none,
                 contentPadding:
@@ -1927,15 +2051,18 @@ class VaultHomeScreen extends StatelessWidget {
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
+                    // @button Dashboard: user tap action
                     onTap: onDownloadsTap,
                     child: Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
+                        // @color Dashboard: UI color styling
                         color: VaultColors.terracotta,
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
                             color:
+                                // @color Dashboard: UI color styling
                                 VaultColors.terracotta.withValues(alpha: 0.25),
                             blurRadius: 14,
                             offset: const Offset(0, 4),
@@ -1951,11 +2078,13 @@ class VaultHomeScreen extends StatelessWidget {
                               Text(
                                 'My Downloads',
                                 style: TextStyle(
+                                    // @color Dashboard: UI color styling
                                     color: Colors.white70,
                                     fontSize: 13,
                                     fontWeight: FontWeight.w500),
                               ),
                               Icon(Icons.arrow_forward_rounded,
+                                  // @color Dashboard: UI color styling
                                   color: Colors.white70, size: 16),
                             ],
                           ),
@@ -1963,6 +2092,7 @@ class VaultHomeScreen extends StatelessWidget {
                           Text(
                             '$downloadsCount',
                             style: const TextStyle(
+                                // @color Dashboard: UI color styling
                                 color: Colors.white,
                                 fontSize: 32,
                                 fontWeight: FontWeight.bold),
@@ -1980,17 +2110,22 @@ class VaultHomeScreen extends StatelessWidget {
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
+                    // @button Dashboard: user tap action
                     onTap: onGlobalVaultTap,
                     child: Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
                         color: isDark
+                            // @color Dashboard: UI color styling
                             ? VaultColors.darkCard
+                            // @color Dashboard: UI color styling
                             : VaultColors.softPeach,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: isDark
+                              // @color Dashboard: UI color styling
                               ? VaultColors.darkBorder
+                              // @color Dashboard: UI color styling
                               : Colors.black.withValues(alpha: 0.05),
                         ),
                       ),
@@ -2004,7 +2139,9 @@ class VaultHomeScreen extends StatelessWidget {
                                 'Global Vault',
                                 style: TextStyle(
                                   color: isDark
+                                      // @color Dashboard: UI color styling
                                       ? Colors.white70
+                                      // @color Dashboard: UI color styling
                                       : VaultColors.charcoal
                                           .withValues(alpha: 0.7),
                                   fontSize: 13,
@@ -2013,7 +2150,9 @@ class VaultHomeScreen extends StatelessWidget {
                               ),
                               Icon(Icons.arrow_forward_rounded,
                                   color: isDark
+                                      // @color Dashboard: UI color styling
                                       ? Colors.white70
+                                      // @color Dashboard: UI color styling
                                       : VaultColors.charcoal
                                           .withValues(alpha: 0.7),
                                   size: 16),
@@ -2024,6 +2163,7 @@ class VaultHomeScreen extends StatelessWidget {
                             totalCountStr,
                             style: TextStyle(
                               color:
+                                  // @color Dashboard: UI color styling
                                   isDark ? Colors.white : VaultColors.charcoal,
                               fontSize: 30,
                               fontWeight: FontWeight.bold,
@@ -2041,14 +2181,17 @@ class VaultHomeScreen extends StatelessWidget {
 
           // Upload Note Wide Button/Card
           GestureDetector(
+            // @button Dashboard: user tap action
             onTap: onUploadTap,
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
               decoration: BoxDecoration(
                 color:
+                    // @color Dashboard: UI color styling
                     isDark ? VaultColors.darkCard : VaultColors.terracottaSoft,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
+                  // @color Dashboard: UI color styling
                   color: VaultColors.terracotta.withValues(alpha: 0.3),
                   width: 1.5,
                 ),
@@ -2056,11 +2199,13 @@ class VaultHomeScreen extends StatelessWidget {
               child: Column(
                 children: [
                   const Icon(Icons.file_upload_outlined,
+                      // @color Dashboard: UI color styling
                       color: VaultColors.terracotta, size: 28),
                   const SizedBox(height: 6),
                   Text(
                     'Upload Note',
                     style: TextStyle(
+                      // @color Dashboard: UI color styling
                       color: isDark ? Colors.white : VaultColors.charcoal,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -2086,10 +2231,12 @@ class VaultHomeScreen extends StatelessWidget {
                 ),
               ),
               GestureDetector(
+                // @button Dashboard: user tap action
                 onTap: () => onCategoryTap(''),
                 child: const Text(
                   'Explore All',
                   style: TextStyle(
+                    // @color Dashboard: UI color styling
                     color: VaultColors.terracotta,
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
@@ -2116,15 +2263,18 @@ class VaultHomeScreen extends StatelessWidget {
                   height: size,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
+                    // @color Dashboard: UI color styling
                     color: Colors.white,
                     boxShadow: [
                       BoxShadow(
+                        // @color Dashboard: UI color styling
                         color: Colors.black.withValues(alpha: 0.14),
                         blurRadius: 10,
                         offset: const Offset(0, 3),
                       ),
                     ],
                     border: Border.all(
+                      // @color Dashboard: UI color styling
                       color: Colors.white.withValues(alpha: 0.85),
                       width: 1.5,
                     ),
@@ -2149,22 +2299,28 @@ class VaultHomeScreen extends StatelessWidget {
                 return MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
+                    // @button Dashboard: user tap action
                     onTap: () => onCategoryTap('Computer Science'),
                     child: Container(
                       height: isNarrowMobile ? 140 : 165,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: isDark
+                            // @color Dashboard: UI color styling
                             ? VaultColors.darkCard
+                            // @color Dashboard: UI color styling
                             : VaultColors.lightBlue,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: isDark
+                              // @color Dashboard: UI color styling
                               ? VaultColors.darkBorder
+                              // @color Dashboard: UI color styling
                               : Colors.blue.withValues(alpha: 0.18),
                         ),
                         boxShadow: [
                           BoxShadow(
+                            // @color Dashboard: UI color styling
                             color: Colors.blue.withValues(alpha: 0.08),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
@@ -2181,11 +2337,13 @@ class VaultHomeScreen extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 5),
                                 decoration: BoxDecoration(
+                                  // @color Dashboard: UI color styling
                                   color: Colors.white.withValues(alpha: 0.9),
                                   borderRadius: BorderRadius.circular(10),
                                   boxShadow: [
                                     BoxShadow(
                                       color:
+                                          // @color Dashboard: UI color styling
                                           Colors.black.withValues(alpha: 0.04),
                                       blurRadius: 4,
                                       offset: const Offset(0, 2),
@@ -2196,12 +2354,14 @@ class VaultHomeScreen extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(Icons.code_rounded,
+                                        // @color Dashboard: UI color styling
                                         size: 15, color: Colors.blueAccent),
                                     SizedBox(width: 4),
                                     Text('Algorithms & Code',
                                         style: TextStyle(
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
+                                            // @color Dashboard: UI color styling
                                             color: Colors.blueGrey)),
                                   ],
                                 ),
@@ -2210,6 +2370,7 @@ class VaultHomeScreen extends StatelessWidget {
                               buildDeptLogoBadge(
                                 assetPath: 'assets/images/cs_dept_logo.jpg',
                                 fallbackIcon: Icons.code_rounded,
+                                // @color Dashboard: UI color styling
                                 fallbackColor: Colors.blueAccent,
                                 size: logoSize,
                               ),
@@ -2220,6 +2381,7 @@ class VaultHomeScreen extends StatelessWidget {
                             'Computer Science',
                             style: TextStyle(
                               color:
+                                  // @color Dashboard: UI color styling
                                   isDark ? Colors.white : VaultColors.charcoal,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -2230,6 +2392,7 @@ class VaultHomeScreen extends StatelessWidget {
                           const Text(
                             'Algorithms, Systems & Software',
                             style: TextStyle(
+                              // @color Dashboard: UI color styling
                               color: VaultColors.mutedText,
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
@@ -2249,16 +2412,19 @@ class VaultHomeScreen extends StatelessWidget {
                 return MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
+                    // @button Dashboard: user tap action
                     onTap: () => onCategoryTap('Artificial Intelligence'),
                     child: Container(
                       height: isNarrowMobile ? 140 : 165,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
+                        // @color Dashboard: UI color styling
                         color: VaultColors.terracotta,
                         borderRadius: BorderRadius.circular(20),
                         boxShadow: [
                           BoxShadow(
                             color:
+                                // @color Dashboard: UI color styling
                                 VaultColors.terracotta.withValues(alpha: 0.35),
                             blurRadius: 14,
                             offset: const Offset(0, 5),
@@ -2275,6 +2441,7 @@ class VaultHomeScreen extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 5),
                                 decoration: BoxDecoration(
+                                  // @color Dashboard: UI color styling
                                   color: Colors.white.withValues(alpha: 0.22),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -2282,12 +2449,14 @@ class VaultHomeScreen extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(Icons.auto_awesome_rounded,
+                                        // @color Dashboard: UI color styling
                                         size: 14, color: Colors.white),
                                     SizedBox(width: 4),
                                     Text('ML & Neural Systems',
                                         style: TextStyle(
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
+                                            // @color Dashboard: UI color styling
                                             color: Colors.white)),
                                   ],
                                 ),
@@ -2296,6 +2465,7 @@ class VaultHomeScreen extends StatelessWidget {
                               buildDeptLogoBadge(
                                 assetPath: 'assets/images/ai_dept_logo.jpg',
                                 fallbackIcon: Icons.psychology_rounded,
+                                // @color Dashboard: UI color styling
                                 fallbackColor: VaultColors.terracotta,
                                 size: logoSize,
                               ),
@@ -2305,6 +2475,7 @@ class VaultHomeScreen extends StatelessWidget {
                           const Text(
                             'Artificial Intelligence',
                             style: TextStyle(
+                              // @color Dashboard: UI color styling
                               color: Colors.white,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -2315,6 +2486,7 @@ class VaultHomeScreen extends StatelessWidget {
                           Text(
                             'Deep Learning, Agents & Robotics',
                             style: TextStyle(
+                              // @color Dashboard: UI color styling
                               color: Colors.white.withValues(alpha: 0.88),
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
@@ -2334,6 +2506,7 @@ class VaultHomeScreen extends StatelessWidget {
                 return MouseRegion(
                   cursor: SystemMouseCursors.click,
                   child: GestureDetector(
+                    // @button Dashboard: user tap action
                     onTap: () => onCategoryTap('IT'),
                     child: Container(
                       height: fullWidth ? 94 : (isNarrowMobile ? 140 : 165),
@@ -2341,16 +2514,21 @@ class VaultHomeScreen extends StatelessWidget {
                           horizontal: 16, vertical: 14),
                       decoration: BoxDecoration(
                         color: isDark
+                            // @color Dashboard: UI color styling
                             ? VaultColors.darkCard
+                            // @color Dashboard: UI color styling
                             : VaultColors.softPeach,
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: isDark
+                              // @color Dashboard: UI color styling
                               ? VaultColors.darkBorder
+                              // @color Dashboard: UI color styling
                               : Colors.black.withValues(alpha: 0.06),
                         ),
                         boxShadow: [
                           BoxShadow(
+                            // @color Dashboard: UI color styling
                             color: Colors.black.withValues(alpha: 0.04),
                             blurRadius: 10,
                             offset: const Offset(0, 3),
@@ -2363,6 +2541,7 @@ class VaultHomeScreen extends StatelessWidget {
                                 buildDeptLogoBadge(
                                   assetPath: 'assets/images/it_dept_logo.jpg',
                                   fallbackIcon: Icons.cloud_sync_rounded,
+                                  // @color Dashboard: UI color styling
                                   fallbackColor: VaultColors.forestGreen,
                                   size: 54,
                                 ),
@@ -2379,7 +2558,9 @@ class VaultHomeScreen extends StatelessWidget {
                                             'IT',
                                             style: TextStyle(
                                               color: isDark
+                                                  // @color Dashboard: UI color styling
                                                   ? Colors.white
+                                                  // @color Dashboard: UI color styling
                                                   : VaultColors.charcoal,
                                               fontSize: 16,
                                               fontWeight: FontWeight.bold,
@@ -2390,6 +2571,7 @@ class VaultHomeScreen extends StatelessWidget {
                                             padding: const EdgeInsets.symmetric(
                                                 horizontal: 7, vertical: 2.5),
                                             decoration: BoxDecoration(
+                                              // @color Dashboard: UI color styling
                                               color: VaultColors.forestGreen
                                                   .withValues(alpha: 0.14),
                                               borderRadius:
@@ -2409,6 +2591,7 @@ class VaultHomeScreen extends StatelessWidget {
                                       const Text(
                                         'Information Technology',
                                         style: TextStyle(
+                                            // @color Dashboard: UI color styling
                                             color: VaultColors.mutedText,
                                             fontSize: 12),
                                       ),
@@ -2419,6 +2602,7 @@ class VaultHomeScreen extends StatelessWidget {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 6),
                                   decoration: BoxDecoration(
+                                    // @color Dashboard: UI color styling
                                     color: VaultColors.forestGreen
                                         .withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.circular(12),
@@ -2430,10 +2614,12 @@ class VaultHomeScreen extends StatelessWidget {
                                           style: TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 12,
+                                              // @color Dashboard: UI color styling
                                               color: VaultColors.forestGreen)),
                                       SizedBox(width: 4),
                                       Icon(Icons.arrow_forward_rounded,
                                           size: 14,
+                                          // @color Dashboard: UI color styling
                                           color: VaultColors.forestGreen),
                                     ],
                                   ),
@@ -2450,6 +2636,7 @@ class VaultHomeScreen extends StatelessWidget {
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 8, vertical: 5),
                                       decoration: BoxDecoration(
+                                        // @color Dashboard: UI color styling
                                         color: VaultColors.forestGreen
                                             .withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(10),
@@ -2459,6 +2646,7 @@ class VaultHomeScreen extends StatelessWidget {
                                         children: [
                                           Icon(Icons.cloud_sync_rounded,
                                               size: 15,
+                                              // @color Dashboard: UI color styling
                                               color: VaultColors.forestGreen),
                                           SizedBox(width: 4),
                                           Text('Cloud & Networks',
@@ -2466,6 +2654,7 @@ class VaultHomeScreen extends StatelessWidget {
                                                   fontSize: 9,
                                                   fontWeight: FontWeight.bold,
                                                   color:
+                                                      // @color Dashboard: UI color styling
                                                       VaultColors.forestGreen)),
                                         ],
                                       ),
@@ -2475,6 +2664,7 @@ class VaultHomeScreen extends StatelessWidget {
                                       assetPath:
                                           'assets/images/it_dept_logo.jpg',
                                       fallbackIcon: Icons.cloud_sync_rounded,
+                                      // @color Dashboard: UI color styling
                                       fallbackColor: VaultColors.forestGreen,
                                       size: logoSize,
                                     ),
@@ -2485,7 +2675,9 @@ class VaultHomeScreen extends StatelessWidget {
                                   'IT',
                                   style: TextStyle(
                                     color: isDark
+                                        // @color Dashboard: UI color styling
                                         ? Colors.white
+                                        // @color Dashboard: UI color styling
                                         : VaultColors.charcoal,
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
@@ -2495,6 +2687,7 @@ class VaultHomeScreen extends StatelessWidget {
                                 const Text(
                                   'Information Technology',
                                   style: TextStyle(
+                                      // @color Dashboard: UI color styling
                                       color: VaultColors.mutedText,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w500),
@@ -2560,10 +2753,12 @@ class VaultHomeScreen extends StatelessWidget {
                 ),
               ),
               GestureDetector(
+                // @button Dashboard: user tap action
                 onTap: () => onCategoryTap(''),
                 child: const Text(
                   'View All',
                   style: TextStyle(
+                    // @color Dashboard: UI color styling
                     color: VaultColors.terracotta,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -2578,22 +2773,27 @@ class VaultHomeScreen extends StatelessWidget {
                 child: Padding(
                     padding: EdgeInsets.all(20),
                     child: CircularProgressIndicator(
+                        // @color Dashboard: UI color styling
                         color: VaultColors.terracotta)))
           else if (resources.isEmpty)
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
+                // @color Dashboard: UI color styling
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                     color: isDark
+                        // @color Dashboard: UI color styling
                         ? VaultColors.darkBorder
+                        // @color Dashboard: UI color styling
                         : Colors.black.withValues(alpha: 0.05)),
               ),
               child: const Center(
                 child: Text(
                     'No notes published yet. Tap "Upload Note" above to share!',
                     style:
+                        // @color Dashboard: UI color styling
                         TextStyle(color: VaultColors.mutedText, fontSize: 13)),
               ),
             )
@@ -2609,14 +2809,18 @@ class VaultHomeScreen extends StatelessWidget {
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
+                  // @color Dashboard: UI color styling
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                       color: isDark
+                          // @color Dashboard: UI color styling
                           ? VaultColors.darkBorder
+                          // @color Dashboard: UI color styling
                           : Colors.black.withValues(alpha: 0.05)),
                 ),
                 child: Material(
+                  // @color Dashboard: UI color styling
                   color: Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
                   child: ListTile(
@@ -2626,11 +2830,14 @@ class VaultHomeScreen extends StatelessWidget {
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: isDark
+                            // @color Dashboard: UI color styling
                             ? VaultColors.darkCardElevated
+                            // @color Dashboard: UI color styling
                             : VaultColors.softPeach,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.picture_as_pdf_outlined,
+                          // @color Dashboard: UI color styling
                           color: VaultColors.terracotta, size: 22),
                     ),
                     title: Text(title,
@@ -2642,11 +2849,13 @@ class VaultHomeScreen extends StatelessWidget {
                       children: [
                         Text(course,
                             style: const TextStyle(
+                                // @color Dashboard: UI color styling
                                 color: VaultColors.mutedText,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500)),
                         const SizedBox(width: 8),
                         const Icon(Icons.star,
+                            // @color Dashboard: UI color styling
                             size: 12, color: VaultColors.amberOrange),
                         const SizedBox(width: 2),
                         Text(rating.toStringAsFixed(1),
@@ -2655,13 +2864,16 @@ class VaultHomeScreen extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text('$dls downloads',
                             style: const TextStyle(
+                                // @color Dashboard: UI color styling
                                 fontSize: 11, color: VaultColors.forestGreen)),
                         const SizedBox(width: 6),
                         _buildTrustBadgeChip(note['trust_badge']?.toString()),
                       ],
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded,
+                        // @color Dashboard: UI color styling
                         color: VaultColors.mutedText),
+                    // @button Dashboard: user tap action
                     onTap: () => onNoteTap(note),
                   ),
                 ),
@@ -2680,6 +2892,7 @@ class VaultHomeScreen extends StatelessWidget {
 // @api Search Feed: GET /api/resources/?search=&resource_type=&trust_badge=&ordering=
 // @nav Search Feed: Tapping "Requests" opens Note Requests; tapping a card opens Resource Details
 /// [SEARCH FEED PAGE] Browse, filter by department/type/trust badge, AI Smart Search, and Note Requests.
+// @screen Search Feed: SearchFeedScreen widget
 class SearchFeedScreen extends StatefulWidget {
   final List<dynamic> resources;
   final bool loading;
@@ -2774,6 +2987,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                   ),
                   Consumer(
                     builder: (ctx, ref, _) => OutlinedButton.icon(
+                      // @button Search Feed: user tap action
                       onPressed: () {
                         showModalBottomSheet<void>(
                           context: context,
@@ -2796,11 +3010,14 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
               // Search Bar
               Container(
                 decoration: BoxDecoration(
+                  // @color Search Feed: UI color styling
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                       color: isDark
+                          // @color Search Feed: UI color styling
                           ? VaultColors.darkBorder
+                          // @color Search Feed: UI color styling
                           : Colors.black.withValues(alpha: 0.07)),
                 ),
                 child: TextField(
@@ -2811,11 +3028,14 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                   decoration: InputDecoration(
                     hintText: 'Search by course, code, or topic...',
                     hintStyle: const TextStyle(
+                        // @color Search Feed: UI color styling
                         color: VaultColors.mutedText, fontSize: 13),
                     prefixIcon: IconButton(
                       icon: const Icon(Icons.search_rounded,
+                          // @color Search Feed: UI color styling
                           color: VaultColors.mutedText),
                       tooltip: 'Search',
+                      // @button Search Feed: user tap action
                       onPressed: () => widget.onFilterChanged(
                           _searchCtrl.text.trim(), _selectedType),
                     ),
@@ -2823,6 +3043,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         ? IconButton(
                             icon: const Icon(Icons.clear, size: 18),
                             tooltip: 'Clear',
+                            // @button Search Feed: user tap action
                             onPressed: () {
                               _searchCtrl.clear();
                               setState(() {});
@@ -2887,6 +3108,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                             style: TextStyle(fontSize: 12)),
                         selected: !widget.aiSearchMode,
                         selectedColor:
+                            // @color Search Feed: UI color styling
                             VaultColors.terracotta.withValues(alpha: 0.18),
                         onSelected: (selected) {
                           if (selected && widget.aiSearchMode) {
@@ -2900,13 +3122,16 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           Icons.auto_awesome_rounded,
                           size: 15,
                           color: widget.aiSearchMode
+                              // @color Search Feed: UI color styling
                               ? Colors.white
+                              // @color Search Feed: UI color styling
                               : VaultColors.terracotta,
                         ),
                         label: Text(
                           'AI Smart Search',
                           style: TextStyle(
                             fontSize: 12,
+                            // @color Search Feed: UI color styling
                             color: widget.aiSearchMode ? Colors.white : null,
                             fontWeight: widget.aiSearchMode
                                 ? FontWeight.bold
@@ -2914,6 +3139,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           ),
                         ),
                         selected: widget.aiSearchMode,
+                        // @color Search Feed: UI color styling
                         selectedColor: VaultColors.terracotta,
                         onSelected: (selected) {
                           if (selected != widget.aiSearchMode) {
@@ -2954,6 +3180,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
           child: widget.loading
               ? const Center(
                   child:
+                      // @color Search Feed: UI color styling
                       CircularProgressIndicator(color: VaultColors.terracotta))
               : widget.errorMessage != null && widget.resources.isEmpty
                   ? Center(
@@ -2964,6 +3191,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           children: [
                             Icon(Icons.cloud_off_rounded,
                                 size: 56,
+                                // @color Search Feed: UI color styling
                                 color: Colors.red.withValues(alpha: 0.7)),
                             const SizedBox(height: 12),
                             Text(
@@ -2975,9 +3203,12 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                             const SizedBox(height: 12),
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
+                                // @color Search Feed: UI color styling
                                 backgroundColor: VaultColors.terracotta,
+                                // @color Search Feed: UI color styling
                                 foregroundColor: Colors.white,
                               ),
+                              // @button Search Feed: user tap action
                               onPressed: () => widget.onFilterChanged(
                                   _searchCtrl.text.trim(), _selectedType),
                               icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -2994,6 +3225,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                             children: [
                               Icon(Icons.search_off_rounded,
                                   size: 60,
+                                  // @color Search Feed: UI color styling
                                   color: VaultColors.mutedText
                                       .withValues(alpha: 0.5)),
                               const SizedBox(height: 12),
@@ -3005,6 +3237,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                               const Text(
                                   'Try adjusting your search terms or category.',
                                   style: TextStyle(
+                                      // @color Search Feed: UI color styling
                                       color: VaultColors.mutedText,
                                       fontSize: 13)),
                             ],
@@ -3027,13 +3260,16 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
   Widget _buildFilterChip(String label, String value, bool isDark) {
     final isSelected = _selectedType == value;
     return GestureDetector(
+      // @button Search Feed: user tap action
       onTap: () => _applyFilter(value),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
+              // @color Search Feed: UI color styling
               ? VaultColors.terracotta
+              // @color Search Feed: UI color styling
               : (isDark ? VaultColors.darkCard : VaultColors.softPeach),
           borderRadius: BorderRadius.circular(20),
         ),
@@ -3041,7 +3277,9 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
           label,
           style: TextStyle(
             color: isSelected
+                // @color Search Feed: UI color styling
                 ? Colors.white
+                // @color Search Feed: UI color styling
                 : (isDark ? Colors.white70 : VaultColors.charcoal),
             fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
             fontSize: 13,
@@ -3067,15 +3305,19 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
+        // @color Search Feed: UI color styling
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
             color: isDark
+                // @color Search Feed: UI color styling
                 ? VaultColors.darkBorder
+                // @color Search Feed: UI color styling
                 : Colors.black.withValues(alpha: 0.06)),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
+        // @button Search Feed: user tap action
         onTap: () => widget.onNoteTap(item),
         child: Padding(
           padding: const EdgeInsets.all(14.0),
@@ -3089,10 +3331,13 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   color: isDark
+                      // @color Search Feed: UI color styling
                       ? VaultColors.darkCardElevated
+                      // @color Search Feed: UI color styling
                       : VaultColors.softPeach,
                   borderRadius: BorderRadius.circular(12),
                   border:
+                      // @color Search Feed: UI color styling
                       Border.all(color: Colors.black.withValues(alpha: 0.05)),
                 ),
                 child: Column(
@@ -3101,24 +3346,29 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                     Container(
                         height: 4,
                         width: 28,
+                        // @color Search Feed: UI color styling
                         color: VaultColors.terracotta.withValues(alpha: 0.6)),
                     const SizedBox(height: 4),
                     Container(
                         height: 2,
                         width: 40,
+                        // @color Search Feed: UI color styling
                         color: VaultColors.mutedText.withValues(alpha: 0.4)),
                     const SizedBox(height: 3),
                     Container(
                         height: 2,
                         width: 34,
+                        // @color Search Feed: UI color styling
                         color: VaultColors.mutedText.withValues(alpha: 0.4)),
                     const SizedBox(height: 3),
                     Container(
                         height: 2,
                         width: 38,
+                        // @color Search Feed: UI color styling
                         color: VaultColors.mutedText.withValues(alpha: 0.4)),
                     const Spacer(),
                     const Icon(Icons.picture_as_pdf,
+                        // @color Search Feed: UI color styling
                         size: 14, color: VaultColors.terracotta),
                   ],
                 ),
@@ -3143,6 +3393,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           ),
                         ),
                         const Icon(Icons.more_vert,
+                            // @color Search Feed: UI color styling
                             size: 18, color: VaultColors.mutedText),
                       ],
                     ),
@@ -3152,6 +3403,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         Text(
                           courseCode,
                           style: const TextStyle(
+                              // @color Search Feed: UI color styling
                               color: VaultColors.mutedText,
                               fontSize: 13,
                               fontWeight: FontWeight.w600),
@@ -3159,12 +3411,14 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         const SizedBox(width: 6),
                         const Text('•',
                             style: TextStyle(
+                                // @color Search Feed: UI color styling
                                 color: VaultColors.mutedText, fontSize: 12)),
                         const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             'by @$uploaderName',
                             style: const TextStyle(
+                                // @color Search Feed: UI color styling
                                 color: VaultColors.mutedText,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500),
@@ -3177,6 +3431,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                     Row(
                       children: [
                         const Icon(Icons.star,
+                            // @color Search Feed: UI color styling
                             size: 14, color: VaultColors.amberOrange),
                         const SizedBox(width: 4),
                         Text(
@@ -3186,12 +3441,14 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         ),
                         const SizedBox(width: 12),
                         const Icon(Icons.arrow_downward_rounded,
+                            // @color Search Feed: UI color styling
                             size: 14, color: VaultColors.forestGreen),
                         const SizedBox(width: 3),
                         Text(
                           '$downloadCount Downloads',
                           style: const TextStyle(
                               fontSize: 12,
+                              // @color Search Feed: UI color styling
                               color: VaultColors.forestGreen,
                               fontWeight: FontWeight.w600),
                         ),
@@ -3206,6 +3463,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                             horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color:
+                              // @color Search Feed: UI color styling
                               VaultColors.forestGreen.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                         ),
@@ -3213,6 +3471,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             const Icon(Icons.auto_awesome_rounded,
+                                // @color Search Feed: UI color styling
                                 size: 12, color: VaultColors.forestGreen),
                             const SizedBox(width: 4),
                             Flexible(
@@ -3220,6 +3479,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                                 aiReason,
                                 style: const TextStyle(
                                   fontSize: 11,
+                                  // @color Search Feed: UI color styling
                                   color: VaultColors.forestGreen,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -3238,6 +3498,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                         const Text(
                           'Tap to open details',
                           style: TextStyle(
+                              // @color Search Feed: UI color styling
                               color: VaultColors.mutedText,
                               fontSize: 11,
                               fontWeight: FontWeight.w500),
@@ -3247,6 +3508,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                               horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color:
+                                // @color Search Feed: UI color styling
                                 VaultColors.terracotta.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -3254,11 +3516,13 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(Icons.visibility_outlined,
+                                  // @color Search Feed: UI color styling
                                   size: 13, color: VaultColors.terracotta),
                               SizedBox(width: 4),
                               Text(
                                 'View',
                                 style: TextStyle(
+                                  // @color Search Feed: UI color styling
                                   color: VaultColors.terracotta,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
@@ -3286,6 +3550,7 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
 // @screen Admin Panel: Student study tasks, downloaded notes, and Admin Hub moderation/reports.
 // @nav Admin Panel: Admins can open Admin AI Panel, Weak-Topic Report, and moderation actions
 /// [WORKSPACE / ADMIN HUB PAGE] Student study tasks, downloaded notes, and Admin Hub moderation/reports.
+// @screen StudentWorkspaceScreen: StudentWorkspaceScreen widget
 class StudentWorkspaceScreen extends ConsumerStatefulWidget {
   final List<dynamic> resources;
   final int savedCount;
@@ -3391,6 +3656,7 @@ class _StudentWorkspaceScreenState
         SnackBar(
           content: Text(
               'Task "$completedTitle" completed and moved to Tasks History!'),
+          // @color StudentWorkspaceScreen: UI color styling
           backgroundColor: VaultColors.forestGreen,
           duration: const Duration(seconds: 2),
         ),
@@ -3426,6 +3692,7 @@ class _StudentWorkspaceScreenState
     if (allNotes.isEmpty) {
       try {
         final dio = ref.read(dioProvider);
+        // @api StudentWorkspaceScreen: backend API request
         final res = await dio.get<dynamic>('resources/');
         if (res.statusCode == 200 && res.data != null) {
           List<dynamic> fetched = [];
@@ -3491,6 +3758,7 @@ class _StudentWorkspaceScreenState
     setState(() => _loadingAdmins = true);
     try {
       final dio = ref.read(dioProvider);
+      // @api StudentWorkspaceScreen: backend API request
       final res = await dio.get<dynamic>('auth/pending-admins/');
       if (res.statusCode == 200 && res.data != null) {
         final data = res.data is Map
@@ -3511,8 +3779,10 @@ class _StudentWorkspaceScreenState
       final dio = ref.read(dioProvider);
       dynamic res;
       try {
+        // @api StudentWorkspaceScreen: backend API request
         res = await dio.get<dynamic>('admin/reports/');
       } catch (_) {
+        // @api StudentWorkspaceScreen: backend API request
         res = await dio.get<dynamic>('reports/');
       }
       if (res != null && res.statusCode == 200 && res.data != null) {
@@ -3531,6 +3801,7 @@ class _StudentWorkspaceScreenState
   Future<void> _handleApproveAdmin(int adminId, String action) async {
     try {
       final dio = ref.read(dioProvider);
+      // @api StudentWorkspaceScreen: backend API request
       final res = await dio.post<dynamic>('auth/approve-admin/$adminId/',
           data: {'action': action});
       if (res.statusCode == 200) {
@@ -3555,18 +3826,21 @@ class _StudentWorkspaceScreenState
   Future<void> _handleDismissReport(int reportId) async {
     try {
       final dio = ref.read(dioProvider);
+      // @api StudentWorkspaceScreen: backend API request
       await dio.post<dynamic>('reports/$reportId/dismiss/');
       widget.onRefresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
               content: Text('Report dismissed.'),
+              // @color StudentWorkspaceScreen: UI color styling
               backgroundColor: VaultColors.mutedText),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
+          // @color StudentWorkspaceScreen: UI color styling
           SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
@@ -3576,6 +3850,7 @@ class _StudentWorkspaceScreenState
   Future<void> _handleAskOwnerToFix(int reportId) async {
     try {
       final dio = ref.read(dioProvider);
+      // @api StudentWorkspaceScreen: backend API request
       await dio.post<dynamic>('reports/$reportId/ask-owner-to-fix/', data: {
         'admin_notes':
             'Please review and fix the reported issue on this resource.',
@@ -3585,6 +3860,7 @@ class _StudentWorkspaceScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Report marked as reviewed with owner fix note.'),
+            // @color StudentWorkspaceScreen: UI color styling
             backgroundColor: VaultColors.terracotta,
           ),
         );
@@ -3592,6 +3868,7 @@ class _StudentWorkspaceScreenState
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
+          // @color StudentWorkspaceScreen: UI color styling
           SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
@@ -3602,14 +3879,17 @@ class _StudentWorkspaceScreenState
       int reportId, int? resourceId) async {
     try {
       final dio = ref.read(dioProvider);
+      // @api StudentWorkspaceScreen: backend API request
       await dio.post<dynamic>('reports/$reportId/resolve/');
       if (resourceId != null) {
+        // @api StudentWorkspaceScreen: backend API request
         await dio.delete<dynamic>('resources/$resourceId/');
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
               content: Text('Report resolved and resource removed.'),
+              // @color StudentWorkspaceScreen: UI color styling
               backgroundColor: Colors.red),
         );
       }
@@ -3618,6 +3898,7 @@ class _StudentWorkspaceScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text('Error removing resource: $e'),
+              // @color StudentWorkspaceScreen: UI color styling
               backgroundColor: Colors.red),
         );
       }
@@ -3630,8 +3911,10 @@ class _StudentWorkspaceScreenState
     try {
       final dio = ref.read(dioProvider);
       try {
+        // @api StudentWorkspaceScreen: backend API request
         await dio.post<dynamic>('admin/reports/$reportId/resolve/');
       } catch (_) {
+        // @api StudentWorkspaceScreen: backend API request
         await dio.post<dynamic>('reports/$reportId/resolve/');
       }
       if (mounted) {
@@ -3699,12 +3982,14 @@ class _StudentWorkspaceScreenState
                   Text(
                     'Personal Study Stats',
                     style:
+                        // @color StudentWorkspaceScreen: UI color styling
                         TextStyle(color: VaultColors.mutedText, fontSize: 13),
                   ),
                 ],
               ),
               IconButton(
                 icon: const Icon(Icons.notifications_none_rounded, size: 24),
+                // @button StudentWorkspaceScreen: user tap action
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
@@ -3720,11 +4005,14 @@ class _StudentWorkspaceScreenState
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
+              // @color StudentWorkspaceScreen: UI color styling
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
                   color: isDark
+                      // @color StudentWorkspaceScreen: UI color styling
                       ? VaultColors.darkBorder
+                      // @color StudentWorkspaceScreen: UI color styling
                       : Colors.black.withValues(alpha: 0.06)),
             ),
             child: Row(
@@ -3740,6 +4028,7 @@ class _StudentWorkspaceScreenState
                     ),
                     child: const Center(
                       child: Icon(Icons.bar_chart_rounded,
+                          // @color StudentWorkspaceScreen: UI color styling
                           size: 28, color: VaultColors.terracotta),
                     ),
                   ),
@@ -3780,6 +4069,7 @@ class _StudentWorkspaceScreenState
               const Row(
                 children: [
                   Icon(Icons.download_done_rounded,
+                      // @color StudentWorkspaceScreen: UI color styling
                       color: VaultColors.forestGreen, size: 20),
                   SizedBox(width: 8),
                   Text(
@@ -3796,6 +4086,7 @@ class _StudentWorkspaceScreenState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                   decoration: BoxDecoration(
+                    // @color StudentWorkspaceScreen: UI color styling
                     color: VaultColors.forestGreen.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -3804,6 +4095,7 @@ class _StudentWorkspaceScreenState
                     style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
+                        // @color StudentWorkspaceScreen: UI color styling
                         color: VaultColors.forestGreen),
                   ),
                 ),
@@ -3815,17 +4107,21 @@ class _StudentWorkspaceScreenState
             Container(
               padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
               decoration: BoxDecoration(
+                // @color StudentWorkspaceScreen: UI color styling
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                     color: isDark
+                        // @color StudentWorkspaceScreen: UI color styling
                         ? VaultColors.darkBorder
+                        // @color StudentWorkspaceScreen: UI color styling
                         : Colors.black.withValues(alpha: 0.06)),
               ),
               child: Column(
                 children: [
                   Icon(Icons.file_download_outlined,
                       size: 38,
+                      // @color StudentWorkspaceScreen: UI color styling
                       color: VaultColors.mutedText.withValues(alpha: 0.7)),
                   const SizedBox(height: 8),
                   const Text(
@@ -3837,12 +4133,15 @@ class _StudentWorkspaceScreenState
                     'Lecture notes, past papers, and study guides you download from the vault will appear here for quick offline access.',
                     textAlign: TextAlign.center,
                     style:
+                        // @color StudentWorkspaceScreen: UI color styling
                         TextStyle(color: VaultColors.mutedText, fontSize: 13),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
+                      // @color StudentWorkspaceScreen: UI color styling
                       foregroundColor: VaultColors.terracotta,
+                      // @color StudentWorkspaceScreen: UI color styling
                       side: const BorderSide(color: VaultColors.terracotta),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14)),
@@ -3852,6 +4151,7 @@ class _StudentWorkspaceScreenState
                     icon: const Icon(Icons.search_rounded, size: 16),
                     label: const Text('Browse Notes in Vault',
                         style: TextStyle(fontWeight: FontWeight.bold)),
+                    // @button StudentWorkspaceScreen: user tap action
                     onPressed: () => widget.onBrowseVault != null
                         ? widget.onBrowseVault!()
                         : widget.onFilterByCourse?.call(''),
@@ -3870,6 +4170,7 @@ class _StudentWorkspaceScreenState
               const Row(
                 children: [
                   Icon(Icons.checklist_rounded,
+                      // @color StudentWorkspaceScreen: UI color styling
                       color: VaultColors.terracotta, size: 20),
                   SizedBox(width: 8),
                   Text(
@@ -3883,13 +4184,16 @@ class _StudentWorkspaceScreenState
               ),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
+                  // @color StudentWorkspaceScreen: UI color styling
                   backgroundColor: VaultColors.terracotta,
+                  // @color StudentWorkspaceScreen: UI color styling
                   foregroundColor: Colors.white,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14)),
                 ),
+                // @button StudentWorkspaceScreen: user tap action
                 onPressed: () => _showCreateTaskDialog(context, isDark),
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('New Task',
@@ -3904,16 +4208,20 @@ class _StudentWorkspaceScreenState
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
+                // @color StudentWorkspaceScreen: UI color styling
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                     color: isDark
+                        // @color StudentWorkspaceScreen: UI color styling
                         ? VaultColors.darkBorder
+                        // @color StudentWorkspaceScreen: UI color styling
                         : Colors.black.withValues(alpha: 0.06)),
               ),
               child: Row(
                 children: [
                   Icon(Icons.assignment_outlined,
+                      // @color StudentWorkspaceScreen: UI color styling
                       color: VaultColors.mutedText.withValues(alpha: 0.6),
                       size: 28),
                   const SizedBox(width: 12),
@@ -3921,6 +4229,7 @@ class _StudentWorkspaceScreenState
                     child: Text(
                       'No active study tasks. Tap "+ New Task" to plan your next study session!',
                       style:
+                          // @color StudentWorkspaceScreen: UI color styling
                           TextStyle(color: VaultColors.mutedText, fontSize: 13),
                     ),
                   ),
@@ -3934,6 +4243,7 @@ class _StudentWorkspaceScreenState
           Row(
             children: [
               const Icon(Icons.history_rounded,
+                  // @color StudentWorkspaceScreen: UI color styling
                   color: VaultColors.forestGreen, size: 20),
               const SizedBox(width: 8),
               const Text(
@@ -3947,12 +4257,14 @@ class _StudentWorkspaceScreenState
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
+                  // @color StudentWorkspaceScreen: UI color styling
                   color: VaultColors.forestGreen.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   '${completedTasks.length}',
                   style: const TextStyle(
+                      // @color StudentWorkspaceScreen: UI color styling
                       color: VaultColors.forestGreen,
                       fontSize: 11,
                       fontWeight: FontWeight.bold),
@@ -3966,14 +4278,18 @@ class _StudentWorkspaceScreenState
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
+                // @color StudentWorkspaceScreen: UI color styling
                 color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                     color: isDark
+                        // @color StudentWorkspaceScreen: UI color styling
                         ? VaultColors.darkBorder
+                        // @color StudentWorkspaceScreen: UI color styling
                         : Colors.black.withValues(alpha: 0.06)),
               ),
               child: const Text('Completed study tasks will appear here.',
+                  // @color StudentWorkspaceScreen: UI color styling
                   style: TextStyle(color: VaultColors.mutedText, fontSize: 13)),
             )
           else
@@ -3985,6 +4301,7 @@ class _StudentWorkspaceScreenState
             Row(
               children: [
                 const Icon(Icons.security_rounded,
+                    // @color StudentWorkspaceScreen: UI color styling
                     color: VaultColors.terracotta, size: 20),
                 const SizedBox(width: 8),
                 const Text(
@@ -3998,6 +4315,7 @@ class _StudentWorkspaceScreenState
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded, size: 20),
                   tooltip: 'Refresh Admin Hub',
+                  // @button StudentWorkspaceScreen: user tap action
                   onPressed: () {
                     _fetchPendingAdmins();
                     _fetchReports();
@@ -4015,10 +4333,12 @@ class _StudentWorkspaceScreenState
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
+                  // @color StudentWorkspaceScreen: UI color styling
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Text('No pending admin requests at this time.',
+                    // @color StudentWorkspaceScreen: UI color styling
                     style: TextStyle(color: VaultColors.mutedText)),
               )
             else
@@ -4037,11 +4357,14 @@ class _StudentWorkspaceScreenState
 
                   return Card(
                     color:
+                        // @color StudentWorkspaceScreen: UI color styling
                         isDark ? VaultColors.darkCard : VaultColors.creamCard,
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
                       leading: const CircleAvatar(
+                        // @color StudentWorkspaceScreen: UI color styling
                         backgroundColor: VaultColors.terracotta,
+                        // @color StudentWorkspaceScreen: UI color styling
                         foregroundColor: Colors.white,
                         child: Icon(Icons.person_add, size: 20),
                       ),
@@ -4054,8 +4377,11 @@ class _StudentWorkspaceScreenState
                         children: [
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
+                                // @color StudentWorkspaceScreen: UI color styling
                                 backgroundColor: VaultColors.forestGreen,
+                                // @color StudentWorkspaceScreen: UI color styling
                                 foregroundColor: Colors.white),
+                            // @button StudentWorkspaceScreen: user tap action
                             onPressed: () =>
                                 _handleApproveAdmin(admId, 'approve'),
                             child: const Text('Approve'),
@@ -4063,7 +4389,9 @@ class _StudentWorkspaceScreenState
                           const SizedBox(width: 6),
                           OutlinedButton(
                             style: OutlinedButton.styleFrom(
+                                // @color StudentWorkspaceScreen: UI color styling
                                 foregroundColor: Colors.red),
+                            // @button StudentWorkspaceScreen: user tap action
                             onPressed: () =>
                                 _handleApproveAdmin(admId, 'reject'),
                             child: const Text('Reject'),
@@ -4080,6 +4408,7 @@ class _StudentWorkspaceScreenState
             const Row(
               children: [
                 Icon(Icons.flag_rounded,
+                    // @color StudentWorkspaceScreen: UI color styling
                     color: VaultColors.terracotta, size: 20),
                 SizedBox(width: 8),
                 Text(
@@ -4101,10 +4430,12 @@ class _StudentWorkspaceScreenState
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
+                  // @color StudentWorkspaceScreen: UI color styling
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Text('No active resource flags or reports.',
+                    // @color StudentWorkspaceScreen: UI color styling
                     style: TextStyle(color: VaultColors.mutedText)),
               )
             else
@@ -4121,6 +4452,7 @@ class _StudentWorkspaceScreenState
 
                   return Card(
                     color:
+                        // @color StudentWorkspaceScreen: UI color styling
                         isDark ? VaultColors.darkCard : VaultColors.creamCard,
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
@@ -4129,7 +4461,9 @@ class _StudentWorkspaceScreenState
                             ? Icons.check_circle_outline
                             : Icons.report_problem_outlined,
                         color: isResolved
+                            // @color StudentWorkspaceScreen: UI color styling
                             ? VaultColors.forestGreen
+                            // @color StudentWorkspaceScreen: UI color styling
                             : Colors.orange,
                         size: 24,
                       ),
@@ -4152,8 +4486,10 @@ class _StudentWorkspaceScreenState
                                     : 'Resolved',
                                 style: const TextStyle(
                                     fontSize: 10,
+                                    // @color StudentWorkspaceScreen: UI color styling
                                     color: VaultColors.forestGreen),
                               ),
+                              // @color StudentWorkspaceScreen: UI color styling
                               backgroundColor: VaultColors.softPeach,
                             )
                           : PopupMenuButton<String>(
@@ -4183,6 +4519,7 @@ class _StudentWorkspaceScreenState
                                 PopupMenuItem(
                                     value: 'remove',
                                     child: Text('Remove resource',
+                                        // @color StudentWorkspaceScreen: UI color styling
                                         style: TextStyle(color: Colors.red))),
                               ],
                             ),
@@ -4214,11 +4551,14 @@ class _StudentWorkspaceScreenState
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
+        // @color StudentWorkspaceScreen: UI color styling
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
             color: isDark
+                // @color StudentWorkspaceScreen: UI color styling
                 ? VaultColors.darkBorder
+                // @color StudentWorkspaceScreen: UI color styling
                 : Colors.black.withValues(alpha: 0.06)),
       ),
       child: Row(
@@ -4226,12 +4566,14 @@ class _StudentWorkspaceScreenState
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             decoration: BoxDecoration(
+              // @color StudentWorkspaceScreen: UI color styling
               color: VaultColors.terracotta.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               ext,
               style: const TextStyle(
+                  // @color StudentWorkspaceScreen: UI color styling
                   color: VaultColors.terracotta,
                   fontWeight: FontWeight.bold,
                   fontSize: 11),
@@ -4253,6 +4595,7 @@ class _StudentWorkspaceScreenState
                 Text(
                   '$courseCode • $type',
                   style: const TextStyle(
+                      // @color StudentWorkspaceScreen: UI color styling
                       color: VaultColors.mutedText,
                       fontSize: 12,
                       fontWeight: FontWeight.w500),
@@ -4263,7 +4606,9 @@ class _StudentWorkspaceScreenState
           const SizedBox(width: 8),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
+              // @color StudentWorkspaceScreen: UI color styling
               backgroundColor: VaultColors.forestGreen,
+              // @color StudentWorkspaceScreen: UI color styling
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               shape: RoundedRectangleBorder(
@@ -4272,6 +4617,7 @@ class _StudentWorkspaceScreenState
             icon: const Icon(Icons.visibility_outlined, size: 14),
             label: const Text('Open',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            // @button StudentWorkspaceScreen: user tap action
             onPressed: () => widget.onNoteTap(note),
           ),
         ],
@@ -4286,6 +4632,7 @@ class _StudentWorkspaceScreenState
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
         const SizedBox(height: 2),
         Text(label,
+            // @color StudentWorkspaceScreen: UI color styling
             style: const TextStyle(fontSize: 11, color: VaultColors.mutedText)),
       ],
     );
@@ -4305,6 +4652,7 @@ class _StudentWorkspaceScreenState
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Row(
             children: [
+              // @color StudentWorkspaceScreen: UI color styling
               Icon(Icons.auto_awesome, color: VaultColors.terracotta),
               SizedBox(width: 8),
               Expanded(child: Text('AI Task Helper')),
@@ -4329,12 +4677,14 @@ class _StudentWorkspaceScreenState
                   const SizedBox(height: 12),
                   if (loading)
                     const LinearProgressIndicator(
+                        // @color StudentWorkspaceScreen: UI color styling
                         color: VaultColors.terracotta),
                   if (aiReply != null) ...[
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
+                        // @color StudentWorkspaceScreen: UI color styling
                         color: VaultColors.terracotta.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -4348,12 +4698,16 @@ class _StudentWorkspaceScreenState
           ),
           actions: [
             TextButton(
+                // @button StudentWorkspaceScreen: user tap action
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Close')),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
+                  // @color StudentWorkspaceScreen: UI color styling
                   backgroundColor: VaultColors.terracotta,
+                  // @color StudentWorkspaceScreen: UI color styling
                   foregroundColor: Colors.white),
+              // @button StudentWorkspaceScreen: user tap action
               onPressed: loading
                   ? null
                   : () async {
@@ -4403,13 +4757,17 @@ class _StudentWorkspaceScreenState
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
+        // @color StudentWorkspaceScreen: UI color styling
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isCompleted
+              // @color StudentWorkspaceScreen: UI color styling
               ? VaultColors.forestGreen.withValues(alpha: 0.35)
               : (isDark
+                  // @color StudentWorkspaceScreen: UI color styling
                   ? VaultColors.darkBorder
+                  // @color StudentWorkspaceScreen: UI color styling
                   : Colors.black.withValues(alpha: 0.06)),
         ),
       ),
@@ -4444,6 +4802,7 @@ class _StudentWorkspaceScreenState
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 2),
                             decoration: BoxDecoration(
+                              // @color StudentWorkspaceScreen: UI color styling
                               color: VaultColors.forestGreen
                                   .withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
@@ -4451,6 +4810,7 @@ class _StudentWorkspaceScreenState
                             child: const Text(
                               'Done',
                               style: TextStyle(
+                                // @color StudentWorkspaceScreen: UI color styling
                                 color: VaultColors.forestGreen,
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -4468,6 +4828,7 @@ class _StudentWorkspaceScreenState
                           ? '$code • $noteTitle'
                           : (code.isNotEmpty ? code : noteTitle),
                       style: const TextStyle(
+                          // @color StudentWorkspaceScreen: UI color styling
                           color: VaultColors.mutedText, fontSize: 13),
                     ),
                   ],
@@ -4475,6 +4836,7 @@ class _StudentWorkspaceScreenState
               ),
               PopupMenuButton<String>(
                 icon: const Icon(Icons.more_vert,
+                    // @color StudentWorkspaceScreen: UI color styling
                     size: 20, color: VaultColors.mutedText),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
@@ -4493,11 +4855,13 @@ class _StudentWorkspaceScreenState
                     child: Row(
                       children: [
                         Icon(Icons.auto_awesome,
+                            // @color StudentWorkspaceScreen: UI color styling
                             color: VaultColors.terracotta, size: 18),
                         SizedBox(width: 10),
                         Text('Ask AI for Help',
                             style: TextStyle(
                                 fontWeight: FontWeight.w600,
+                                // @color StudentWorkspaceScreen: UI color styling
                                 color: VaultColors.terracotta)),
                       ],
                     ),
@@ -4508,6 +4872,7 @@ class _StudentWorkspaceScreenState
                       child: Row(
                         children: [
                           Icon(Icons.check_circle_outline,
+                              // @color StudentWorkspaceScreen: UI color styling
                               color: VaultColors.forestGreen, size: 18),
                           SizedBox(width: 10),
                           Text('Task Completed',
@@ -4519,9 +4884,11 @@ class _StudentWorkspaceScreenState
                     value: 'delete',
                     child: Row(
                       children: [
+                        // @color StudentWorkspaceScreen: UI color styling
                         Icon(Icons.delete_outline, color: Colors.red, size: 18),
                         SizedBox(width: 10),
                         Text('Delete Task',
+                            // @color StudentWorkspaceScreen: UI color styling
                             style: TextStyle(color: Colors.red)),
                       ],
                     ),
@@ -4538,7 +4905,9 @@ class _StudentWorkspaceScreenState
               Checkbox(
                 value: isCompleted ? true : isWorking,
                 activeColor: isCompleted
+                    // @color StudentWorkspaceScreen: UI color styling
                     ? VaultColors.forestGreen
+                    // @color StudentWorkspaceScreen: UI color styling
                     : VaultColors.terracotta,
                 onChanged:
                     isCompleted ? null : (val) => _toggleTaskWorking(id, val),
@@ -4549,7 +4918,9 @@ class _StudentWorkspaceScreenState
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: isCompleted
+                      // @color StudentWorkspaceScreen: UI color styling
                       ? VaultColors.forestGreen
+                      // @color StudentWorkspaceScreen: UI color styling
                       : (isWorking ? VaultColors.terracotta : null),
                 ),
               ),
@@ -4560,12 +4931,17 @@ class _StudentWorkspaceScreenState
                   child: LinearProgressIndicator(
                     value: isCompleted ? 1.0 : (isWorking ? 1.0 : 0.0),
                     color: isCompleted
+                        // @color StudentWorkspaceScreen: UI color styling
                         ? VaultColors.forestGreen
                         : (isWorking
+                            // @color StudentWorkspaceScreen: UI color styling
                             ? VaultColors.terracotta
+                            // @color StudentWorkspaceScreen: UI color styling
                             : Colors.transparent),
                     backgroundColor: isDark
+                        // @color StudentWorkspaceScreen: UI color styling
                         ? Colors.white12
+                        // @color StudentWorkspaceScreen: UI color styling
                         : Colors.black.withValues(alpha: 0.08),
                     minHeight: 7,
                   ),
@@ -4574,13 +4950,16 @@ class _StudentWorkspaceScreenState
               const SizedBox(width: 12),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
+                  // @color StudentWorkspaceScreen: UI color styling
                   backgroundColor: VaultColors.forestGreen,
+                  // @color StudentWorkspaceScreen: UI color styling
                   foregroundColor: Colors.white,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16)),
                 ),
+                // @button StudentWorkspaceScreen: user tap action
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
@@ -4632,18 +5011,21 @@ class DonutProgressPainter extends CustomPainter {
     final radius = (size.width - strokeWidth) / 2;
 
     final bgPaint = Paint()
+      // @color StudentWorkspaceScreen: UI color styling
       ..color = Colors.grey.withValues(alpha: 0.15)
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
     canvas.drawCircle(center, radius, bgPaint);
 
     final terraPaint = Paint()
+      // @color StudentWorkspaceScreen: UI color styling
       ..color = VaultColors.terracotta
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = strokeWidth;
 
     final greenPaint = Paint()
+      // @color StudentWorkspaceScreen: UI color styling
       ..color = VaultColors.forestGreen
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
@@ -4676,6 +5058,7 @@ class DonutProgressPainter extends CustomPainter {
 // @screen Settings: User profile, department/semester, dark mode, My Points & Leaderboard, and Sign Out.
 // @api Settings: GET /api/points/me/, GET /api/points/leaderboard/?department=
 /// [SETTINGS PAGE] User profile, department/semester, dark mode, My Points & Leaderboard, and Sign Out.
+// @screen Settings: MySettingsScreen widget
 class MySettingsScreen extends ConsumerStatefulWidget {
   final VoidCallback onProfileUpdated;
 
@@ -4799,6 +5182,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
               IconButton(
                 icon: const Icon(Icons.settings_outlined, size: 24),
                 tooltip: 'System Info & Diagnostics',
+                // @button Settings: user tap action
                 onPressed: () {
                   showDialog<void>(
                     context: context,
@@ -4814,10 +5198,12 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                           const SizedBox(height: 10),
                           Text('Base API: ${getApiBaseUrl()}',
                               style: const TextStyle(
+                                  // @color Settings: UI color styling
                                   fontSize: 12, color: VaultColors.mutedText)),
                           const SizedBox(height: 6),
                           Text('Account: ${user.email}',
                               style: const TextStyle(
+                                  // @color Settings: UI color styling
                                   fontSize: 12, color: VaultColors.mutedText)),
                           const SizedBox(height: 6),
                           Text(
@@ -4825,7 +5211,9 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                             style: TextStyle(
                               fontSize: 12,
                               color: user.isApproved
+                                  // @color Settings: UI color styling
                                   ? VaultColors.forestGreen
+                                  // @color Settings: UI color styling
                                   : VaultColors.terracotta,
                               fontWeight: FontWeight.bold,
                             ),
@@ -4834,6 +5222,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                       ),
                       actions: [
                         TextButton(
+                          // @button Settings: user tap action
                           onPressed: () => Navigator.pop(ctx),
                           child: const Text('Close'),
                         ),
@@ -4852,6 +5241,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                 CircleAvatar(
                   radius: 38,
                   backgroundColor:
+                      // @color Settings: UI color styling
                       VaultColors.terracotta.withValues(alpha: 0.15),
                   child: Text(
                     user.firstName.isNotEmpty
@@ -4860,6 +5250,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                     style: const TextStyle(
                         fontSize: 32,
                         fontWeight: FontWeight.bold,
+                        // @color Settings: UI color styling
                         color: VaultColors.terracotta),
                   ),
                 ),
@@ -4875,7 +5266,9 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
                     color: user.isAdmin
+                        // @color Settings: UI color styling
                         ? VaultColors.forestGreen.withValues(alpha: 0.15)
+                        // @color Settings: UI color styling
                         : VaultColors.terracotta.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -4885,7 +5278,9 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: user.isAdmin
+                          // @color Settings: UI color styling
                           ? VaultColors.forestGreen
+                          // @color Settings: UI color styling
                           : VaultColors.terracotta,
                     ),
                   ),
@@ -4899,11 +5294,14 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
+              // @color Settings: UI color styling
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
                   color: isDark
+                      // @color Settings: UI color styling
                       ? VaultColors.darkBorder
+                      // @color Settings: UI color styling
                       : Colors.black.withValues(alpha: 0.06)),
             ),
             child: Column(
@@ -4968,11 +5366,14 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
+              // @color Settings: UI color styling
               color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
               borderRadius: BorderRadius.circular(22),
               border: Border.all(
                   color: isDark
+                      // @color Settings: UI color styling
                       ? VaultColors.darkBorder
+                      // @color Settings: UI color styling
                       : Colors.black.withValues(alpha: 0.06)),
             ),
             child: Column(
@@ -5103,18 +5504,22 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
           // Full-width Deep Forest Green "Save Changes" Button
           ElevatedButton(
             style: ElevatedButton.styleFrom(
+              // @color Settings: UI color styling
               backgroundColor: VaultColors.forestGreen,
+              // @color Settings: UI color styling
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16)),
             ),
+            // @button Settings: user tap action
             onPressed: _saving ? null : _handleSaveProfile,
             child: _saving
                 ? const SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
+                        // @color Settings: UI color styling
                         color: Colors.white, strokeWidth: 2))
                 : const Text('Save Changes',
                     style:
@@ -5131,7 +5536,9 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
           // Logout Button
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
+              // @color Settings: UI color styling
               foregroundColor: Colors.red,
+              // @color Settings: UI color styling
               side: const BorderSide(color: Colors.red),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(
@@ -5140,6 +5547,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
             icon: const Icon(Icons.logout, size: 18),
             label: const Text('Sign Out from Vault',
                 style: TextStyle(fontWeight: FontWeight.bold)),
+            // @button Settings: user tap action
             onPressed: () => ref.read(userProvider.notifier).logout(),
           ),
         ],
@@ -5155,6 +5563,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
   }) {
     return Row(
       children: [
+        // @color Settings: UI color styling
         Icon(icon, size: 20, color: VaultColors.mutedText),
         const SizedBox(width: 12),
         Expanded(
@@ -5163,7 +5572,9 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
                     fontSize: 14, fontWeight: FontWeight.w500))),
         Switch(
           value: value,
+          // @color Settings: UI color styling
           activeTrackColor: VaultColors.forestGreen.withValues(alpha: 0.5),
+          // @color Settings: UI color styling
           activeThumbColor: VaultColors.forestGreen,
           onChanged: onChanged,
         ),
@@ -5175,6 +5586,7 @@ class _MySettingsScreenState extends ConsumerState<MySettingsScreen> {
 // ============================================================================
 // 02 / DOC INSPECTOR (Detail View Modal)
 // ============================================================================
+// @screen DocInspectorModal: DocInspectorModal widget
 class DocInspectorModal extends ConsumerStatefulWidget {
   final Map<String, dynamic> resource;
   final bool isBookmarked;
@@ -5204,21 +5616,25 @@ Widget _buildTrustBadgeChip(String? badge) {
   final String label;
   switch (b) {
     case 'verified':
+      // @color DocInspectorModal: UI color styling
       color = VaultColors.forestGreen;
       icon = Icons.verified_rounded;
       label = 'Verified by Admin';
       break;
     case 'trusted':
+      // @color DocInspectorModal: UI color styling
       color = Colors.blue;
       icon = Icons.thumb_up_alt_rounded;
       label = 'Trusted';
       break;
     case 'disputed':
+      // @color DocInspectorModal: UI color styling
       color = Colors.deepOrange;
       icon = Icons.warning_amber_rounded;
       label = 'Disputed';
       break;
     default:
+      // @color DocInspectorModal: UI color styling
       color = VaultColors.mutedText;
       icon = Icons.help_outline_rounded;
       label = 'Unverified';
@@ -5256,6 +5672,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           if (loading && error == null && versions.isEmpty) {
+            // @api DocInspectorModal: backend API request
             dio.get<dynamic>('resources/$resId/versions/').then((res) {
               final list =
                   res.data is List ? res.data as List : const <dynamic>[];
@@ -5277,6 +5694,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
           return AlertDialog(
             title: const Row(
               children: [
+                // @color DocInspectorModal: UI color styling
                 Icon(Icons.history_rounded, color: VaultColors.terracotta),
                 SizedBox(width: 8),
                 Expanded(child: Text('Version History')),
@@ -5304,6 +5722,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                     dense: true,
                                     leading: CircleAvatar(
                                       radius: 14,
+                                      // @color DocInspectorModal: UI color styling
                                       backgroundColor: VaultColors.terracotta
                                           .withValues(alpha: 0.15),
                                       child: Text(
@@ -5311,6 +5730,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                           style: const TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
+                                              // @color DocInspectorModal: UI color styling
                                               color: VaultColors.terracotta)),
                                     ),
                                     title: Text(
@@ -5328,16 +5748,20 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
             ),
             actions: [
               TextButton(
+                  // @button DocInspectorModal: user tap action
                   onPressed: () => Navigator.pop(ctx),
                   child: const Text('Close')),
               if (ref.read(userProvider).role == 'admin' ||
                   ref.read(userProvider).id == widget.resource['uploader'])
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
+                      // @color DocInspectorModal: UI color styling
                       backgroundColor: VaultColors.terracotta,
+                      // @color DocInspectorModal: UI color styling
                       foregroundColor: Colors.white),
                   icon: const Icon(Icons.upload_file_rounded, size: 16),
                   label: const Text('Upload New Version'),
+                  // @button DocInspectorModal: user tap action
                   onPressed: () async {
                     final picked =
                         await FilePicker.pickFiles(type: FileType.any);
@@ -5360,9 +5784,11 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         ),
                         actions: [
                           TextButton(
+                              // @button DocInspectorModal: user tap action
                               onPressed: () => Navigator.pop(c, false),
                               child: const Text('Cancel')),
                           ElevatedButton(
+                              // @button DocInspectorModal: user tap action
                               onPressed: () => Navigator.pop(c, true),
                               child: const Text('Upload')),
                         ],
@@ -5381,9 +5807,11 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                             ? 'Version update'
                             : changelogCtrl.text.trim(),
                       });
+                      // @api DocInspectorModal: backend API request
                       await dio.post<dynamic>('resources/$resId/versions/',
                           data: formData);
                       final refreshed =
+                          // @api DocInspectorModal: backend API request
                           await dio.get<dynamic>('resources/$resId/versions/');
                       final list = refreshed.data is List
                           ? refreshed.data as List
@@ -5442,6 +5870,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
       final dio = ref.read(dioProvider);
       final resId = widget.resource['id'];
       await dio
+          // @api DocInspectorModal: backend API request
           .post<dynamic>('resources/$resId/ratings/', data: {'score': stars});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -5455,6 +5884,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
         final dio = ref.read(dioProvider);
         final resId = widget.resource['id'];
         await dio
+            // @api DocInspectorModal: backend API request
             .post<dynamic>('resources/$resId/rate/', data: {'score': stars});
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -5492,6 +5922,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     String? dlUrl;
     try {
       final dio = ref.read(dioProvider);
+      // @api DocInspectorModal: backend API request
       final res = await dio.get<dynamic>('resources/$resId/download/');
       if (res.statusCode == 200 && res.data != null) {
         if (res.data is Map) {
@@ -5589,15 +6020,19 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
             'Are you sure you want to permanently delete this resource?'),
         actions: [
           TextButton(
+              // @button DocInspectorModal: user tap action
               onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
+                // @color DocInspectorModal: UI color styling
                 backgroundColor: Colors.red, foregroundColor: Colors.white),
+            // @button DocInspectorModal: user tap action
             onPressed: () async {
               final messenger = ScaffoldMessenger.of(context);
               try {
                 final dio = ref.read(dioProvider);
                 await dio
+                    // @api DocInspectorModal: backend API request
                     .delete<dynamic>('resources/${widget.resource['id']}/');
                 if (ctx.mounted) Navigator.pop(ctx);
                 widget.onUpdated();
@@ -5686,6 +6121,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     return Container(
       height: MediaQuery.of(context).size.height * 0.88,
       decoration: BoxDecoration(
+        // @color DocInspectorModal: UI color styling
         color: isDark ? VaultColors.darkBackground : VaultColors.cream,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -5697,6 +6133,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
             width: 44,
             height: 4,
             decoration: BoxDecoration(
+              // @color DocInspectorModal: UI color styling
               color: Colors.grey.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(10),
             ),
@@ -5709,34 +6146,41 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
+                  // @button DocInspectorModal: user tap action
                   onPressed: () => Navigator.pop(context),
                 ),
                 const SizedBox(width: 4),
                 const Text('Detail View',
                     style:
+                        // @color DocInspectorModal: UI color styling
                         TextStyle(color: VaultColors.mutedText, fontSize: 13)),
                 const SizedBox(width: 8),
                 InkWell(
+                  // @button DocInspectorModal: user tap action
                   onTap: _openInternalViewer,
                   borderRadius: BorderRadius.circular(16),
                   child: Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
+                      // @color DocInspectorModal: UI color styling
                       color: VaultColors.terracotta.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
+                          // @color DocInspectorModal: UI color styling
                           color: VaultColors.terracotta.withValues(alpha: 0.4)),
                     ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.visibility_rounded,
+                            // @color DocInspectorModal: UI color styling
                             size: 14, color: VaultColors.terracotta),
                         SizedBox(width: 4),
                         Text(
                           'View',
                           style: TextStyle(
+                            // @color DocInspectorModal: UI color styling
                             color: VaultColors.terracotta,
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -5749,20 +6193,24 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                 const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.flag_outlined,
+                      // @color DocInspectorModal: UI color styling
                       size: 20, color: VaultColors.mutedText),
                   tooltip: 'Report Document',
+                  // @button DocInspectorModal: user tap action
                   onPressed: _showReportDialog,
                 ),
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
+                    // @color DocInspectorModal: UI color styling
                     color: VaultColors.softPeach,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     isOwnerOrAdmin ? 'Owner' : 'Verified',
                     style: const TextStyle(
+                        // @color DocInspectorModal: UI color styling
                         color: VaultColors.terracotta,
                         fontSize: 11,
                         fontWeight: FontWeight.bold),
@@ -5784,6 +6232,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                       const PopupMenuItem(
                           value: 'delete',
                           child: Text('Delete Document',
+                              // @color DocInspectorModal: UI color styling
                               style: TextStyle(color: Colors.red))),
                     ],
                   ),
@@ -5809,6 +6258,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                   const SizedBox(height: 4),
                   Text(desc,
                       style: const TextStyle(
+                          // @color DocInspectorModal: UI color styling
                           color: VaultColors.mutedText, fontSize: 13)),
                   const SizedBox(height: 18),
 
@@ -5817,11 +6267,14 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
                       color:
+                          // @color DocInspectorModal: UI color styling
                           isDark ? VaultColors.darkCard : VaultColors.creamCard,
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                           color: isDark
+                              // @color DocInspectorModal: UI color styling
                               ? VaultColors.darkBorder
+                              // @color DocInspectorModal: UI color styling
                               : Colors.black.withValues(alpha: 0.06)),
                     ),
                     child: Column(
@@ -5835,20 +6288,24 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                   ? 'Inline Image preview'
                                   : 'Inline Document preview',
                               style: const TextStyle(
+                                  // @color DocInspectorModal: UI color styling
                                   color: VaultColors.mutedText,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500),
                             ),
                             InkWell(
+                              // @button DocInspectorModal: user tap action
                               onTap: _openInternalViewer,
                               child: const Row(
                                 children: [
                                   Icon(Icons.open_in_full_rounded,
+                                      // @color DocInspectorModal: UI color styling
                                       size: 12, color: VaultColors.terracotta),
                                   SizedBox(width: 4),
                                   Text(
                                     'Click to view',
                                     style: TextStyle(
+                                        // @color DocInspectorModal: UI color styling
                                         color: VaultColors.terracotta,
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold),
@@ -5861,6 +6318,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         const SizedBox(height: 12),
                         if (isImage && hasAttachedFile) ...[
                           InkWell(
+                            // @button DocInspectorModal: user tap action
                             onTap: _openInternalViewer,
                             borderRadius: BorderRadius.circular(14),
                             child: Stack(
@@ -5875,6 +6333,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                     errorBuilder: (ctx, err, stack) =>
                                         Container(
                                       height: 100,
+                                      // @color DocInspectorModal: UI color styling
                                       color: VaultColors.terracottaSoft,
                                       alignment: Alignment.center,
                                       child: const Column(
@@ -5883,10 +6342,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                         children: [
                                           Icon(Icons.image_outlined,
                                               size: 36,
+                                              // @color DocInspectorModal: UI color styling
                                               color: VaultColors.terracotta),
                                           SizedBox(height: 4),
                                           Text('Image preview unavailable',
                                               style: TextStyle(
+                                                  // @color DocInspectorModal: UI color styling
                                                   color: VaultColors.terracotta,
                                                   fontSize: 12)),
                                         ],
@@ -5896,9 +6357,11 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                       if (progress == null) return child;
                                       return Container(
                                         height: 140,
+                                        // @color DocInspectorModal: UI color styling
                                         color: VaultColors.terracottaSoft,
                                         alignment: Alignment.center,
                                         child: const CircularProgressIndicator(
+                                            // @color DocInspectorModal: UI color styling
                                             color: VaultColors.terracotta,
                                             strokeWidth: 2),
                                       );
@@ -5913,6 +6376,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                         horizontal: 10, vertical: 4),
                                     decoration: BoxDecoration(
                                       color:
+                                          // @color DocInspectorModal: UI color styling
                                           Colors.black.withValues(alpha: 0.7),
                                       borderRadius: BorderRadius.circular(16),
                                     ),
@@ -5920,10 +6384,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Icon(Icons.zoom_in,
+                                            // @color DocInspectorModal: UI color styling
                                             color: Colors.white, size: 14),
                                         SizedBox(width: 4),
                                         Text('Open full image',
                                             style: TextStyle(
+                                                // @color DocInspectorModal: UI color styling
                                                 color: Colors.white,
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.bold)),
@@ -5938,17 +6404,21 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         ],
                         // Clickable file preview container
                         InkWell(
+                          // @button DocInspectorModal: user tap action
                           onTap: _openInternalViewer,
                           borderRadius: BorderRadius.circular(14),
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: isDark
+                                  // @color DocInspectorModal: UI color styling
                                   ? VaultColors.darkCardElevated
+                                  // @color DocInspectorModal: UI color styling
                                   : VaultColors.terracottaSoft
                                       .withValues(alpha: 0.4),
                               borderRadius: BorderRadius.circular(14),
                               border: Border.all(
+                                  // @color DocInspectorModal: UI color styling
                                   color: VaultColors.terracotta
                                       .withValues(alpha: 0.2)),
                             ),
@@ -5957,10 +6427,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                 Container(
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
+                                    // @color DocInspectorModal: UI color styling
                                     color: VaultColors.terracottaSoft,
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Icon(fileIcon,
+                                      // @color DocInspectorModal: UI color styling
                                       color: VaultColors.terracotta, size: 28),
                                 ),
                                 const SizedBox(width: 12),
@@ -5980,6 +6452,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                       const SizedBox(height: 2),
                                       Text('$courseCode • $fileTypeLabel',
                                           style: const TextStyle(
+                                              // @color DocInspectorModal: UI color styling
                                               color: VaultColors.mutedText,
                                               fontSize: 12)),
                                     ],
@@ -5989,6 +6462,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 10, vertical: 6),
                                   decoration: BoxDecoration(
+                                    // @color DocInspectorModal: UI color styling
                                     color: VaultColors.terracotta,
                                     borderRadius: BorderRadius.circular(10),
                                   ),
@@ -5996,10 +6470,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(Icons.visibility_rounded,
+                                          // @color DocInspectorModal: UI color styling
                                           color: Colors.white, size: 14),
                                       SizedBox(width: 4),
                                       Text('View',
                                           style: TextStyle(
+                                              // @color DocInspectorModal: UI color styling
                                               color: Colors.white,
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold)),
@@ -6013,7 +6489,9 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
+                            // @color DocInspectorModal: UI color styling
                             backgroundColor: VaultColors.terracotta,
+                            // @color DocInspectorModal: UI color styling
                             foregroundColor: Colors.white,
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
@@ -6022,13 +6500,16 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           icon: const Icon(Icons.visibility_rounded, size: 18),
                           label: const Text('View File',
                               style: TextStyle(fontWeight: FontWeight.bold)),
+                          // @button DocInspectorModal: user tap action
                           onPressed: _openInternalViewer,
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
+                            // @color DocInspectorModal: UI color styling
                             foregroundColor: VaultColors.terracotta,
                             side: BorderSide(
+                                // @color DocInspectorModal: UI color styling
                                 color: VaultColors.terracotta
                                     .withValues(alpha: 0.5)),
                             shape: RoundedRectangleBorder(
@@ -6039,13 +6520,16 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           label: const Text(
                               'Version History & Upload New Version',
                               style: TextStyle(fontWeight: FontWeight.bold)),
+                          // @button DocInspectorModal: user tap action
                           onPressed: () => _showVersionHistoryDialog(context),
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
+                            // @color DocInspectorModal: UI color styling
                             foregroundColor: VaultColors.terracotta,
                             side:
+                                // @color DocInspectorModal: UI color styling
                                 const BorderSide(color: VaultColors.terracotta),
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
@@ -6057,10 +6541,12 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                             'AI Study Studio (Summary, Quiz, Urdu)',
                             style: TextStyle(fontWeight: FontWeight.bold),
                           ),
+                          // @button DocInspectorModal: user tap action
                           onPressed: () {
                             showModalBottomSheet<void>(
                               context: context,
                               isScrollControlled: true,
+                              // @color DocInspectorModal: UI color styling
                               backgroundColor: Colors.transparent,
                               builder: (studioCtx) => AIStudyStudioSheet(
                                 resource: widget.resource,
@@ -6077,8 +6563,10 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
+                            // @color DocInspectorModal: UI color styling
                             foregroundColor: VaultColors.terracotta,
                             side: BorderSide(
+                                // @color DocInspectorModal: UI color styling
                                 color: VaultColors.terracotta
                                     .withValues(alpha: 0.5)),
                             shape: RoundedRectangleBorder(
@@ -6089,6 +6577,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           label: const Text(
                               'Version History & Upload New Version',
                               style: TextStyle(fontWeight: FontWeight.bold)),
+                          // @button DocInspectorModal: user tap action
                           onPressed: () => _showVersionHistoryDialog(context),
                         ),
                         const SizedBox(height: 10),
@@ -6098,8 +6587,11 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: isDark
+                                      // @color DocInspectorModal: UI color styling
                                       ? Colors.white
+                                      // @color DocInspectorModal: UI color styling
                                       : VaultColors.charcoal,
+                                  // @color DocInspectorModal: UI color styling
                                   side: BorderSide(color: Colors.grey.shade400),
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14)),
@@ -6109,6 +6601,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                 icon: const Icon(Icons.download_rounded,
                                     size: 18),
                                 label: const Text('Download'),
+                                // @button DocInspectorModal: user tap action
                                 onPressed: _handleDownload,
                               ),
                             ),
@@ -6117,13 +6610,18 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: widget.isBookmarked
+                                      // @color DocInspectorModal: UI color styling
                                       ? VaultColors.terracotta
                                       : (isDark
+                                          // @color DocInspectorModal: UI color styling
                                           ? Colors.white
+                                          // @color DocInspectorModal: UI color styling
                                           : VaultColors.charcoal),
                                   side: BorderSide(
                                       color: widget.isBookmarked
+                                          // @color DocInspectorModal: UI color styling
                                           ? VaultColors.terracotta
+                                          // @color DocInspectorModal: UI color styling
                                           : Colors.grey.shade400),
                                   shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14)),
@@ -6137,6 +6635,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                     size: 18),
                                 label: Text(
                                     widget.isBookmarked ? 'Saved' : 'Bookmark'),
+                                // @button DocInspectorModal: user tap action
                                 onPressed: widget.onBookmarkToggle,
                               ),
                             ),
@@ -6155,6 +6654,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         children: [
                           CircleAvatar(
                             radius: 14,
+                            // @color DocInspectorModal: UI color styling
                             backgroundColor: VaultColors.terracotta,
                             child: Text(
                               uploaderName.isNotEmpty
@@ -6162,6 +6662,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                   : 'U',
                               style: const TextStyle(
                                   fontSize: 11,
+                                  // @color DocInspectorModal: UI color styling
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold),
                             ),
@@ -6181,11 +6682,13 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                         Row(
                           children: List.generate(5, (starIdx) {
                             return GestureDetector(
+                              // @button DocInspectorModal: user tap action
                               onTap: () => _submitRating(starIdx + 1),
                               child: Icon(
                                 starIdx < _userRating
                                     ? Icons.star
                                     : Icons.star_border,
+                                // @color DocInspectorModal: UI color styling
                                 color: VaultColors.amberOrange,
                                 size: 18,
                               ),
@@ -6207,11 +6710,15 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                           style: OutlinedButton.styleFrom(
                             foregroundColor:
                                 (widget.resource['is_verified'] == true)
+                                    // @color DocInspectorModal: UI color styling
                                     ? Colors.grey
+                                    // @color DocInspectorModal: UI color styling
                                     : VaultColors.forestGreen,
                             side: BorderSide(
                                 color: (widget.resource['is_verified'] == true)
+                                    // @color DocInspectorModal: UI color styling
                                     ? Colors.grey
+                                    // @color DocInspectorModal: UI color styling
                                     : VaultColors.forestGreen),
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 6),
@@ -6229,9 +6736,11 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                             style: const TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.w600),
                           ),
+                          // @button DocInspectorModal: user tap action
                           onPressed: () async {
                             try {
                               final dio = ref.read(dioProvider);
+                              // @api DocInspectorModal: backend API request
                               final r = await dio.post<dynamic>(
                                   'resources/${widget.resource['id']}/verify/');
                               if (r.data is Map && mounted) {
@@ -6251,6 +6760,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                       content: Text('Verification failed: $e'),
+                                      // @color DocInspectorModal: UI color styling
                                       backgroundColor: Colors.red),
                                 );
                               }
@@ -6269,6 +6779,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                       'Verified by ${widget.resource['verified_by_name']} on ${(widget.resource['verified_at']?.toString().split('T').first ?? '')}',
                       style: const TextStyle(
                           fontSize: 11.5,
+                          // @color DocInspectorModal: UI color styling
                           color: VaultColors.forestGreen,
                           fontWeight: FontWeight.w500),
                     ),
@@ -6287,6 +6798,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
                       ),
                       Spacer(),
                       Icon(Icons.keyboard_arrow_down,
+                          // @color DocInspectorModal: UI color styling
                           color: VaultColors.mutedText),
                     ],
                   ),
@@ -6319,12 +6831,14 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
+        // @color DocInspectorModal: UI color styling
         color: VaultColors.softPeach.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: ExpansionTile(
           shape: const Border(),
           collapsedShape: const Border(),
+          // @color DocInspectorModal: UI color styling
           leading: Icon(icon, size: 20, color: VaultColors.terracotta),
           title: Text(title,
               style:
@@ -6334,6 +6848,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(subtitle,
                   style: const TextStyle(
+                      // @color DocInspectorModal: UI color styling
                       color: VaultColors.mutedText, fontSize: 13)),
             ),
           ],
@@ -6349,6 +6864,7 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
 // @screen Upload: Upload PDF/DOCX/image, Lecture Audio to Notes, Lecture Video to Transcript, and similarity check.
 // @api Upload: POST /api/resources/, POST /api/ai/extract-upload/, POST /api/ai/video-to-audio/
 /// [UPLOAD NOTE MODAL] Upload PDF/DOCX/image, Lecture Audio to Notes, Lecture Video to Transcript, and similarity check.
+// @screen Upload: UploadNoteModal widget
 class UploadNoteModal extends ConsumerStatefulWidget {
   final VoidCallback onUploaded;
 
@@ -6513,6 +7029,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
       final allCourses = <Map<String, dynamic>>[];
       String? nextUrl = 'courses/';
       while (nextUrl != null) {
+        // @api Upload: backend API request
         final coursesRes = await dio.get<dynamic>(nextUrl);
         if (coursesRes.data is Map) {
           final list = coursesRes.data['results'] as List? ?? const <dynamic>[];
@@ -6629,6 +7146,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text('AI Auto-Fill failed: $e'),
+              // @color Upload: UI color styling
               backgroundColor: Colors.red),
         );
       }
@@ -6681,6 +7199,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
             filename: _pickedFileName ?? 'notes.pdf'),
       });
 
+      // @api Upload: backend API request
       final res = await dio.post<dynamic>('resources/', data: formData);
       if (res.statusCode == 201 || res.statusCode == 200) {
         final uploadedId =
@@ -6741,6 +7260,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
         right: 20,
       ),
       decoration: BoxDecoration(
+        // @color Upload: UI color styling
         color: isDark ? VaultColors.darkBackground : VaultColors.cream,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -6759,6 +7279,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 Row(
                   children: [
                     OutlinedButton.icon(
+                      // @button Upload: user tap action
                       onPressed: () async {
                         final res =
                             await showModalBottomSheet<Map<String, dynamic>>(
@@ -6790,6 +7311,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                     ),
                     const SizedBox(width: 6),
                     OutlinedButton.icon(
+                      // @button Upload: user tap action
                       onPressed: () async {
                         final res =
                             await showModalBottomSheet<Map<String, dynamic>>(
@@ -6822,6 +7344,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                     ),
                     IconButton(
                         icon: const Icon(Icons.close),
+                        // @button Upload: user tap action
                         onPressed: () => Navigator.pop(context)),
                   ],
                 ),
@@ -6837,8 +7360,10 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 padding: const EdgeInsets.all(10),
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
+                  // @color Upload: UI color styling
                   color: Colors.orange.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(10),
+                  // @color Upload: UI color styling
                   border: Border.all(color: Colors.orange),
                 ),
                 child: Column(
@@ -6853,6 +7378,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
+                              // @color Upload: UI color styling
                               color: Colors.deepOrange),
                         ),
                         for (final s
@@ -6873,10 +7399,12 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 padding: const EdgeInsets.all(10),
                 margin: const EdgeInsets.only(bottom: 12),
                 decoration: BoxDecoration(
+                  // @color Upload: UI color styling
                   color: Colors.red.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(_errorMessage!,
+                    // @color Upload: UI color styling
                     style: const TextStyle(color: Colors.red, fontSize: 13)),
               ),
 
@@ -6904,6 +7432,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 }
                 try {
                   final dio = ref.read(dioProvider);
+                  // @api Upload: backend API request
                   final res = await dio.get<dynamic>('courses/',
                       queryParameters: q.isNotEmpty ? {'search': q} : null);
                   final list = res.data is Map && res.data['results'] is List
@@ -7053,11 +7582,14 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
             if (_pickedFileBytes != null) ...[
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
+                  // @color Upload: UI color styling
                   foregroundColor: VaultColors.terracotta,
+                  // @color Upload: UI color styling
                   side: const BorderSide(color: VaultColors.terracotta),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
+                // @button Upload: user tap action
                 onPressed: _aiSuggesting ? null : _runAiUploadAssistant,
                 icon: _aiSuggesting
                     ? const SizedBox(
@@ -7074,14 +7606,17 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
+                    // @color Upload: UI color styling
                     color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10),
+                    // @color Upload: UI color styling
                     border: Border.all(color: Colors.redAccent),
                   ),
                   child: const Text(
                     'This file is already in the vault.',
                     style: TextStyle(
                         fontSize: 12,
+                        // @color Upload: UI color styling
                         color: Colors.redAccent,
                         fontWeight: FontWeight.w600),
                   ),
@@ -7092,13 +7627,16 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
+                    // @color Upload: UI color styling
                     color: Colors.orange.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
+                    // @color Upload: UI color styling
                     border: Border.all(color: Colors.orange),
                   ),
                   child: Text(
                     'Privacy Warning: Possible personal info detected (${_piiWarnings.join(', ')}). Please review before uploading.',
                     style:
+                        // @color Upload: UI color styling
                         const TextStyle(fontSize: 12, color: Colors.deepOrange),
                   ),
                 ),
@@ -7119,16 +7657,20 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
 
             // File Picker Box
             GestureDetector(
+              // @button Upload: user tap action
               onTap: _pickFile,
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
                 decoration: BoxDecoration(
                   color: isDark
+                      // @color Upload: UI color styling
                       ? VaultColors.darkCard
+                      // @color Upload: UI color styling
                       : VaultColors.terracottaSoft,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
+                    // @color Upload: UI color styling
                     color: VaultColors.terracotta.withValues(alpha: 0.4),
                     style: BorderStyle.solid,
                   ),
@@ -7138,6 +7680,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                     Icon(
                       _getPickedFileIcon(_pickedFileName),
                       size: 38,
+                      // @color Upload: UI color styling
                       color: VaultColors.terracotta,
                     ),
                     const SizedBox(height: 8),
@@ -7149,7 +7692,9 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                         color: _pickedFileName != null
+                            // @color Upload: UI color styling
                             ? VaultColors.forestGreen
+                            // @color Upload: UI color styling
                             : VaultColors.terracotta,
                       ),
                     ),
@@ -7159,6 +7704,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
                         'Format: ${_getPickedFileTypeBadge(_pickedFileName!)}',
                         style: const TextStyle(
                             fontSize: 12,
+                            // @color Upload: UI color styling
                             color: VaultColors.mutedText,
                             fontWeight: FontWeight.w600),
                       ),
@@ -7171,18 +7717,22 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
 
             ElevatedButton(
               style: ElevatedButton.styleFrom(
+                // @color Upload: UI color styling
                 backgroundColor: VaultColors.terracotta,
+                // @color Upload: UI color styling
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(16)),
               ),
+              // @button Upload: user tap action
               onPressed: _uploading ? null : _handleUpload,
               child: _uploading
                   ? const SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
+                          // @color Upload: UI color styling
                           color: Colors.white, strokeWidth: 2))
                   : const Text('Publish Note to Vault',
                       style:
@@ -7195,6 +7745,7 @@ class _UploadNoteModalState extends ConsumerState<UploadNoteModal> {
   }
 }
 
+// @screen CreateStudyTaskDialog: CreateStudyTaskDialog widget
 class _CreateStudyTaskDialog extends StatefulWidget {
   final bool isDark;
   final List<Map<String, dynamic>> allNotes;
@@ -7253,10 +7804,12 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
 
     return AlertDialog(
       backgroundColor:
+          // @color CreateStudyTaskDialog: UI color styling
           widget.isDark ? VaultColors.darkCard : VaultColors.creamCard,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: const Row(
         children: [
+          // @color CreateStudyTaskDialog: UI color styling
           Icon(Icons.add_task_rounded, color: VaultColors.terracotta, size: 24),
           SizedBox(width: 8),
           Text('Create Study Task',
@@ -7281,6 +7834,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                   hintText: 'e.g. Chapter 4 Practice Problems',
                   filled: true,
                   fillColor:
+                      // @color CreateStudyTaskDialog: UI color styling
                       widget.isDark ? VaultColors.darkBackground : Colors.white,
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -7288,7 +7842,9 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide(
                         color: widget.isDark
+                            // @color CreateStudyTaskDialog: UI color styling
                             ? VaultColors.darkBorder
+                            // @color CreateStudyTaskDialog: UI color styling
                             : Colors.black12),
                   ),
                 ),
@@ -7307,6 +7863,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear, size: 18),
+                          // @button CreateStudyTaskDialog: user tap action
                           onPressed: () {
                             _searchController.clear();
                             setState(() {});
@@ -7315,6 +7872,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                       : null,
                   filled: true,
                   fillColor:
+                      // @color CreateStudyTaskDialog: UI color styling
                       widget.isDark ? VaultColors.darkBackground : Colors.white,
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -7322,7 +7880,9 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide(
                         color: widget.isDark
+                            // @color CreateStudyTaskDialog: UI color styling
                             ? VaultColors.darkBorder
+                            // @color CreateStudyTaskDialog: UI color styling
                             : Colors.black12),
                   ),
                 ),
@@ -7336,11 +7896,14 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 decoration: BoxDecoration(
                   color:
+                      // @color CreateStudyTaskDialog: UI color styling
                       widget.isDark ? VaultColors.darkBackground : Colors.white,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                       color: widget.isDark
+                          // @color CreateStudyTaskDialog: UI color styling
                           ? VaultColors.darkBorder
+                          // @color CreateStudyTaskDialog: UI color styling
                           : Colors.black26),
                 ),
                 child: DropdownButtonHideUnderline(
@@ -7352,11 +7915,14 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                           ? 'No notes available in feed yet'
                           : 'No notes match "${_searchController.text}"',
                       style: const TextStyle(
+                          // @color CreateStudyTaskDialog: UI color styling
                           fontSize: 13, color: VaultColors.mutedText),
                     ),
                     icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                        // @color CreateStudyTaskDialog: UI color styling
                         color: VaultColors.terracotta),
                     dropdownColor:
+                        // @color CreateStudyTaskDialog: UI color styling
                         widget.isDark ? VaultColors.darkCard : Colors.white,
                     items: filteredNotes.map((note) {
                       final title =
@@ -7373,6 +7939,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
+                                // @color CreateStudyTaskDialog: UI color styling
                                 color: VaultColors.terracotta
                                     .withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(6),
@@ -7380,6 +7947,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                               child: Text(
                                 code,
                                 style: const TextStyle(
+                                  // @color CreateStudyTaskDialog: UI color styling
                                   color: VaultColors.terracotta,
                                   fontSize: 11,
                                   fontWeight: FontWeight.bold,
@@ -7401,6 +7969,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
                               Text(
                                 'by @$uploader',
                                 style: const TextStyle(
+                                    // @color CreateStudyTaskDialog: UI color styling
                                     fontSize: 11, color: VaultColors.mutedText),
                               ),
                             ],
@@ -7422,16 +7991,20 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
       ),
       actions: [
         TextButton(
+          // @button CreateStudyTaskDialog: user tap action
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
+            // @color CreateStudyTaskDialog: UI color styling
             backgroundColor: VaultColors.forestGreen,
+            // @color CreateStudyTaskDialog: UI color styling
             foregroundColor: Colors.white,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
+          // @button CreateStudyTaskDialog: user tap action
           onPressed: () {
             final taskTitle = _nameController.text.trim();
             if (taskTitle.isEmpty) {
@@ -7458,6 +8031,7 @@ class _CreateStudyTaskDialogState extends State<_CreateStudyTaskDialog> {
   }
 }
 
+// @screen ReportDocumentDialog: ReportDocumentDialog widget
 class _ReportDocumentDialog extends StatefulWidget {
   final dynamic resourceId;
   final Dio dio;
@@ -7495,6 +8069,7 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
           children: [
             const Text(
               'Help maintain academic quality by reporting issues:',
+              // @color ReportDocumentDialog: UI color styling
               style: TextStyle(fontSize: 13, color: VaultColors.mutedText),
             ),
             const SizedBox(height: 12),
@@ -7539,19 +8114,24 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
       ),
       actions: [
         TextButton(
+          // @button ReportDocumentDialog: user tap action
           onPressed: _submitting ? null : () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(
+            // @color ReportDocumentDialog: UI color styling
             backgroundColor: VaultColors.terracotta,
+            // @color ReportDocumentDialog: UI color styling
             foregroundColor: Colors.white,
           ),
+          // @button ReportDocumentDialog: user tap action
           onPressed: _submitting
               ? null
               : () async {
                   setState(() => _submitting = true);
                   try {
+                    // @api ReportDocumentDialog: backend API request
                     await widget.dio.post<dynamic>('reports/', data: {
                       'resource': widget.resourceId,
                       'reason': _selectedReason,
@@ -7580,6 +8160,7 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
+                      // @color ReportDocumentDialog: UI color styling
                       color: Colors.white, strokeWidth: 2))
               : const Text('Submit Report'),
         ),
@@ -7588,6 +8169,7 @@ class _ReportDocumentDialogState extends State<_ReportDocumentDialog> {
   }
 }
 
+// @screen EditDocumentDialog: EditDocumentDialog widget
 class _EditDocumentDialog extends StatefulWidget {
   final Map<String, dynamic> resource;
   final Dio dio;
@@ -7650,10 +8232,12 @@ class _EditDocumentDialogState extends State<_EditDocumentDialog> {
       ),
       actions: [
         TextButton(
+          // @button EditDocumentDialog: user tap action
           onPressed: _saving ? null : () => Navigator.pop(context),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
+          // @button EditDocumentDialog: user tap action
           onPressed: _saving
               ? null
               : () async {
@@ -7669,6 +8253,7 @@ class _EditDocumentDialogState extends State<_EditDocumentDialog> {
                   }
                   setState(() => _saving = true);
                   try {
+                    // @api EditDocumentDialog: backend API request
                     await widget.dio.patch<dynamic>(
                         'resources/${widget.resource['id']}/',
                         data: {
@@ -7706,6 +8291,7 @@ class _EditDocumentDialogState extends State<_EditDocumentDialog> {
   }
 }
 
+// @screen Notifications: NotificationsBellButton widget
 class NotificationsBellButton extends ConsumerStatefulWidget {
   const NotificationsBellButton({super.key});
 
@@ -7728,6 +8314,7 @@ class _NotificationsBellButtonState
     try {
       final resp = await ref
           .read(dioProvider)
+          // @api Notifications: backend API request
           .get<dynamic>('/notifications/unread-count/');
       if (resp.data is Map && mounted) {
         setState(() {
@@ -7754,6 +8341,7 @@ class _NotificationsBellButtonState
     return Tooltip(
       message: 'Notifications',
       child: InkWell(
+        // @button Notifications: user tap action
         onTap: _openSheet,
         borderRadius: BorderRadius.circular(18),
         child: Stack(
@@ -7762,12 +8350,15 @@ class _NotificationsBellButtonState
             Container(
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
+                // @color Notifications: UI color styling
                 color: isDark ? VaultColors.darkCard : VaultColors.softPeach,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
+                    // @color Notifications: UI color styling
                     color: VaultColors.terracotta.withValues(alpha: 0.25)),
               ),
               child: const Icon(Icons.notifications_none_rounded,
+                  // @color Notifications: UI color styling
                   size: 18, color: VaultColors.terracotta),
             ),
             if (_unreadCount > 0)
@@ -7778,12 +8369,14 @@ class _NotificationsBellButtonState
                   padding:
                       const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                   decoration: BoxDecoration(
+                    // @color Notifications: UI color styling
                     color: Colors.redAccent,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     _unreadCount > 99 ? '99+' : '$_unreadCount',
                     style: const TextStyle(
+                        // @color Notifications: UI color styling
                         color: Colors.white,
                         fontSize: 10,
                         fontWeight: FontWeight.bold),
@@ -7797,6 +8390,7 @@ class _NotificationsBellButtonState
   }
 }
 
+// @screen Notifications: NotificationsSheet widget
 class _NotificationsSheet extends StatefulWidget {
   final Dio dio;
   final VoidCallback onChanged;
@@ -7820,6 +8414,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
+      // @api Notifications: backend API request
       final resp = await widget.dio.get<dynamic>('/notifications/');
       final list = (resp.data is Map && resp.data['results'] is List)
           ? resp.data['results'] as List<dynamic>
@@ -7842,6 +8437,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
 
   Future<void> _markAllRead() async {
     try {
+      // @api Notifications: backend API request
       await widget.dio.post<dynamic>('/notifications/read-all/');
       widget.onChanged();
       await _load();
@@ -7852,6 +8448,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
     final id = (item['id'] as num?)?.toInt();
     if (id != null && item['is_read'] != true) {
       try {
+        // @api Notifications: backend API request
         await widget.dio.post<dynamic>('/notifications/$id/read/');
         widget.onChanged();
       } catch (_) {}
@@ -7859,6 +8456,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
     if (item['link_type'] == 'resource' && item['link_id'] != null) {
       try {
         final resId = (item['link_id'] as num).toInt();
+        // @api Notifications: backend API request
         final resp = await widget.dio.get<dynamic>('/resources/$resId/');
         if (resp.data is Map && mounted) {
           final res = Map<String, dynamic>.from(resp.data as Map);
@@ -7901,6 +8499,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                             fontSize: 18, fontWeight: FontWeight.bold)),
                   ),
                   TextButton(
+                    // @button Notifications: user tap action
                     onPressed: _markAllRead,
                     child: const Text('Mark all as read'),
                   ),
@@ -7928,6 +8527,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                             return ListTile(
                               tileColor: isRead
                                   ? null
+                                  // @color Notifications: UI color styling
                                   : VaultColors.terracotta
                                       .withValues(alpha: 0.08),
                               leading: Icon(
@@ -7935,7 +8535,9 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                                     ? Icons.notifications_none
                                     : Icons.notifications_active,
                                 color: isRead
+                                    // @color Notifications: UI color styling
                                     ? Colors.grey
+                                    // @color Notifications: UI color styling
                                     : VaultColors.terracotta,
                               ),
                               title: Text(
@@ -7948,6 +8550,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
                               subtitle: Text(createdAt.isNotEmpty
                                   ? '$typeLabel • $createdAt'
                                   : typeLabel),
+                              // @button Notifications: user tap action
                               onTap: () => _onTapItem(item),
                             );
                           },
@@ -7960,6 +8563,7 @@ class _NotificationsSheetState extends State<_NotificationsSheet> {
   }
 }
 
+// @screen Note Requests: NoteRequestsSheet widget
 class _NoteRequestsSheet extends StatefulWidget {
   final Dio dio;
   final String? currentUsername;
@@ -7996,6 +8600,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
       final c = _courseFilterCtrl.text.trim();
       if (c.isNotEmpty) params['course_code'] = c;
       final resp = await widget.dio
+          // @api Note Requests: backend API request
           .get<dynamic>('/note-requests/', queryParameters: params);
       final list = (resp.data is Map && resp.data['results'] is List)
           ? resp.data['results'] as List<dynamic>
@@ -8018,6 +8623,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
 
   Future<void> _vote(int id) async {
     try {
+      // @api Note Requests: backend API request
       await widget.dio.post<dynamic>('/note-requests/$id/vote/');
       await _load();
     } catch (_) {}
@@ -8026,6 +8632,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
   Future<void> _toggleClose(int id, String status) async {
     try {
       final action = status == 'open' ? 'close' : 'reopen';
+      // @api Note Requests: backend API request
       await widget.dio.post<dynamic>('/note-requests/$id/$action/');
       await _load();
     } catch (_) {}
@@ -8048,6 +8655,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                             fontSize: 18, fontWeight: FontWeight.bold)),
                   ),
                   FilledButton.icon(
+                    // @button Note Requests: user tap action
                     onPressed: () async {
                       final created = await showDialog<bool>(
                         context: context,
@@ -8072,6 +8680,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                   isDense: true,
                   labelText: 'Filter by course code (e.g. CS101)',
                   suffixIcon: IconButton(
+                      // @button Note Requests: user tap action
                       icon: const Icon(Icons.search), onPressed: _load),
                   border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10)),
@@ -8116,9 +8725,11 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                                         style: TextButton.styleFrom(
                                             padding: EdgeInsets.zero,
                                             minimumSize: const Size(0, 28)),
+                                        // @button Note Requests: user tap action
                                         onPressed: () async {
                                           try {
                                             final resp = await widget.dio
+                                                // @api Note Requests: backend API request
                                                 .get<dynamic>(
                                                     '/resources/$fulfilledId/');
                                             if (resp.data is Map &&
@@ -8161,12 +8772,14 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
                                   children: [
                                     if (!isOwner)
                                       TextButton(
+                                        // @button Note Requests: user tap action
                                         onPressed:
                                             hasVoted ? null : () => _vote(id),
                                         child: Text('+1 ($votes)'),
                                       ),
                                     if (isOwner)
                                       TextButton(
+                                        // @button Note Requests: user tap action
                                         onPressed: () =>
                                             _toggleClose(id, status),
                                         child: Text(status == 'open'
@@ -8187,6 +8800,7 @@ class _NoteRequestsSheetState extends State<_NoteRequestsSheet> {
   }
 }
 
+// @screen Note Requests: RequestNotesDialog widget
 class _RequestNotesDialog extends StatefulWidget {
   final Dio dio;
   final int? currentUserId;
@@ -8223,6 +8837,7 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
       _error = null;
     });
     try {
+      // @api Note Requests: backend API request
       final resp = await widget.dio.post<dynamic>('/note-requests/', data: {
         'course_code': code,
         'resource_type': _type,
@@ -8237,6 +8852,7 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
             (existing['requester_id'] as num?)?.toInt() == widget.currentUserId;
         if (existingId != null && !isOwn) {
           try {
+            // @api Note Requests: backend API request
             await widget.dio.post<dynamic>('/note-requests/$existingId/vote/');
           } catch (_) {}
         }
@@ -8288,6 +8904,7 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
               }
               try {
                 final resp = await widget.dio
+                    // @api Note Requests: backend API request
                     .get<dynamic>('/courses/', queryParameters: {'search': q});
                 final list = (resp.data is Map && resp.data['results'] is List)
                     ? resp.data['results'] as List<dynamic>
@@ -8332,15 +8949,18 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(_error!,
+                // @color Note Requests: UI color styling
                 style: const TextStyle(color: Colors.red, fontSize: 12)),
           ],
         ],
       ),
       actions: [
         TextButton(
+            // @button Note Requests: user tap action
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Cancel')),
         FilledButton(
+          // @button Note Requests: user tap action
           onPressed: _submitting ? null : _submit,
           child: _submitting
               ? const SizedBox(
@@ -8354,6 +8974,7 @@ class _RequestNotesDialogState extends State<_RequestNotesDialog> {
   }
 }
 
+// @screen Points & Leaderboard: PointsAndLeaderboardCard widget
 class _PointsAndLeaderboardCard extends StatefulWidget {
   final Dio dio;
   final String department;
@@ -8381,7 +9002,9 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
+      // @api Points & Leaderboard: backend API request
       final meResp = await widget.dio.get<dynamic>('/points/me/');
+      // @api Points & Leaderboard: backend API request
       final lbResp = await widget.dio.get<dynamic>('/points/leaderboard/',
           queryParameters: {'department': widget.department});
       if (mounted) {
@@ -8419,11 +9042,14 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
+        // @color Points & Leaderboard: UI color styling
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
             color: isDark
+                // @color Points & Leaderboard: UI color styling
                 ? VaultColors.darkBorder
+                // @color Points & Leaderboard: UI color styling
                 : Colors.black.withValues(alpha: 0.06)),
       ),
       child: _loading
@@ -8437,6 +9063,7 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
                 Row(
                   children: [
                     const Icon(Icons.emoji_events_outlined,
+                        // @color Points & Leaderboard: UI color styling
                         color: VaultColors.terracotta, size: 20),
                     const SizedBox(width: 8),
                     Expanded(
@@ -8446,6 +9073,7 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
                     ),
                     IconButton(
                         icon: const Icon(Icons.refresh, size: 18),
+                        // @button Points & Leaderboard: user tap action
                         onPressed: _load),
                   ],
                 ),
@@ -8495,6 +9123,7 @@ class _PointsAndLeaderboardCardState extends State<_PointsAndLeaderboardCard> {
   }
 }
 
+// @screen Lecture Audio: LectureAudioToNotesSheet widget
 class _LectureAudioToNotesSheet extends StatefulWidget {
   final dynamic aiService;
   final Dio? dio;
@@ -8577,6 +9206,7 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
               filename: _fileName ?? 'lecture.m4a'),
         });
         final splitResp =
+            // @api Lecture Audio: backend API request
             await widget.dio!.post<dynamic>('ai/split-audio/', data: form);
         final rawSegs = splitResp.data is Map
             ? (splitResp.data['segments'] as List? ?? const <dynamic>[])
@@ -8646,6 +9276,7 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
                       setState(() => _permissionConfirmed = v ?? false),
                 ),
                 OutlinedButton.icon(
+                  // @button Lecture Audio: user tap action
                   onPressed: _processing ? null : _pickAudio,
                   icon: const Icon(Icons.audiotrack_outlined),
                   label:
@@ -8654,9 +9285,11 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
                 const SizedBox(height: 10),
                 if (_error != null)
                   Text(_error!,
+                      // @color Lecture Audio: UI color styling
                       style: const TextStyle(color: Colors.red, fontSize: 12)),
                 const SizedBox(height: 8),
                 FilledButton(
+                  // @button Lecture Audio: user tap action
                   onPressed: (_processing ||
                           !_permissionConfirmed ||
                           _audioBytes == null)
@@ -8689,6 +9322,7 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
                 ),
                 const SizedBox(height: 12),
                 FilledButton(
+                  // @button Lecture Audio: user tap action
                   onPressed: () {
                     Navigator.pop(context, {
                       'transcript': _transcriptCtrl.text.trim(),
@@ -8707,6 +9341,7 @@ class _LectureAudioToNotesSheetState extends State<_LectureAudioToNotesSheet> {
   }
 }
 
+// @screen Lecture Video: LectureVideoToTranscriptSheet widget
 class _LectureVideoToTranscriptSheet extends StatefulWidget {
   final dynamic aiService;
   final Dio dio;
@@ -8729,6 +9364,7 @@ class _LectureVideoToTranscriptSheetState
   String _stepLabel = '';
   double _uploadProgress = 0.0;
   String? _fileName;
+  String? _videoPath;
   Uint8List? _videoBytes;
   String? _error;
 
@@ -8756,6 +9392,7 @@ class _LectureVideoToTranscriptSheetState
 
   Future<void> _loadQuota() async {
     try {
+      // @api Lecture Video: backend API request
       final resp = await widget.dio.get<dynamic>('ai/video-quota/');
       if (resp.data is Map && mounted) {
         final d = resp.data as Map<dynamic, dynamic>;
@@ -8778,14 +9415,17 @@ class _LectureVideoToTranscriptSheetState
       );
       if (res.isEmpty) return;
       final file = res.first;
-      final bytes = await file.readAsBytes();
-      if (bytes.length > 500 * 1024 * 1024) {
+      final fileSize = await file.length();
+      if (fileSize != null && fileSize > 500 * 1024 * 1024) {
         if (mounted) setState(() => _error = 'Video exceeds 500 MB limit.');
         return;
       }
+      final String? path = !kIsWeb ? file.path : null;
+      final Uint8List? bytes = path == null ? await file.readAsBytes() : null;
       if (mounted) {
         setState(() {
           _fileName = file.name;
+          _videoPath = path;
           _videoBytes = bytes;
           _error = null;
         });
@@ -8796,7 +9436,7 @@ class _LectureVideoToTranscriptSheetState
   }
 
   Future<void> _processVideo() async {
-    if (!_permissionConfirmed || _videoBytes == null) return;
+    if (!_permissionConfirmed || (_videoBytes == null && _videoPath == null)) return;
     _cancelToken = CancelToken();
     setState(() {
       _processing = true;
@@ -8807,10 +9447,12 @@ class _LectureVideoToTranscriptSheetState
     int? vtId;
     try {
       final form = FormData.fromMap({
-        'file': MultipartFile.fromBytes(_videoBytes!,
-            filename: _fileName ?? 'lecture.mp4'),
+        'file': _videoPath != null
+            ? await MultipartFile.fromFile(_videoPath!, filename: _fileName ?? 'lecture.mp4')
+            : MultipartFile.fromBytes(_videoBytes!, filename: _fileName ?? 'lecture.mp4'),
         'transcript_style': _style,
       });
+      // @api Lecture Video: backend API request
       final resp = await widget.dio.post<dynamic>(
         'ai/video-to-audio/',
         data: form,
@@ -8863,6 +9505,7 @@ class _LectureVideoToTranscriptSheetState
 
       if (vtId != null) {
         await widget.dio
+            // @api Lecture Video: backend API request
             .post<dynamic>('ai/video-transcripts/$vtId/complete/', data: {
           'transcript': transcript,
           'engine': 'gemini',
@@ -8881,6 +9524,7 @@ class _LectureVideoToTranscriptSheetState
       debugPrint('[LectureVideo] Error: $e\n$st');
       if (vtId != null) {
         try {
+          // @api Lecture Video: backend API request
           await widget.dio.post<dynamic>('ai/video-transcripts/$vtId/fail/');
         } catch (_) {}
       }
@@ -8920,6 +9564,7 @@ class _LectureVideoToTranscriptSheetState
                     ? 'Admin: exempt from per-student quota'
                     : '$_remaining of $_limit video transcripts left${_nextAvailableAt != null ? ' · next at $_nextAvailableAt' : ''}',
                 style:
+                    // @color Lecture Video: UI color styling
                     const TextStyle(fontSize: 12, color: VaultColors.mutedText),
               ),
               const SizedBox(height: 10),
@@ -8955,6 +9600,7 @@ class _LectureVideoToTranscriptSheetState
                           setState(() => _permissionConfirmed = v ?? false),
                 ),
                 OutlinedButton.icon(
+                  // @button Lecture Video: user tap action
                   onPressed: (_processing || quotaBlocked) ? null : _pickVideo,
                   icon: const Icon(Icons.videocam_outlined),
                   label: Text(_fileName ??
@@ -8972,6 +9618,7 @@ class _LectureVideoToTranscriptSheetState
                     children: [
                       Text(_stepLabel, style: const TextStyle(fontSize: 12)),
                       TextButton(
+                        // @button Lecture Video: user tap action
                         onPressed: () {
                           _cancelToken?.cancel('Cancelled by user');
                           setState(() => _processing = false);
@@ -8984,14 +9631,13 @@ class _LectureVideoToTranscriptSheetState
                 if (_error != null) ...[
                   const SizedBox(height: 8),
                   Text(_error!,
+                      // @color Lecture Video: UI color styling
                       style: const TextStyle(color: Colors.red, fontSize: 12)),
                 ],
                 const SizedBox(height: 10),
                 FilledButton(
-                  onPressed: (_processing ||
-                          !_permissionConfirmed ||
-                          _videoBytes == null ||
-                          quotaBlocked)
+                  // @button Lecture Video: user tap action
+                  onPressed: (_processing || !_permissionConfirmed || (_videoBytes == null && _videoPath == null) || quotaBlocked)
                       ? null
                       : _processVideo,
                   child: const Text('Extract & Transcribe'),
@@ -9001,6 +9647,7 @@ class _LectureVideoToTranscriptSheetState
                   const Padding(
                     padding: EdgeInsets.only(bottom: 6),
                     child: Text('Already transcribed earlier — no AI used',
+                        // @color Lecture Video: UI color styling
                         style: TextStyle(fontSize: 12, color: Colors.green)),
                   ),
                 Directionality(
@@ -9019,6 +9666,7 @@ class _LectureVideoToTranscriptSheetState
                 Row(
                   children: [
                     OutlinedButton.icon(
+                      // @button Lecture Video: user tap action
                       onPressed: () {
                         Clipboard.setData(
                             ClipboardData(text: _transcriptCtrl.text));
@@ -9031,6 +9679,7 @@ class _LectureVideoToTranscriptSheetState
                     const SizedBox(width: 8),
                     Expanded(
                       child: FilledButton(
+                        // @button Lecture Video: user tap action
                         onPressed: () {
                           Navigator.pop(context, {
                             'transcript': _transcriptCtrl.text.trim(),

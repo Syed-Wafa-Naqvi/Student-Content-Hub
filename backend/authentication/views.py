@@ -1,3 +1,4 @@
+"""Module authentication/views.py: backend logic for Student Content Hub."""
 import logging
 import random
 from django.conf import settings
@@ -172,6 +173,7 @@ class CustomTokenRefreshView(TokenRefreshView):
 # -------------------------------------------------------------
 # Student OTP Registration Flow
 # -------------------------------------------------------------
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def send_otp_view(request):
@@ -237,6 +239,7 @@ def send_otp_view(request):
     )
 
 
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def verify_otp_and_register_view(request):
@@ -360,6 +363,7 @@ register_view = verify_otp_and_register_view
 # -------------------------------------------------------------
 # Admin Registration & Approval Flow
 # -------------------------------------------------------------
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def register_admin_view(request):
@@ -435,6 +439,7 @@ def register_admin_view(request):
 # -------------------------------------------------------------
 # Admin Management of Pending Requests
 # -------------------------------------------------------------
+# @endpoint API view handler
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def list_pending_admins_view(request):
@@ -459,6 +464,7 @@ def list_pending_admins_view(request):
     )
 
 
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def approve_admin_view(request, pk):
@@ -548,6 +554,7 @@ def approve_admin_view(request, pk):
 # -------------------------------------------------------------
 # User Profile View (View & Edit)
 # -------------------------------------------------------------
+# @endpoint API view handler
 class UserProfileView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -581,6 +588,7 @@ class UserProfileView(APIView):
         )
 
 
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout_view(request):
@@ -611,6 +619,7 @@ def logout_view(request):
         )
 
 
+# @endpoint API view handler
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -618,6 +627,7 @@ class LogoutView(APIView):
         return logout_view(request._request if hasattr(request, '_request') else request)
 
 
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def change_password_view(request):
@@ -640,6 +650,7 @@ def change_password_view(request):
     )
 
 
+# @endpoint API view handler
 class ChangePasswordView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -647,6 +658,7 @@ class ChangePasswordView(APIView):
         return change_password_view(request._request if hasattr(request, '_request') else request)
 
 
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def forgot_password_view(request):
@@ -691,6 +703,7 @@ def forgot_password_view(request):
     return Response(payload, status=status.HTTP_200_OK)
 
 
+# @endpoint API view handler
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def reset_password_view(request):

@@ -1,3 +1,4 @@
+"""Module ratings/views.py: backend logic for Student Content Hub."""
 from rest_framework import viewsets, permissions, status
 from rest_framework.response import Response
 from django.shortcuts import get_object_or_404
@@ -13,6 +14,7 @@ class IsOwnerOrReadOnly(permissions.BasePermission):
         return obj.user == request.user or (request.user and request.user.is_staff)
 
 
+# @endpoint API view handler
 class RatingViewSet(viewsets.ModelViewSet):
     queryset = Rating.objects.all().order_by('-created_at')
     serializer_class = RatingSerializer

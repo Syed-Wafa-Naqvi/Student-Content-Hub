@@ -27,6 +27,7 @@ Future<StudyLanguage?> showUrduScriptChoiceDialog(BuildContext context) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: const Row(
         children: [
+          // @color App: UI color styling
           Icon(Icons.translate_rounded, color: VaultColors.terracotta),
           SizedBox(width: 8),
           Expanded(
@@ -43,16 +44,20 @@ Future<StudyLanguage?> showUrduScriptChoiceDialog(BuildContext context) {
         children: [
           const Text(
             'Would you like the explanation in Roman Urdu or Nastaliq Urdu (اردو)?',
+            // @color App: UI color styling
             style: TextStyle(fontSize: 13, color: VaultColors.mutedText),
           ),
           const SizedBox(height: 14),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
+              // @color App: UI color styling
               backgroundColor: VaultColors.terracotta,
+              // @color App: UI color styling
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
+            // @button App: user tap action
             onPressed: () => Navigator.pop(ctx, StudyLanguage.romanUrdu),
             icon: const Icon(Icons.abc_rounded),
             label: const Text('Roman Urdu (Aasan Lafzon Mein)', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -60,11 +65,14 @@ Future<StudyLanguage?> showUrduScriptChoiceDialog(BuildContext context) {
           const SizedBox(height: 10),
           ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
+              // @color App: UI color styling
               backgroundColor: VaultColors.forestGreen,
+              // @color App: UI color styling
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
+            // @button App: user tap action
             onPressed: () => Navigator.pop(ctx, StudyLanguage.nastaliqUrdu),
             icon: const Icon(Icons.translate_rounded),
             label: const Text('Nastaliq Urdu (اردو رسم الخط)', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -73,6 +81,7 @@ Future<StudyLanguage?> showUrduScriptChoiceDialog(BuildContext context) {
       ),
       actions: [
         TextButton(
+          // @button App: user tap action
           onPressed: () => Navigator.pop(ctx),
           child: const Text('Cancel'),
         ),
@@ -81,6 +90,7 @@ Future<StudyLanguage?> showUrduScriptChoiceDialog(BuildContext context) {
   );
 }
 
+// @screen StudyLanguageSelector: StudyLanguageSelector widget
 class StudyLanguageSelector extends StatelessWidget {
   final StudyLanguage selected;
   final ValueChanged<StudyLanguage> onChanged;
@@ -115,8 +125,10 @@ class StudyLanguageSelector extends StatelessWidget {
             return ChoiceChip(
               label: Text(lang.shortLabel, style: const TextStyle(fontSize: 12)),
               selected: isSelected,
+              // @color StudyLanguageSelector: UI color styling
               selectedColor: VaultColors.terracotta.withValues(alpha: 0.2),
               labelStyle: TextStyle(
+                // @color StudyLanguageSelector: UI color styling
                 color: isSelected ? VaultColors.terracotta : null,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
               ),
@@ -140,6 +152,7 @@ class StudyLanguageSelector extends StatelessWidget {
   }
 }
 
+// @screen StudyLocalizedText: StudyLocalizedText widget
 class StudyLocalizedText extends StatelessWidget {
   final String text;
   final StudyLanguage language;

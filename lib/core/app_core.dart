@@ -20,21 +20,35 @@ export 'package:academia_sync/core/app_logger.dart';
 /// Edit these constants to restyle primary accents, cards, and dark/light backgrounds app-wide.
 class VaultColors {
   // Brand Palette
+  // @color App: UI color styling
   static const Color charcoal = Color(0xFF232B38);
+  // @color App: UI color styling
   static const Color cream = Color(0xFFFBF6EE);
+  // @color App: UI color styling
   static const Color creamCard = Color(0xFFFFFFFF);
+  // @color App: UI color styling
   static const Color softPeach = Color(0xFFF6ECE3);
+  // @color App: UI color styling
   static const Color lightBlue = Color(0xFFDDEBF8);
+  // @color App: UI color styling
   static const Color terracotta = Color(0xFFD46849);
+  // @color App: UI color styling
   static const Color terracottaSoft = Color(0xFFF7EBE4);
+  // @color App: UI color styling
   static const Color forestGreen = Color(0xFF28533F);
+  // @color App: UI color styling
   static const Color amberOrange = Color(0xFFE89242);
+  // @color App: UI color styling
   static const Color mutedText = Color(0xFF8A94A6);
 
   // Dark Theme
+  // @color App: UI color styling
   static const Color darkBackground = Color(0xFF141922);
+  // @color App: UI color styling
   static const Color darkCard = Color(0xFF1E2633);
+  // @color App: UI color styling
   static const Color darkCardElevated = Color(0xFF273142);
+  // @color App: UI color styling
   static const Color darkBorder = Color(0xFF333E50);
 }
 
@@ -437,6 +451,7 @@ final dioProvider = Provider<Dio>((ref) {
             if (refreshToken != null && refreshToken.isNotEmpty) {
               try {
                 final refreshDio = Dio(BaseOptions(baseUrl: getApiBaseUrl()));
+                // @api App: backend API request
                 final refreshRes = await refreshDio.post<dynamic>(
                   'auth/token/refresh/',
                   data: {'refresh': refreshToken},
@@ -568,6 +583,7 @@ class UserNotifier extends StateNotifier<AuthUser> {
 
     if (token != null && token.isNotEmpty) {
       try {
+        // @api App: backend API request
         final res = await _dio.get<dynamic>('auth/profile/');
         if (res.statusCode == 200 && res.data != null) {
           final data = res.data is Map ? res.data as Map<String, dynamic> : <String, dynamic>{};
@@ -605,6 +621,7 @@ class UserNotifier extends StateNotifier<AuthUser> {
 
   Future<Map<String, dynamic>> login(String usernameOrEmail, String password) async {
     try {
+      // @api App: backend API request
       final res = await _dio.post<dynamic>('auth/login/', data: {
         'username': usernameOrEmail,
         'email': usernameOrEmail,
@@ -644,6 +661,7 @@ class UserNotifier extends StateNotifier<AuthUser> {
     required String semester,
     required String studentId,
   }) async {
+    // @api App: backend API request
     final res = await _dio.patch<dynamic>('auth/profile/', data: {
       'first_name': firstName,
       'last_name': lastName,
@@ -671,6 +689,7 @@ class UserNotifier extends StateNotifier<AuthUser> {
       final refreshToken = await _authService.getRefreshToken();
       if (refreshToken != null && refreshToken.isNotEmpty) {
         await _dio
+            // @api App: backend API request
             .post<dynamic>('auth/logout/', data: {'refresh': refreshToken})
             .timeout(const Duration(seconds: 4));
       }

@@ -1,3 +1,4 @@
+"""Module ai_assistant/tests.py: backend logic for Student Content Hub."""
 import io
 import zipfile
 from django.contrib.auth import get_user_model
@@ -508,4 +509,54 @@ class AIAssistantTests(TestCase):
         ret = self.client.get('/api/ai/courses/CS101/retrieve/?q=Dijkstra')
         self.assertEqual(ret.status_code, status.HTTP_200_OK)
         self.assertTrue(any('Dijkstra' in ch['text'] for ch in ret.data['chunks']))
+
+    def test_15_video_pending_quota_409_cache_isolation_and_global_cap(self):
+        import hashlib
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.utils import timezone
+        from .models import VideoTranscript
+
+        now = timezone.now()
+        # 1. 3 pending transcripts within 60 min -> 4th returns 429
+        self.client.force_authenticate(user=self.student1)
+        for i in range(3):
+            VideoTranscript.objects.create(
+                user=self.student1, file_sha256=f'p{i}', original_filename=f'p{i}.mp4', status='pending',
+            )
+        r_429 = self.client.post(
+            '/api/ai/video-to-audio/',
+            {'file': SimpleUploadedFile('p4.mp4', b'abc', content_type='video/mp4'), 'transcript_style': 'english'},
+            format='multipart',
+        )
+        self.assertEqual(r_429.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+        # 2. /complete/ and /fail/ on already-done transcript -> 409
+        done_vt = VideoTranscript.objects.create(
+            user=self.student1, file_sha256='done1', original_filename='d.mp4',
+            status='done', transcript_text='hi', completed_at=now,
+        )
+        self.assertEqual(
+            self.client.post(f'/api/ai/video-transcripts/{done_vt.id}/complete/', {'transcript': 'x'}, format='json').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+        self.assertEqual(
+            self.client.post(f'/api/ai/video-transcripts/{done_vt.id}/fail/').status_code,
+            status.HTTP_409_CONFLICT,
+        )
+
+        # 3. Other user does not get student1's cached transcript
+        other = User.objects.create_user(username='other_iso', email='oi@u.edu', password='pw')
+        self.client.force_authenticate(user=other)
+        content = b'shared video bytes'
+        VideoTranscript.objects.create(
+            user=self.student1, file_sha256=hashlib.sha256(content).hexdigest(),
+            original_filename='s.mp4', transcript_style='roman_urdu',
+            status='done', transcript_text='secret', completed_at=now,
+        )
+        r_other = self.client.post(
+            '/api/ai/video-to-audio/',
+            {'file': SimpleUploadedFile('s.mp4', content, content_type='video/mp4'), 'transcript_style': 'roman_urdu'},
+            format='multipart',
+        )
+        self.assertNotEqual(r_other.data.get('cached'), True)
 

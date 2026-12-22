@@ -1,3 +1,4 @@
+"""Module smoke_api.py: backend logic for Student Content Hub."""
 import os
 import time
 import django

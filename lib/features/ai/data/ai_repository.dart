@@ -6,6 +6,7 @@ class AIRepository {
   AIRepository(this._dio);
 
   Future<ResourceContentData> fetchResourceContent(int resourceId, {int? page}) async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>(
       'ai/resources/$resourceId/content/',
       queryParameters: page != null ? {'page': page} : null,
@@ -24,6 +25,7 @@ class AIRepository {
       if (language != null) 'language': language,
       if (pageNumber != null) 'page_number': pageNumber,
     };
+    // @api App: backend API request
     final res = await _dio.get<dynamic>(
       'ai/resources/$resourceId/artifacts/',
       queryParameters: params.isEmpty ? null : params,
@@ -41,6 +43,7 @@ class AIRepository {
     String contentText = '',
     Map<String, dynamic> contentJson = const {},
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/resources/$resourceId/artifacts/',
       data: {
@@ -57,6 +60,7 @@ class AIRepository {
   }
 
   Future<Map<String, dynamic>> fetchCoursePastPapersContext(String courseCode) async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/courses/${Uri.encodeComponent(courseCode)}/past-papers-context/');
     return Map<String, dynamic>.from(res.data as Map);
   }
@@ -66,6 +70,7 @@ class AIRepository {
     required String language,
     required String contentText,
   }) async {
+    // @api App: backend API request
     await _dio.post<dynamic>(
       'ai/courses/${Uri.encodeComponent(courseCode)}/exam-pattern/',
       data: {'language': language, 'content_text': contentText},
@@ -73,6 +78,7 @@ class AIRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchSearchContext() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/search-context/');
     final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
@@ -85,6 +91,7 @@ class AIRepository {
     final formData = FormData.fromMap({
       'file': MultipartFile.fromBytes(bytes, filename: filename),
     });
+    // @api App: backend API request
     final res = await _dio.post<dynamic>('ai/extract-upload/', data: formData);
     return Map<String, dynamic>.from(res.data as Map);
   }
@@ -93,6 +100,7 @@ class AIRepository {
     required int resourceId,
     required String text,
   }) async {
+    // @api App: backend API request
     await _dio.post<dynamic>('ai/resources/$resourceId/ocr-text/', data: {'text': text});
   }
 
@@ -100,6 +108,7 @@ class AIRepository {
     required String courseCode,
     required String query,
   }) async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>(
       'ai/courses/${Uri.encodeComponent(courseCode)}/retrieve/',
       queryParameters: {'q': query},
@@ -110,6 +119,7 @@ class AIRepository {
 
   // Tutor & Helpdesk Sessions
   Future<List<Map<String, dynamic>>> fetchTutorSessions({String? mode}) async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>(
       'ai/tutor/sessions/',
       queryParameters: mode != null ? {'mode': mode} : null,
@@ -127,6 +137,7 @@ class AIRepository {
     required String title,
     String language = 'en',
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/tutor/sessions/',
       data: {
@@ -141,6 +152,7 @@ class AIRepository {
   }
 
   Future<void> deleteTutorSession(int sessionId) async {
+    // @api App: backend API request
     await _dio.delete<dynamic>('ai/tutor/sessions/$sessionId/');
   }
 
@@ -152,6 +164,7 @@ class AIRepository {
     String? language,
     List<Map<String, dynamic>>? sources,
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/tutor/sessions/$sessionId/messages/',
       data: {
@@ -168,6 +181,7 @@ class AIRepository {
 
   // Practice Quizzes & Opt-in Weak Topics
   Future<List<Map<String, dynamic>>> fetchQuizzes() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/quizzes/');
     final list = res.data is Map && res.data['results'] is List
         ? res.data['results'] as List
@@ -183,6 +197,7 @@ class AIRepository {
     required bool trackWeakTopics,
     required List<QuizQuestion> questions,
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/quizzes/',
       data: {
@@ -198,6 +213,7 @@ class AIRepository {
   }
 
   Future<void> deleteQuiz(int quizId) async {
+    // @api App: backend API request
     await _dio.delete<dynamic>('ai/quizzes/$quizId/');
   }
 
@@ -207,6 +223,7 @@ class AIRepository {
     required QuizGradeResult gradeResult,
     required bool trackWeakTopics,
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/quizzes/$quizId/submit/',
       data: {
@@ -226,25 +243,30 @@ class AIRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchWeakTopics() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/weak-topics/');
     final list = (res.data is Map ? res.data['data'] : res.data) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   Future<void> toggleWeakTopicResolved(int id) async {
+    // @api App: backend API request
     await _dio.post<dynamic>('ai/weak-topics/$id/');
   }
 
   Future<void> deleteWeakTopic(int id) async {
+    // @api App: backend API request
     await _dio.delete<dynamic>('ai/weak-topics/$id/');
   }
 
   Future<void> clearWeakTopics() async {
+    // @api App: backend API request
     await _dio.delete<dynamic>('ai/weak-topics/');
   }
 
   // Study Plans
   Future<List<Map<String, dynamic>>> fetchStudyPlans() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/study-plans/');
     final list = (res.data is Map ? res.data['data'] : res.data) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
@@ -259,6 +281,7 @@ class AIRepository {
     required String aiAdvice,
     required List<Map<String, dynamic>> items,
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/study-plans/',
       data: {
@@ -276,15 +299,18 @@ class AIRepository {
   }
 
   Future<void> deleteStudyPlan(int planId) async {
+    // @api App: backend API request
     await _dio.delete<dynamic>('ai/study-plans/$planId/');
   }
 
   Future<void> toggleStudyPlanItem(int itemId, bool isCompleted) async {
+    // @api App: backend API request
     await _dio.patch<dynamic>('ai/study-plan-items/$itemId/', data: {'is_completed': isCompleted});
   }
 
   // Admin AI
   Future<List<Map<String, dynamic>>> fetchAdminModerationContext() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/admin/moderation-context/');
     final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
@@ -295,6 +321,7 @@ class AIRepository {
     required AdminReportTriage triage,
     bool applyNote = false,
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/admin/reports/$reportId/insight/',
       data: {
@@ -310,6 +337,7 @@ class AIRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchAdminCatalogAuditContext() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/admin/catalog-audit/');
     final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
@@ -319,6 +347,7 @@ class AIRepository {
     required int resourceId,
     required AdminMetadataSuggestion suggestion,
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/admin/resources/$resourceId/audit/',
       data: {
@@ -335,6 +364,7 @@ class AIRepository {
   }
 
   Future<void> applyAdminCatalogAudit(int resourceId) async {
+    // @api App: backend API request
     await _dio.post<dynamic>('ai/admin/resources/$resourceId/apply-audit/', data: <String, dynamic>{});
   }
 
@@ -347,6 +377,7 @@ class AIRepository {
   }) async {
     if (errorMessage.trim().isEmpty) return;
     try {
+      // @api App: backend API request
       await _dio.post<dynamic>(
         'ai/logs/error/',
         data: {
@@ -362,12 +393,14 @@ class AIRepository {
   }
 
   Future<List<Map<String, dynamic>>> fetchAdminErrorLogs() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/admin/error-logs/');
     final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   Future<List<Map<String, dynamic>>> fetchVivaSessions() async {
+    // @api App: backend API request
     final res = await _dio.get<dynamic>('ai/viva/sessions/');
     final list = (res.data is Map ? res.data['items'] : const <dynamic>[]) as List? ?? const <dynamic>[];
     return list.whereType<Map<dynamic, dynamic>>().map((e) => Map<String, dynamic>.from(e)).toList();
@@ -381,6 +414,7 @@ class AIRepository {
     required List<Map<String, dynamic>> turns,
     required Map<String, dynamic> summary,
   }) async {
+    // @api App: backend API request
     final res = await _dio.post<dynamic>(
       'ai/viva/sessions/',
       data: {

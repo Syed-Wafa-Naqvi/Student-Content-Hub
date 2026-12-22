@@ -1,3 +1,4 @@
+"""Module resources/models.py: backend logic for Student Content Hub."""
 import hashlib
 import os
 from django.conf import settings
@@ -12,6 +13,7 @@ def validate_file_size(file):
         raise ValidationError(f"File size cannot exceed {max_size_mb}MB.")
 
 
+# @model Course: database model
 class Course(models.Model):
     name = models.CharField(max_length=255)
     code = models.CharField(max_length=50, unique=True, help_text="e.g., CS101, MATH202")
@@ -30,6 +32,7 @@ class Course(models.Model):
 CourseCategory = Course
 
 
+# @model Resource: database model
 class Resource(models.Model):
     RESOURCE_TYPES = (
         ('lecture_note', 'Lecture Note'),
@@ -134,6 +137,7 @@ def resource_file_path(instance, filename):
     return f"resources/course_{code}/{filename}"
 
 
+# @model ResourceVersion: database model
 class ResourceVersion(models.Model):
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE, related_name='versions')
     version_number = models.PositiveIntegerField(default=1)
@@ -200,6 +204,7 @@ class ResourceVersion(models.Model):
         super().save(*args, **kwargs)
 
 
+# @model UserActivityLog: database model
 class UserActivityLog(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -220,6 +225,7 @@ class UserActivityLog(models.Model):
         return f"{self.user} - {self.action} at {self.created_at}"
 
 
+# @model ResourceDownload: database model
 class ResourceDownload(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -240,6 +246,7 @@ class ResourceDownload(models.Model):
         return f"{self.user} downloaded {self.resource}"
 
 
+# @model Notification: database model
 class Notification(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -257,6 +264,7 @@ class Notification(models.Model):
         ordering = ['-created_at']
 
 
+# @model NoteRequest: database model
 class NoteRequest(models.Model):
     STATUS_CHOICES = [
         ('open', 'Open'),
@@ -289,6 +297,7 @@ class NoteRequest(models.Model):
         ordering = ['-created_at']
 
 
+# @model NoteRequestVote: database model
 class NoteRequestVote(models.Model):
     request = models.ForeignKey(
         NoteRequest,
@@ -306,6 +315,7 @@ class NoteRequestVote(models.Model):
         unique_together = ('request', 'user')
 
 
+# @model PointEvent: database model
 class PointEvent(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

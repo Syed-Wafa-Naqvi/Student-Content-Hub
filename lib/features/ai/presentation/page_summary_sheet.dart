@@ -5,6 +5,7 @@ import 'package:academia_sync/features/ai/ai_providers.dart';
 import 'package:academia_sync/features/ai/models/ai_models.dart';
 import 'package:academia_sync/features/ai/presentation/language_picker.dart';
 
+// @screen PageSummarySheet: PageSummarySheet widget
 class PageSummarySheet extends ConsumerStatefulWidget {
   final int? resourceId;
   final String title;
@@ -163,6 +164,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
       height: MediaQuery.of(context).size.height * 0.78,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
       decoration: BoxDecoration(
+        // @color PageSummarySheet: UI color styling
         color: isDark ? VaultColors.darkBackground : VaultColors.cream,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
       ),
@@ -174,6 +176,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
               width: 42,
               height: 4,
               decoration: BoxDecoration(
+                // @color PageSummarySheet: UI color styling
                 color: Colors.grey.withValues(alpha: 0.35),
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -182,6 +185,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
           const SizedBox(height: 12),
           Row(
             children: [
+              // @color PageSummarySheet: UI color styling
               const Icon(Icons.auto_awesome_rounded, color: VaultColors.terracotta),
               const SizedBox(width: 8),
               Expanded(
@@ -196,6 +200,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                       widget.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      // @color PageSummarySheet: UI color styling
                       style: const TextStyle(fontSize: 12, color: VaultColors.mutedText),
                     ),
                   ],
@@ -204,6 +209,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
               if (_totalPages > 1) ...[
                 IconButton(
                   icon: const Icon(Icons.chevron_left_rounded),
+                  // @button PageSummarySheet: user tap action
                   onPressed: (!_loading && _selectedPage > 1)
                       ? () {
                           setState(() => _selectedPage--);
@@ -214,6 +220,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                 Text('$_selectedPage / $_totalPages', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                 IconButton(
                   icon: const Icon(Icons.chevron_right_rounded),
+                  // @button PageSummarySheet: user tap action
                   onPressed: (!_loading && _selectedPage < _totalPages)
                       ? () {
                           setState(() => _selectedPage++);
@@ -222,6 +229,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                       : null,
                 ),
               ],
+              // @button PageSummarySheet: user tap action
               IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
             ],
           ),
@@ -243,16 +251,19 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
+                    // @color PageSummarySheet: UI color styling
                     color: VaultColors.forestGreen.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text(
                     'Saved in Vault DB',
+                    // @color PageSummarySheet: UI color styling
                     style: TextStyle(fontSize: 11, color: VaultColors.forestGreen, fontWeight: FontWeight.bold),
                   ),
                 ),
               const Spacer(),
               TextButton.icon(
+                // @button PageSummarySheet: user tap action
                 onPressed: _loading ? null : () => _loadAndSummarize(forceRefresh: true),
                 icon: const Icon(Icons.refresh_rounded, size: 16),
                 label: Text(_language == StudyLanguage.custom ? 'Generate' : 'Regenerate'),
@@ -266,6 +277,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
+                        // @color PageSummarySheet: UI color styling
                         CircularProgressIndicator(color: VaultColors.terracotta),
                         SizedBox(height: 12),
                         Text('Summarizing page with Firebase AI...'),
@@ -277,6 +289,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                         child: Text(
                           _error!,
                           textAlign: TextAlign.center,
+                          // @color PageSummarySheet: UI color styling
                           style: const TextStyle(color: Colors.red, fontSize: 13),
                         ),
                       )
@@ -289,9 +302,11 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                                 Container(
                                   padding: const EdgeInsets.all(16),
                                   decoration: BoxDecoration(
+                                    // @color PageSummarySheet: UI color styling
                                     color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                                     borderRadius: BorderRadius.circular(16),
                                     border: Border.all(
+                                      // @color PageSummarySheet: UI color styling
                                       color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06),
                                     ),
                                   ),
@@ -310,6 +325,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                                       child: Row(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
+                                          // @color PageSummarySheet: UI color styling
                                           const Text('• ', style: TextStyle(color: VaultColors.terracotta, fontWeight: FontWeight.bold)),
                                           Expanded(child: StudyLocalizedText(point, language: _language, style: const TextStyle(fontSize: 13.5))),
                                         ],
@@ -322,6 +338,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                                   Container(
                                     padding: const EdgeInsets.all(14),
                                     decoration: BoxDecoration(
+                                      // @color PageSummarySheet: UI color styling
                                       color: VaultColors.terracotta.withValues(alpha: 0.1),
                                       borderRadius: BorderRadius.circular(14),
                                     ),
@@ -330,6 +347,7 @@ class _PageSummarySheetState extends ConsumerState<PageSummarySheet> {
                                       children: [
                                         const Text(
                                           'Quick Self-Check',
+                                          // @color PageSummarySheet: UI color styling
                                           style: TextStyle(fontWeight: FontWeight.bold, color: VaultColors.terracotta, fontSize: 13),
                                         ),
                                         const SizedBox(height: 4),

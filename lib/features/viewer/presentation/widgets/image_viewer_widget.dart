@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+// @screen Viewer: ImageViewerWidget widget
 class ImageViewerWidget extends ConsumerStatefulWidget {
   final String imageUrl;
   final String resourceTitle;
@@ -44,12 +45,16 @@ class _ImageViewerWidgetState extends ConsumerState<ImageViewerWidget> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // @color Viewer: UI color styling
       backgroundColor: Colors.black,
       appBar: AppBar(
+        // @color Viewer: UI color styling
         backgroundColor: Colors.black.withValues(alpha: 0.7),
+        // @color Viewer: UI color styling
         iconTheme: const IconThemeData(color: Colors.white),
         title: Text(
           widget.resourceTitle,
+          // @color Viewer: UI color styling
           style: const TextStyle(color: Colors.white, fontSize: 16),
           overflow: TextOverflow.ellipsis,
         ),
@@ -75,6 +80,7 @@ class _ImageViewerWidgetState extends ConsumerState<ImageViewerWidget> {
                         ? loadingProgress.cumulativeBytesLoaded /
                             (loadingProgress.expectedTotalBytes ?? 1)
                         : null,
+                    // @color Viewer: UI color styling
                     color: Colors.white,
                   ),
                 );
@@ -84,10 +90,12 @@ class _ImageViewerWidgetState extends ConsumerState<ImageViewerWidget> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      // @color Viewer: UI color styling
                       Icon(Icons.broken_image, color: Colors.white54, size: 64),
                       SizedBox(height: 16),
                       Text(
                         'Failed to load image preview',
+                        // @color Viewer: UI color styling
                         style: TextStyle(color: Colors.white54),
                       ),
                     ],

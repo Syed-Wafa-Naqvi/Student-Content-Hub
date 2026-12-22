@@ -1,3 +1,4 @@
+"""Module ai_assistant/urls.py: backend logic for Student Content Hub."""
 from django.urls import path
 from .views import (
     PracticeQuizDetailView,

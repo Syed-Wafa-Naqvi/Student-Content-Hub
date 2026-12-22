@@ -249,6 +249,9 @@ class FirebaseVaultAIService implements VaultAIService {
           error: e,
           stackTrace: st,
         );
+        if (msg.contains('429') || msg.contains('quota') || msg.contains('resource exhausted')) {
+          throw const AIServiceException('AI limit reached for today. Try again after 1:00 PM.');
+        }
         // Retry with fallback model if model name is not enabled/found
         if (msg.contains('not found') || msg.contains('unsupported') || msg.contains('model')) {
           continue;

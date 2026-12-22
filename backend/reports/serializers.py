@@ -1,3 +1,4 @@
+"""Module reports/serializers.py: backend logic for Student Content Hub."""
 from rest_framework import serializers
 from .models import Report
 

@@ -1,3 +1,4 @@
+"""Module reports/admin.py: backend logic for Student Content Hub."""
 from django.contrib import admin
 from .models import Report
 

@@ -1,7 +1,9 @@
+"""Module ai_assistant/models.py: backend logic for Student Content Hub."""
 from django.conf import settings
 from django.db import models
 
 
+# @model ResourceTextCache: database model
 class ResourceTextCache(models.Model):
     """
     Caches anonymized extracted page-by-page text for uploaded resources
@@ -25,6 +27,7 @@ class ResourceTextCache(models.Model):
         return f"TextCache({self.resource_id}, pages={self.total_pages})"
 
 
+# @model AIStudyArtifact: database model
 class AIStudyArtifact(models.Model):
     """
     Persists AI-generated summaries, page summaries, flashcards, mind maps,
@@ -73,6 +76,7 @@ class AIStudyArtifact(models.Model):
         return f"{self.artifact_type} ({self.language}) for user={self.user_id}"
 
 
+# @model TutorSession: database model
 class TutorSession(models.Model):
     """
     Private chat session for either the 24/7 Course Tutor or the Portal Helpdesk Chatbot.
@@ -107,6 +111,7 @@ class TutorSession(models.Model):
         return f"{self.mode} session #{self.id} (user={self.user_id})"
 
 
+# @model TutorMessage: database model
 class TutorMessage(models.Model):
     """
     Individual message in a private TutorSession.
@@ -133,6 +138,7 @@ class TutorMessage(models.Model):
         return f"Msg({self.role}) in session #{self.session_id}"
 
 
+# @model PracticeQuiz: database model
 class PracticeQuiz(models.Model):
     """
     Custom AI-generated practice test stored privately per user.
@@ -164,6 +170,7 @@ class PracticeQuiz(models.Model):
         return f"Quiz #{self.id}: {self.title}"
 
 
+# @model QuizAttempt: database model
 class QuizAttempt(models.Model):
     """
     Stores a student's answers, score, and instant AI feedback for a PracticeQuiz.
@@ -188,6 +195,7 @@ class QuizAttempt(models.Model):
         ordering = ['-created_at']
 
 
+# @model WeakTopic: database model
 class WeakTopic(models.Model):
     """
     Opt-in weak topic tracker per student (only created when student asks to track weak topics).
@@ -212,6 +220,7 @@ class WeakTopic(models.Model):
         return f"{self.topic} ({self.course_code}) x{self.miss_count}"
 
 
+# @model StudyPlan: database model
 class StudyPlan(models.Model):
     """
     AI-generated personalized revision plan built around exams, deadlines, and timetable.
@@ -233,6 +242,7 @@ class StudyPlan(models.Model):
         ordering = ['-created_at']
 
 
+# @model StudyPlanItem: database model
 class StudyPlanItem(models.Model):
     """
     Individual revision block inside a StudyPlan.
@@ -260,6 +270,7 @@ class StudyPlanItem(models.Model):
         ordering = ['id']
 
 
+# @model AdminAIInsight: database model
 class AdminAIInsight(models.Model):
     """
     Admin-only AI insights for report triage and catalog metadata audits.
@@ -305,6 +316,7 @@ class AdminAIInsight(models.Model):
         ordering = ['-updated_at']
 
 
+# @model AIErrorLog: database model
 class AIErrorLog(models.Model):
     """
     Stores sanitized client/server AI error diagnostics so admins can inspect failures
@@ -330,6 +342,7 @@ class AIErrorLog(models.Model):
         return f"[{self.context_tag}] ({self.platform or 'unknown'}) {self.error_message[:60]}"
 
 
+# @model VivaSession: database model
 class VivaSession(models.Model):
     """Private viva simulator session per user."""
     user = models.ForeignKey(
@@ -353,6 +366,7 @@ class VivaSession(models.Model):
         return f"Viva {self.course_code} ({self.user_id}) - {self.score_out_of_10}/10"
 
 
+# @model VideoTranscript: database model
 class VideoTranscript(models.Model):
     """Stores lecture video -> audio -> transcript jobs and quota records."""
     class TranscriptStyle(models.TextChoices):

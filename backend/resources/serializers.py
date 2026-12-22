@@ -1,3 +1,4 @@
+"""Module resources/serializers.py: backend logic for Student Content Hub."""
 import hashlib
 import os
 from django.core.files.uploadedfile import UploadedFile

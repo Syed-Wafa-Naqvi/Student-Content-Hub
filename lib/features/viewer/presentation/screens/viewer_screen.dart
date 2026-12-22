@@ -9,6 +9,7 @@ import 'package:academia_sync/features/ai/ai_providers.dart';
 import 'package:academia_sync/features/ai/models/ai_models.dart';
 import 'package:academia_sync/features/ai/presentation/page_summary_sheet.dart';
 
+// @screen Viewer: ViewerScreen widget
 class ViewerScreen extends ConsumerStatefulWidget {
   final String fileUrl;
   final String title;
@@ -150,6 +151,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     });
 
     try {
+      // @api Viewer: backend API request
       final res = await _getDio().get<dynamic>(
         widget.fileUrl,
         cancelToken: _cancelToken,
@@ -197,32 +199,41 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     final isSpreadsheet = _isExcel(widget.fileUrl);
 
     String typeBadge = 'DOCUMENT';
+    // @color Viewer: UI color styling
     Color badgeColor = const Color(0xFFD46849);
     if (isPdfFile) {
       typeBadge = 'PDF';
+      // @color Viewer: UI color styling
       badgeColor = Colors.red.shade700;
     } else if (isImg) {
       typeBadge = 'IMAGE';
+      // @color Viewer: UI color styling
       badgeColor = Colors.teal;
     } else if (isDoc) {
       typeBadge = 'WORD DOC';
+      // @color Viewer: UI color styling
       badgeColor = Colors.blue.shade700;
     } else if (isPres) {
       typeBadge = 'SLIDES / PPT';
+      // @color Viewer: UI color styling
       badgeColor = Colors.orange.shade800;
     } else if (isSpreadsheet) {
       typeBadge = 'EXCEL';
+      // @color Viewer: UI color styling
       badgeColor = Colors.green.shade700;
     } else if (isTxt) {
       typeBadge = 'TEXT';
+      // @color Viewer: UI color styling
       badgeColor = Colors.blueGrey;
     }
 
     return Scaffold(
+      // @color Viewer: UI color styling
       backgroundColor: isDark ? const Color(0xFF141922) : const Color(0xFFFBF6EE),
       appBar: _isPresentationMode
           ? null
           : AppBar(
+              // @color Viewer: UI color styling
               backgroundColor: isDark ? const Color(0xFF1E2633) : Colors.white,
               elevation: 0.5,
               title: Column(
@@ -237,6 +248,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   if (widget.courseCode != null && widget.courseCode!.isNotEmpty)
                     Text(
                       widget.courseCode!,
+                      // @color Viewer: UI color styling
                       style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
                     ),
                 ],
@@ -273,6 +285,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   IconButton(
                     icon: Icon(_isPresentationMode ? Icons.fullscreen_exit : Icons.fullscreen),
                     tooltip: 'Fullscreen Mode',
+                    // @button Viewer: user tap action
                     onPressed: () => setState(() => _isPresentationMode = !_isPresentationMode),
                   ),
                 ],
@@ -282,6 +295,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   IconButton(
                     icon: const Icon(Icons.zoom_out_map),
                     tooltip: 'Reset Zoom',
+                    // @button Viewer: user tap action
                     onPressed: () {
                       _imageTransformController.value = Matrix4.identity();
                     },
@@ -290,19 +304,24 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 // Explain at my level
                 IconButton(
                   icon: const Icon(Icons.psychology_alt_outlined),
+                  // @color Viewer: UI color styling
                   color: const Color(0xFFD97757),
                   tooltip: 'Explain at my level',
+                  // @button Viewer: user tap action
                   onPressed: _explainCurrentPage,
                 ),
                 // AI Page / Document Summary
                 IconButton(
                   icon: const Icon(Icons.auto_awesome_rounded),
+                  // @color Viewer: UI color styling
                   color: const Color(0xFFD97757),
                   tooltip: 'AI Summarize Page',
+                  // @button Viewer: user tap action
                   onPressed: () {
                     showModalBottomSheet<void>(
                       context: context,
                       isScrollControlled: true,
+                      // @color Viewer: UI color styling
                       backgroundColor: Colors.transparent,
                       builder: (_) => PageSummarySheet(
                         resourceId: widget.resourceId,
@@ -320,6 +339,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 IconButton(
                   icon: const Icon(Icons.open_in_new_rounded),
                   tooltip: 'Open in Browser / External App',
+                  // @button Viewer: user tap action
                   onPressed: _launchExternalUrl,
                 ),
                 const SizedBox(width: 4),
@@ -393,11 +413,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
+                            // @color Viewer: UI color styling
                             const Icon(Icons.image_not_supported_outlined, size: 54, color: Colors.orange),
                             const SizedBox(height: 12),
                             const Text('Image preview could not be loaded.', style: TextStyle(fontWeight: FontWeight.bold)),
                             const SizedBox(height: 8),
                             ElevatedButton.icon(
+                              // @button Viewer: user tap action
                               onPressed: _launchExternalUrl,
                               icon: const Icon(Icons.download_rounded),
                               label: const Text('Open / Download Image'),
@@ -433,6 +455,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
             // Loading overlay
             if (_isLoading)
               Container(
+                // @color Viewer: UI color styling
                 color: isDark ? Colors.black54 : Colors.white60,
                 child: const Center(
                   child: CircularProgressIndicator(),
@@ -447,6 +470,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      // @color Viewer: UI color styling
                       const Icon(Icons.warning_amber_rounded, size: 58, color: Colors.orange),
                       const SizedBox(height: 14),
                       const Text(
@@ -457,10 +481,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                       Text(
                         _errorMessage.isNotEmpty ? _errorMessage : 'Document stream failed to load.',
                         textAlign: TextAlign.center,
+                        // @color Viewer: UI color styling
                         style: const TextStyle(color: Colors.grey),
                       ),
                       const SizedBox(height: 18),
                       ElevatedButton.icon(
+                        // @button Viewer: user tap action
                         onPressed: _launchExternalUrl,
                         icon: const Icon(Icons.open_in_new_rounded),
                         label: const Text('Open External Viewer'),
@@ -476,11 +502,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 top: 16,
                 right: 16,
                 child: Material(
+                  // @color Viewer: UI color styling
                   color: Colors.black54,
                   borderRadius: BorderRadius.circular(20),
                   child: IconButton(
+                    // @color Viewer: UI color styling
                     icon: const Icon(Icons.fullscreen_exit, color: Colors.white),
                     tooltip: 'Exit Fullscreen',
+                    // @button Viewer: user tap action
                     onPressed: () => setState(() => _isPresentationMode = false),
                   ),
                 ),
@@ -491,16 +520,19 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
       bottomNavigationBar: (isPdfFile && !_isLoading && !_hasError && !_isPresentationMode && _totalPages > 0)
           ? Container(
               padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              // @color Viewer: UI color styling
               color: isDark ? const Color(0xFF1E2633) : Colors.white,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   IconButton(
                     icon: const Icon(Icons.first_page),
+                    // @button Viewer: user tap action
                     onPressed: () => _pdfViewerController.firstPage(),
                   ),
                   IconButton(
                     icon: const Icon(Icons.chevron_left),
+                    // @button Viewer: user tap action
                     onPressed: () => _pdfViewerController.previousPage(),
                   ),
                   const SizedBox(width: 8),
@@ -532,10 +564,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                   const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.chevron_right),
+                    // @button Viewer: user tap action
                     onPressed: () => _pdfViewerController.nextPage(),
                   ),
                   IconButton(
                     icon: const Icon(Icons.last_page),
+                    // @button Viewer: user tap action
                     onPressed: () => _pdfViewerController.lastPage(),
                   ),
                 ],
@@ -556,6 +590,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         // Text Toolbar
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          // @color Viewer: UI color styling
           color: isDark ? const Color(0xFF1E2633) : const Color(0xFFF6ECE3),
           child: Row(
             children: [
@@ -564,12 +599,14 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
               IconButton(
                 icon: const Icon(Icons.text_decrease_rounded, size: 18),
                 tooltip: 'Decrease font size',
+                // @button Viewer: user tap action
                 onPressed: () => setState(() => _textFontSize = (_textFontSize - 1).clamp(10.0, 26.0)),
               ),
               Text('${_textFontSize.toInt()} pt', style: const TextStyle(fontSize: 12)),
               IconButton(
                 icon: const Icon(Icons.text_increase_rounded, size: 18),
                 tooltip: 'Increase font size',
+                // @button Viewer: user tap action
                 onPressed: () => setState(() => _textFontSize = (_textFontSize + 1).clamp(10.0, 26.0)),
               ),
             ],
@@ -614,11 +651,13 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
           child: Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
+              // @color Viewer: UI color styling
               color: isDark ? const Color(0xFF1E2633) : Colors.white,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: accentColor.withValues(alpha: 0.3)),
               boxShadow: [
                 BoxShadow(
+                  // @color Viewer: UI color styling
                   color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
@@ -656,6 +695,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 const SizedBox(height: 6),
                 Text(
                   _officeFileSizeLabel != null ? '$formatLabel • $_officeFileSizeLabel' : formatLabel,
+                  // @color Viewer: UI color styling
                   style: TextStyle(fontSize: 13, color: Colors.grey.shade500, fontWeight: FontWeight.w500),
                 ),
                 const SizedBox(height: 16),
@@ -672,6 +712,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                       Expanded(
                         child: Text(
                           'File: $fileName\nBinary Office formats cannot be rendered directly inside the app. Open or download to view in $appSuggestion.',
+                          // @color Viewer: UI color styling
                           style: TextStyle(fontSize: 12, height: 1.4, color: isDark ? Colors.white70 : Colors.black87),
                         ),
                       ),
@@ -682,10 +723,12 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: accentColor,
+                    // @color Viewer: UI color styling
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
+                  // @button Viewer: user tap action
                   onPressed: _launchExternalUrl,
                   icon: const Icon(Icons.open_in_new_rounded, size: 18),
                   label: Text(actionLabel, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -702,6 +745,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return _buildOfficeDocumentCard(
       isDark: isDark,
       icon: Icons.description_rounded,
+      // @color Viewer: UI color styling
       accentColor: Colors.blue.shade700,
       formatLabel: 'Microsoft Word Document (.doc / .docx)',
       appSuggestion: 'Microsoft Word or LibreOffice Writer',
@@ -713,6 +757,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return _buildOfficeDocumentCard(
       isDark: isDark,
       icon: Icons.slideshow_rounded,
+      // @color Viewer: UI color styling
       accentColor: Colors.orange.shade800,
       formatLabel: 'PowerPoint Presentation (.ppt / .pptx)',
       appSuggestion: 'PowerPoint, Google Slides, or LibreOffice Impress',
@@ -724,6 +769,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     return _buildOfficeDocumentCard(
       isDark: isDark,
       icon: Icons.table_chart_rounded,
+      // @color Viewer: UI color styling
       accentColor: Colors.green.shade700,
       formatLabel: 'Excel Spreadsheet (.xls / .xlsx)',
       appSuggestion: 'Excel, Google Sheets, or LibreOffice Calc',
@@ -741,13 +787,16 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            // @color Viewer: UI color styling
             const Icon(Icons.insert_drive_file_outlined, size: 64, color: Colors.blueGrey),
             const SizedBox(height: 16),
             Text(widget.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
             const SizedBox(height: 8),
+            // @color Viewer: UI color styling
             Text('Ready to open or download', style: TextStyle(color: Colors.grey.shade500)),
             const SizedBox(height: 20),
             ElevatedButton.icon(
+              // @button Viewer: user tap action
               onPressed: _launchExternalUrl,
               icon: const Icon(Icons.open_in_new),
               label: const Text('Open / Download File'),
@@ -808,6 +857,7 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   }
 }
 
+// @screen ExplainBottomSheet: ExplainBottomSheet widget
 class _ExplainBottomSheet extends StatefulWidget {
   final String textToExplain;
   final String courseCode;
@@ -877,6 +927,7 @@ class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
                     ),
                     if (snap.connectionState == ConnectionState.done && answer.isNotEmpty)
                       TextButton.icon(
+                        // @button ExplainBottomSheet: user tap action
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: answer));
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -906,6 +957,7 @@ class _ExplainBottomSheetState extends State<_ExplainBottomSheet> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (snap.hasError)
+                  // @color ExplainBottomSheet: UI color styling
                   Text('Failed to explain: ${snap.error}', style: const TextStyle(color: Colors.red))
                 else
                   ConstrainedBox(

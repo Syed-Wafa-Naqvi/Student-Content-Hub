@@ -1,3 +1,4 @@
+"""Module authentication/serializers.py: backend logic for Student Content Hub."""
 import re
 from django.contrib.auth import get_user_model
 from rest_framework import serializers

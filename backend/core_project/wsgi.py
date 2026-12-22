@@ -1,3 +1,4 @@
+"""Module core_project/wsgi.py: backend logic for Student Content Hub."""
 import os
 from django.core.wsgi import get_wsgi_application
 

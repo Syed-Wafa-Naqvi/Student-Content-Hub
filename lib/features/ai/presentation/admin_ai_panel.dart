@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:academia_sync/core/app_core.dart';
 import 'package:academia_sync/features/ai/ai_providers.dart';
 
+// @screen Admin AI Panel: AdminAIPanel widget
 class AdminAIPanel extends ConsumerStatefulWidget {
   final VoidCallback onCatalogUpdated;
 
@@ -47,6 +48,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
     setState(() => _loadingWeakTopics = true);
     try {
       final code = _weakTopicCourseCtrl.text.trim();
+      // @api Admin AI Panel: backend API request
       final res = await ref.read(dioProvider).get<dynamic>(
             'ai/admin/weak-topics/',
             queryParameters: code.isNotEmpty ? {'course_code': code} : null,
@@ -161,8 +163,10 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
       margin: const EdgeInsets.only(top: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
+        // @color Admin AI Panel: UI color styling
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(18),
+        // @color Admin AI Panel: UI color styling
         border: Border.all(color: VaultColors.terracotta.withValues(alpha: 0.35)),
       ),
       child: Column(
@@ -170,6 +174,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
         children: [
           const Row(
             children: [
+              // @color Admin AI Panel: UI color styling
               Icon(Icons.auto_awesome_rounded, color: VaultColors.terracotta, size: 20),
               SizedBox(width: 8),
               Expanded(
@@ -186,22 +191,27 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
             runSpacing: 8,
             children: [
               ElevatedButton.icon(
+                // @color Admin AI Panel: UI color styling
                 style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                // @button Admin AI Panel: user tap action
                 onPressed: _loadingModeration ? null : _loadModerationContext,
                 icon: const Icon(Icons.policy_outlined, size: 16),
                 label: const Text('Load AI Report Triage', style: TextStyle(fontSize: 12)),
               ),
               OutlinedButton.icon(
+                // @button Admin AI Panel: user tap action
                 onPressed: _loadingAudit ? null : _loadCatalogAudit,
                 icon: const Icon(Icons.fact_check_outlined, size: 16),
                 label: const Text('Load Catalog Audit', style: TextStyle(fontSize: 12)),
               ),
               OutlinedButton.icon(
+                // @button Admin AI Panel: user tap action
                 onPressed: _loadingErrorLogs ? null : _loadErrorLogs,
                 icon: const Icon(Icons.bug_report_outlined, size: 16),
                 label: const Text('Load AI Error Logs', style: TextStyle(fontSize: 12)),
               ),
               OutlinedButton.icon(
+                // @button Admin AI Panel: user tap action
                 onPressed: _loadingWeakTopics ? null : _loadWeakTopics,
                 icon: const Icon(Icons.analytics_outlined, size: 16),
                 label: const Text('Weak-Topic Report', style: TextStyle(fontSize: 12)),
@@ -228,6 +238,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
               final insight = item['insight'] as Map<String, dynamic>?;
               final busy = _busyReports.contains(repId);
               return Card(
+                // @color Admin AI Panel: UI color styling
                 color: isDark ? VaultColors.darkBackground : VaultColors.softPeach.withValues(alpha: 0.45),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -243,6 +254,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
                             ),
                           ),
                           ElevatedButton(
+                            // @button Admin AI Panel: user tap action
                             onPressed: busy ? null : () => _analyzeReport(item),
                             child: Text(busy ? 'Analyzing...' : (insight == null ? 'Analyze AI' : 'Re-run AI'), style: const TextStyle(fontSize: 11)),
                           ),
@@ -252,6 +264,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
                         const SizedBox(height: 6),
                         Text(
                           'Severity: ${insight['severity']} • Action: ${insight['recommended_action']}',
+                          // @color Admin AI Panel: UI color styling
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: VaultColors.terracotta),
                         ),
                         const SizedBox(height: 3),
@@ -273,6 +286,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
               final insight = item['insight'] as Map<String, dynamic>?;
               final busy = _busyResources.contains(resId);
               return Card(
+                // @color Admin AI Panel: UI color styling
                 color: isDark ? VaultColors.darkBackground : VaultColors.softPeach.withValues(alpha: 0.45),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -288,6 +302,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
                             ),
                           ),
                           ElevatedButton(
+                            // @button Admin AI Panel: user tap action
                             onPressed: busy ? null : () => _auditResource(item),
                             child: Text(busy ? '...' : 'Audit AI', style: const TextStyle(fontSize: 11)),
                           ),
@@ -297,6 +312,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
                         const SizedBox(height: 6),
                         Text(
                           'Suggested: ${insight['suggested_department']} / ${insight['suggested_semester']} (${insight['suggested_course_code']})',
+                          // @color Admin AI Panel: UI color styling
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: VaultColors.forestGreen),
                         ),
                         Text(insight['summary']?.toString() ?? '', style: const TextStyle(fontSize: 12)),
@@ -304,6 +320,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
                           Align(
                             alignment: Alignment.centerRight,
                             child: TextButton.icon(
+                              // @button Admin AI Panel: user tap action
                               onPressed: busy ? null : () => _applyAuditFix(resId),
                               icon: const Icon(Icons.check_circle_outline, size: 16),
                               label: const Text('Apply Metadata Fix', style: TextStyle(fontSize: 12)),
@@ -318,6 +335,7 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
           ],
           if (_weakTopicsLoaded && _weakTopics.isEmpty) ...[
             const SizedBox(height: 12),
+            // @color Admin AI Panel: UI color styling
             const Text('No topics yet for this course.', style: TextStyle(fontSize: 12.5, color: VaultColors.mutedText)),
           ],
           if (_weakTopics.isNotEmpty) ...[
@@ -326,8 +344,10 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
             const SizedBox(height: 6),
             ..._weakTopics.map((wt) => ListTile(
                   dense: true,
+                  // @color Admin AI Panel: UI color styling
                   leading: const Icon(Icons.analytics_outlined, size: 18, color: VaultColors.terracotta),
                   title: Text('${wt['course_code']} • ${wt['topic']}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  // @color Admin AI Panel: UI color styling
                   trailing: Text('${wt['student_count']} students (${wt['percentage']}%)', style: const TextStyle(fontSize: 12, color: VaultColors.mutedText)),
                 )),
           ],
@@ -341,9 +361,11 @@ class _AdminAIPanelState extends ConsumerState<AdminAIPanel> {
               final msg = log['error_message']?.toString() ?? '';
               final ts = log['created_at']?.toString() ?? '';
               return Card(
+                // @color Admin AI Panel: UI color styling
                 color: isDark ? VaultColors.darkBackground : Colors.red.shade50,
                 child: ListTile(
                   dense: true,
+                  // @color Admin AI Panel: UI color styling
                   leading: const Icon(Icons.error_outline_rounded, color: Colors.red, size: 20),
                   title: Text('$tag • $plat', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
                   subtitle: Text(

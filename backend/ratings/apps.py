@@ -1,3 +1,4 @@
+"""Module ratings/apps.py: backend logic for Student Content Hub."""
 from __future__ import annotations
 
 import logging

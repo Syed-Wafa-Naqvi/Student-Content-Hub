@@ -1,3 +1,4 @@
+"""Module resources/services.py: backend logic for Student Content Hub."""
 from django.db.models import Sum
 from .models import Notification, PointEvent
 

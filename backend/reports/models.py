@@ -1,3 +1,4 @@
+"""Module reports/models.py: backend logic for Student Content Hub."""
 from django.conf import settings
 from django.db import models
 
@@ -19,6 +20,7 @@ class ReportStatus(models.TextChoices):
     DISMISSED = 'dismissed', 'Dismissed'
 
 
+# @model Report: database model
 class Report(models.Model):
     resource = models.ForeignKey(
         'resources.Resource',

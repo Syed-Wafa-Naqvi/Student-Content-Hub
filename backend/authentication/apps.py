@@ -1,3 +1,4 @@
+"""Module authentication/apps.py: backend logic for Student Content Hub."""
 from django.apps import AppConfig
 
 

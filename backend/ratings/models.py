@@ -1,8 +1,10 @@
+"""Module ratings/models.py: backend logic for Student Content Hub."""
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
+# @model Rating: database model
 class Rating(models.Model):
     resource = models.ForeignKey(
         "resources.Resource",

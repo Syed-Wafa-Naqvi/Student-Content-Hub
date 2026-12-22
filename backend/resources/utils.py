@@ -1,3 +1,4 @@
+"""Module resources/utils.py: backend logic for Student Content Hub."""
 import hashlib
 import os
 from django.core.exceptions import ValidationError

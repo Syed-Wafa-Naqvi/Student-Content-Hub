@@ -1,3 +1,4 @@
+"""Module resources/tests.py: backend logic for Student Content Hub."""
 from django.test import TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth import get_user_model

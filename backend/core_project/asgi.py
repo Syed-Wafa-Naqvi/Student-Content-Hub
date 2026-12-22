@@ -1,3 +1,4 @@
+"""Module core_project/asgi.py: backend logic for Student Content Hub."""
 import os
 from django.core.asgi import get_asgi_application
 

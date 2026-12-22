@@ -1,3 +1,4 @@
+"""Module find_missing.py: backend logic for Student Content Hub."""
 import ast, pathlib
 
 ROOT = pathlib.Path(".")

@@ -7,6 +7,7 @@ import 'package:academia_sync/features/ai/presentation/language_picker.dart';
 import 'package:academia_sync/features/viewer/presentation/screens/viewer_screen.dart';
 import 'package:academia_sync/features/ai/presentation/page_summary_sheet.dart';
 
+// @screen Study Studio: AIStudyStudioSheet widget
 class AIStudyStudioSheet extends ConsumerStatefulWidget {
   final Map<String, dynamic> resource;
   final int initialTab;
@@ -410,6 +411,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(formatUserFacingAIError(e, contextTag: 'StudyStudio')),
+        // @color Study Studio: UI color styling
         backgroundColor: Colors.red.shade700,
       ),
     );
@@ -422,6 +424,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
     return Container(
       height: MediaQuery.of(context).size.height * 0.90,
       decoration: BoxDecoration(
+        // @color Study Studio: UI color styling
         color: isDark ? VaultColors.darkBackground : VaultColors.cream,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -431,12 +434,14 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
             margin: const EdgeInsets.only(top: 10, bottom: 6),
             width: 44,
             height: 4,
+            // @color Study Studio: UI color styling
             decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(10)),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
+                // @color Study Studio: UI color styling
                 const Icon(Icons.auto_awesome_rounded, color: VaultColors.terracotta),
                 const SizedBox(width: 8),
                 Expanded(
@@ -448,6 +453,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                         const SizedBox(height: 2),
                         const Text(
                           'Text read by AI from handwriting',
+                          // @color Study Studio: UI color styling
                           style: TextStyle(fontSize: 11.5, color: VaultColors.terracotta, fontWeight: FontWeight.w600),
                         ),
                       ],
@@ -455,6 +461,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                         '$_courseCode • $_title',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        // @color Study Studio: UI color styling
                         style: const TextStyle(fontSize: 12, color: VaultColors.mutedText),
                       ),
                     ],
@@ -462,10 +469,12 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                 ),
                 if ((_docContent?.totalPages ?? 0) > 1)
                   TextButton.icon(
+                    // @button Study Studio: user tap action
                     onPressed: () {
                       showModalBottomSheet<void>(
                         context: context,
                         isScrollControlled: true,
+                        // @color Study Studio: UI color styling
                         backgroundColor: Colors.transparent,
                         builder: (_) => PageSummarySheet(
                           resourceId: _resourceId,
@@ -482,12 +491,15 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                 if (widget.onOpenTutor != null)
                   IconButton(
                     tooltip: 'Open in 24/7 Course Tutor',
+                    // @color Study Studio: UI color styling
                     icon: const Icon(Icons.psychology_alt_rounded, color: VaultColors.forestGreen),
+                    // @button Study Studio: user tap action
                     onPressed: () {
                       Navigator.pop(context);
                       widget.onOpenTutor!(widget.resource);
                     },
                   ),
+                // @button Study Studio: user tap action
                 IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
               ],
             ),
@@ -504,7 +516,9 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
           TabBar(
             controller: _tabController,
             isScrollable: true,
+            // @color Study Studio: UI color styling
             labelColor: VaultColors.terracotta,
+            // @color Study Studio: UI color styling
             indicatorColor: VaultColors.terracotta,
             tabs: const [
               Tab(text: 'Summary'),
@@ -516,6 +530,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
           ),
           Expanded(
             child: _loadingDoc
+                // @color Study Studio: UI color styling
                 ? const Center(child: CircularProgressIndicator(color: VaultColors.terracotta))
                 : _docError != null
                     ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_docError!)))
@@ -546,17 +561,21 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
             runSpacing: 8,
             children: [
               ElevatedButton.icon(
+                // @color Study Studio: UI color styling
                 style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+                // @button Study Studio: user tap action
                 onPressed: _loadingSummary ? null : _generateSummary,
                 icon: const Icon(Icons.summarize_rounded, size: 18),
                 label: Text(_summary == null ? 'Generate Smart Summary' : 'Regenerate Summary'),
               ),
               OutlinedButton.icon(
+                // @button Study Studio: user tap action
                 onPressed: _loadingSummary ? null : _checkPrerequisites,
                 icon: const Icon(Icons.school_outlined, size: 18),
                 label: const Text('Prerequisites Check'),
               ),
               OutlinedButton.icon(
+                // @button Study Studio: user tap action
                 onPressed: _loadingRadar ? null : _analyzeCoursePattern,
                 icon: const Icon(Icons.radar_rounded, size: 18),
                 label: Text('$_courseCode Exam Radar'),
@@ -564,6 +583,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
             ],
           ),
           if (_loadingSummary || _loadingRadar)
+            // @color Study Studio: UI color styling
             const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: VaultColors.terracotta))),
           if (_summary != null) ...[
             const SizedBox(height: 14),
@@ -585,6 +605,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                // @color Study Studio: UI color styling
                                 const Text('• ', style: TextStyle(color: VaultColors.terracotta, fontWeight: FontWeight.bold)),
                                 Expanded(child: StudyLocalizedText(t, language: _language, style: const TextStyle(fontSize: 13.5))),
                               ],
@@ -623,13 +644,16 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ElevatedButton.icon(
+            // @color Study Studio: UI color styling
             style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+            // @button Study Studio: user tap action
             onPressed: _loadingFlashcards ? null : _generateFlashcards,
             icon: const Icon(Icons.style_rounded, size: 18),
             label: Text(_flashcards.isEmpty ? 'Generate Flashcards' : 'Regenerate Flashcards'),
           ),
           const SizedBox(height: 16),
           if (_loadingFlashcards)
+            // @color Study Studio: UI color styling
             const Expanded(child: Center(child: CircularProgressIndicator(color: VaultColors.terracotta)))
           else if (_flashcards.isEmpty)
             const Expanded(child: Center(child: Text('Tap "Generate Flashcards" to turn this note into active recall cards.')))
@@ -638,20 +662,25 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  // @color Study Studio: UI color styling
                   Text('Card ${_flashcardIdx + 1} of ${_flashcards.length} (Tap card to flip)', style: const TextStyle(color: VaultColors.mutedText, fontSize: 12)),
                   const SizedBox(height: 12),
                   Expanded(
                     child: GestureDetector(
+                      // @button Study Studio: user tap action
                       onTap: () => setState(() => _showFlashcardBack = !_showFlashcardBack),
                       child: Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
                           color: _showFlashcardBack
+                              // @color Study Studio: UI color styling
                               ? VaultColors.forestGreen.withValues(alpha: 0.14)
+                              // @color Study Studio: UI color styling
                               : (isDark ? VaultColors.darkCard : VaultColors.creamCard),
                           borderRadius: BorderRadius.circular(22),
                           border: Border.all(
+                            // @color Study Studio: UI color styling
                             color: _showFlashcardBack ? VaultColors.forestGreen : VaultColors.terracotta.withValues(alpha: 0.4),
                             width: 1.5,
                           ),
@@ -667,6 +696,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 1.2,
+                                    // @color Study Studio: UI color styling
                                     color: _showFlashcardBack ? VaultColors.forestGreen : VaultColors.terracotta,
                                   ),
                                 ),
@@ -684,10 +714,12 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                                       'From: ${_flashcards[_flashcardIdx].sourceResourceTitle ?? 'Document'} – page ${_flashcards[_flashcardIdx].sourcePage}',
                                       style: const TextStyle(fontSize: 11),
                                     ),
+                                    // @button Study Studio: user tap action
                                     onPressed: () async {
                                       final card = _flashcards[_flashcardIdx];
                                       final resId = card.sourceResourceId!;
                                       try {
+                                        // @api Study Studio: backend API request
                                         final resp = await ref.read(dioProvider).get<dynamic>('/resources/$resId/');
                                         if (resp.data is Map && mounted) {
                                           final res = Map<String, dynamic>.from(resp.data as Map<dynamic, dynamic>);
@@ -724,6 +756,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                     children: [
                       IconButton(
                         icon: const Icon(Icons.arrow_back_ios_rounded),
+                        // @button Study Studio: user tap action
                         onPressed: _flashcardIdx > 0
                             ? () => setState(() {
                                   _flashcardIdx--;
@@ -732,11 +765,13 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                             : null,
                       ),
                       ElevatedButton(
+                        // @button Study Studio: user tap action
                         onPressed: () => setState(() => _showFlashcardBack = !_showFlashcardBack),
                         child: Text(_showFlashcardBack ? 'Show Question' : 'Flip Answer'),
                       ),
                       IconButton(
                         icon: const Icon(Icons.arrow_forward_ios_rounded),
+                        // @button Study Studio: user tap action
                         onPressed: _flashcardIdx < _flashcards.length - 1
                             ? () => setState(() {
                                   _flashcardIdx++;
@@ -761,13 +796,16 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ElevatedButton.icon(
+            // @color Study Studio: UI color styling
             style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+            // @button Study Studio: user tap action
             onPressed: _loadingMindMap ? null : _generateMindMap,
             icon: const Icon(Icons.account_tree_rounded, size: 18),
             label: Text(_mindMap == null ? 'Generate Mind Map' : 'Regenerate Mind Map'),
           ),
           const SizedBox(height: 16),
           if (_loadingMindMap)
+            // @color Study Studio: UI color styling
             const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: VaultColors.terracotta)))
           else if (_mindMap == null)
             const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Generate a visual concept map for this resource.')))
@@ -779,12 +817,14 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
   }
 
   Widget _buildMindMapNodeWidget(MindMapNode node, int depth, bool isDark) {
+    // @color Study Studio: UI color styling
     final palette = [VaultColors.terracotta, VaultColors.forestGreen, VaultColors.amberOrange, Colors.blueGrey];
     final color = palette[depth % palette.length];
     return Container(
       margin: EdgeInsets.only(left: depth * 14.0, bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
+        // @color Study Studio: UI color styling
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: color.withValues(alpha: 0.45), width: depth == 0 ? 1.8 : 1),
@@ -824,17 +864,22 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
             title: const Text('Track my weak topics', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
             subtitle: const Text('Off by default — enabled only if you ask the AI to track missed topics.', style: TextStyle(fontSize: 12)),
             value: _trackWeakTopics,
+            // @color Study Studio: UI color styling
             activeTrackColor: VaultColors.forestGreen.withValues(alpha: 0.5),
+            // @color Study Studio: UI color styling
             activeThumbColor: VaultColors.forestGreen,
             onChanged: (v) => setState(() => _trackWeakTopics = v),
           ),
           ElevatedButton.icon(
+            // @color Study Studio: UI color styling
             style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+            // @button Study Studio: user tap action
             onPressed: _loadingQuiz ? null : _generateQuiz,
             icon: const Icon(Icons.quiz_rounded, size: 18),
             label: Text(_quizQuestions.isEmpty ? 'Generate Practice Test' : 'Generate New Test'),
           ),
           if (_loadingQuiz)
+            // @color Study Studio: UI color styling
             const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: VaultColors.terracotta))),
           if (_quizQuestions.isNotEmpty) ...[
             const SizedBox(height: 14),
@@ -844,11 +889,14 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
+                  // @color Study Studio: UI color styling
                   color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: fb == null
+                        // @color Study Studio: UI color styling
                         ? (isDark ? VaultColors.darkBorder : Colors.black12)
+                        // @color Study Studio: UI color styling
                         : (fb.isCorrect ? VaultColors.forestGreen : Colors.red),
                   ),
                 ),
@@ -861,14 +909,17 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                       ...q.options.map((opt) {
                         final selected = _selectedAnswers[q.id] == opt;
                         return InkWell(
+                          // @button Study Studio: user tap action
                           onTap: () => setState(() => _selectedAnswers[q.id] = opt),
                           borderRadius: BorderRadius.circular(10),
                           child: Container(
                             margin: const EdgeInsets.only(bottom: 6),
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             decoration: BoxDecoration(
+                              // @color Study Studio: UI color styling
                               color: selected ? VaultColors.terracotta.withValues(alpha: 0.16) : Colors.transparent,
                               borderRadius: BorderRadius.circular(10),
+                              // @color Study Studio: UI color styling
                               border: Border.all(color: selected ? VaultColors.terracotta : Colors.grey.withValues(alpha: 0.3)),
                             ),
                             child: Row(
@@ -876,6 +927,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                                 Icon(
                                   selected ? Icons.radio_button_checked : Icons.radio_button_off,
                                   size: 18,
+                                  // @color Study Studio: UI color styling
                                   color: selected ? VaultColors.terracotta : VaultColors.mutedText,
                                 ),
                                 const SizedBox(width: 8),
@@ -901,6 +953,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
+                          // @color Study Studio: UI color styling
                           color: fb.isCorrect ? VaultColors.forestGreen : Colors.red.shade700,
                         ),
                       ),
@@ -910,7 +963,9 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
               );
             }),
             ElevatedButton(
+              // @color Study Studio: UI color styling
               style: ElevatedButton.styleFrom(backgroundColor: VaultColors.forestGreen, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 14)),
+              // @button Study Studio: user tap action
               onPressed: _loadingQuiz ? null : _submitQuiz,
               child: const Text('Submit & Get Instant Feedback', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
@@ -936,11 +991,14 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
         children: [
           const Text(
             'Choose English, Roman Urdu, Nastaliq Urdu (اردو), or another language above to translate and simplify this material.',
+            // @color Study Studio: UI color styling
             style: TextStyle(fontSize: 13, color: VaultColors.mutedText),
           ),
           const SizedBox(height: 10),
           ElevatedButton.icon(
+            // @color Study Studio: UI color styling
             style: ElevatedButton.styleFrom(backgroundColor: VaultColors.terracotta, foregroundColor: Colors.white),
+            // @button Study Studio: user tap action
             onPressed: _loadingTranslate
                 ? null
                 : () async {
@@ -959,6 +1017,7 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
           ),
           const SizedBox(height: 14),
           if (_loadingTranslate)
+            // @color Study Studio: UI color styling
             const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator(color: VaultColors.terracotta)))
           else if (_translatedText != null)
             _studioCard(
@@ -975,13 +1034,16 @@ class _AIStudyStudioSheetState extends ConsumerState<AIStudyStudioSheet> with Si
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
+        // @color Study Studio: UI color styling
         color: isDark ? VaultColors.darkCard : VaultColors.creamCard,
         borderRadius: BorderRadius.circular(18),
+        // @color Study Studio: UI color styling
         border: Border.all(color: isDark ? VaultColors.darkBorder : Colors.black.withValues(alpha: 0.06)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // @color Study Studio: UI color styling
           Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: VaultColors.terracotta)),
           const SizedBox(height: 8),
           child,

@@ -1,3 +1,4 @@
+"""Module core_project/views.py: backend logic for Student Content Hub."""
 from django.contrib.auth import get_user_model
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -10,6 +11,7 @@ from core_project.permissions import IsPlatformAdmin
 User = get_user_model()
 
 
+# @endpoint API view handler
 class AdminStatsView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
@@ -27,6 +29,7 @@ class AdminStatsView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+# @endpoint API view handler
 class AdminReportsView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 
@@ -40,6 +43,7 @@ class AdminReportsView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+# @endpoint API view handler
 class AdminReportResolveView(APIView):
     permission_classes = [permissions.IsAuthenticated, IsPlatformAdmin]
 

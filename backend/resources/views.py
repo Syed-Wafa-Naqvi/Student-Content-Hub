@@ -1,3 +1,4 @@
+"""Module resources/views.py: backend logic for Student Content Hub."""
 import hashlib
 import logging
 import os
@@ -53,6 +54,7 @@ class IsOwnerOrAdmin(permissions.BasePermission):
         return False
 
 
+# @endpoint API view handler
 class CourseViewSet(viewsets.ModelViewSet):
     queryset = Course.objects.all().order_by('code')
     serializer_class = CourseSerializer
@@ -70,6 +72,7 @@ class CourseViewSet(viewsets.ModelViewSet):
             )
 
 
+# @endpoint API view handler
 class ResourceViewSet(viewsets.ModelViewSet):
     queryset = (
         Resource.objects.all()
@@ -546,6 +549,7 @@ class ResourceViewSet(viewsets.ModelViewSet):
         })
 
 
+# @endpoint API view handler
 class ResourceVersionViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = ResourceVersion.objects.all().order_by("-created_at")
     serializer_class = ResourceVersionSerializer
@@ -558,6 +562,7 @@ ResourceDetailView = ResourceViewSet
 ResourceVersionListView = ResourceVersionViewSet
 
 
+# @endpoint API view handler
 class ResourceDownloadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -579,6 +584,7 @@ class ResourceDownloadView(APIView):
         })
 
 
+# @endpoint API view handler
 class RatingCreateUpdateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -601,6 +607,7 @@ class RatingCreateUpdateView(APIView):
         return Response(output_serializer.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
+# @endpoint API view handler
 class ReportCreateView(generics.CreateAPIView):
     queryset = Report.objects.all()
     serializer_class = ReportSerializer

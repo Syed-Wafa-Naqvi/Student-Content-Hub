@@ -1,3 +1,4 @@
+"""Module reports/views.py: backend logic for Student Content Hub."""
 from rest_framework import generics, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -14,6 +15,7 @@ class IsAdminOrOwner(permissions.BasePermission):
         return obj.user == request.user
 
 
+# @endpoint API view handler
 class ReportViewSet(viewsets.ModelViewSet):
     queryset = Report.objects.all().order_by('-created_at')
     serializer_class = ReportSerializer
@@ -125,6 +127,7 @@ class ReportViewSet(viewsets.ModelViewSet):
         })
 
 
+# @endpoint API view handler
 class ReportListCreateView(generics.ListCreateAPIView):
     queryset = Report.objects.all().order_by('-created_at')
     serializer_class = ReportSerializer
@@ -176,6 +179,7 @@ class ReportListCreateView(generics.ListCreateAPIView):
         )
 
 
+# @endpoint API view handler
 class ReportDetailView(generics.RetrieveUpdateDestroyAPIView):
     queryset = Report.objects.all()
     serializer_class = ReportSerializer

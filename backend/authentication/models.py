@@ -1,3 +1,4 @@
+"""Module authentication/models.py: backend logic for Student Content Hub."""
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -66,6 +67,7 @@ class User(AbstractUser):
         return (self.role == self.Role.ADMIN or self.is_superuser or self.is_staff) and self.is_approved
 
 
+# @model OTPVerification: database model
 class OTPVerification(models.Model):
     """
     Stores 6-digit one-time passcodes generated for student email verification.

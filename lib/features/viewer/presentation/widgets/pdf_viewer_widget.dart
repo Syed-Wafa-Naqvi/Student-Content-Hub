@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_pdfview/flutter_pdfview.dart';
 
+// @screen Viewer: PdfViewerWidget widget
 class PdfViewerWidget extends ConsumerStatefulWidget {
   final String filePath;
   final String title;
@@ -54,6 +55,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
+                        // @color Viewer: UI color styling
                         const Icon(Icons.error_outline, size: 48, color: Colors.red),
                         const SizedBox(height: 16),
                         Text(
@@ -64,6 +66,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
                         const SizedBox(height: 8),
                         Text(
                           _errorMessage,
+                          // @color Viewer: UI color styling
                           style: TextStyle(color: Colors.grey[600], fontSize: 12),
                           textAlign: TextAlign.center,
                         ),
@@ -120,6 +123,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
                 children: [
                   IconButton(
                     icon: const Icon(Icons.first_page),
+                    // @button Viewer: user tap action
                     onPressed: _currentPage > 0
                         ? () {
                             _pdfViewController?.setPage(0);
@@ -128,6 +132,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.navigate_before),
+                    // @button Viewer: user tap action
                     onPressed: _currentPage > 0
                         ? () {
                             _pdfViewController?.setPage(_currentPage - 1);
@@ -139,6 +144,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.navigate_next),
+                    // @button Viewer: user tap action
                     onPressed: _currentPage < (_totalPages! - 1)
                         ? () {
                             _pdfViewController?.setPage(_currentPage + 1);
@@ -147,6 +153,7 @@ class _PdfViewerWidgetState extends ConsumerState<PdfViewerWidget> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.last_page),
+                    // @button Viewer: user tap action
                     onPressed: _currentPage < (_totalPages! - 1)
                         ? () {
                             _pdfViewController?.setPage(_totalPages! - 1);

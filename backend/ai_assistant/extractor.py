@@ -1,3 +1,4 @@
+"""Module ai_assistant/extractor.py: backend logic for Student Content Hub."""
 import os
 import re
 import xml.etree.ElementTree as ET
