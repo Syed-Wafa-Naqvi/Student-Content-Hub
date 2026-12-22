@@ -269,7 +269,7 @@ LOGGING = {
     },
 }
 
-# Lecture Video -> Transcript limits
+# @limit Lecture Video -> Transcript limits and upload streaming thresholds
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 550 * 1024 * 1024
 VIDEO_MAX_MINUTES = 20

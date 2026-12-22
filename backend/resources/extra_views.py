@@ -138,6 +138,7 @@ def note_requests_list_create_view(request):
     )
 
 
+# @endpoint POST /api/note-requests/<id>/vote/: Upvote an open note request (blocks self-vote & duplicate vote)
 @api_view(['POST'])
 @permission_classes([permissions.IsAuthenticated])
 def note_request_vote_view(request, pk):
@@ -190,6 +191,7 @@ def my_points_view(request):
     return Response({'total_points': total, 'events': events})
 
 
+# @endpoint GET /api/points/leaderboard/: Return top 10 contributors per department
 @api_view(['GET'])
 @permission_classes([permissions.IsAuthenticated])
 def points_leaderboard_view(request):

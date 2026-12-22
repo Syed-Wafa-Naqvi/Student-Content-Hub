@@ -16,6 +16,8 @@ export 'package:academia_sync/core/app_logger.dart';
 // ============================================================================
 // DESIGN SYSTEM & PALETTE (From User UI Spec)
 // ============================================================================
+/// [THEME & COLORS] Global color palette used across Dashboard, Feed, Settings, and AI Hub.
+/// Edit these constants to restyle primary accents, cards, and dark/light backgrounds app-wide.
 class VaultColors {
   // Brand Palette
   static const Color charcoal = Color(0xFF232B38);
@@ -43,6 +45,9 @@ const List<String> kAvailableDepartments = [
   'Computer Science',
   'Artificial Intelligence',
   'IT',
+  'SE',
+  'BBA',
+  'IR',
 ];
 
 const List<String> kAvailableSemesters = [
@@ -67,6 +72,15 @@ String normalizeDepartment(String? dept) {
   }
   if (d.toLowerCase() == 'computer science' || d.toLowerCase() == 'cs') {
     return 'Computer Science';
+  }
+  if (d.toLowerCase() == 'se' || d.toLowerCase() == 'software engineering') {
+    return 'SE';
+  }
+  if (d.toLowerCase() == 'bba') {
+    return 'BBA';
+  }
+  if (d.toLowerCase() == 'ir' || d.toLowerCase() == 'international relations') {
+    return 'IR';
   }
   return kAvailableDepartments.contains(d) ? d : 'Computer Science';
 }

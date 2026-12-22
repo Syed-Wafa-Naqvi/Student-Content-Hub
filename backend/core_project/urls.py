@@ -1,3 +1,8 @@
+"""
+Root URL routing for Student Content Hub backend.
+Maps /api/auth/, /api/resources/, /api/ratings/, /api/reports/, /api/ai/,
+plus /api/notifications/, /api/note-requests/, and /api/points/.
+"""
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings

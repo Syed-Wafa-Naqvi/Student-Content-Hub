@@ -1736,6 +1736,10 @@ class _MainAppScaffoldState extends ConsumerState<MainAppScaffold> {
 // ============================================================================
 // 01 / STUDENT VAULT (Home Dashboard)
 // ============================================================================
+// @screen Dashboard: Main home screen (header, search bar, metrics, department cards, recent notes).
+// @api Dashboard: GET /api/resources/ -> loads recent resources
+// @nav Dashboard: Tapping a note opens Resource Details; tapping a department filters Search Feed
+/// [DASHBOARD / VAULT HOME PAGE] Main home screen: header, search bar, metrics, department cards, and recent notes.
 class VaultHomeScreen extends StatelessWidget {
   final List<dynamic> resources;
   final bool loading;
@@ -2672,6 +2676,10 @@ class VaultHomeScreen extends StatelessWidget {
 // ============================================================================
 // 03 / SEARCH FEED SCREEN (Notes Feed & Filter Chips)
 // ============================================================================
+// @screen Search Feed: Browse, filter by department/type/trust badge, AI Smart Search, and Note Requests.
+// @api Search Feed: GET /api/resources/?search=&resource_type=&trust_badge=&ordering=
+// @nav Search Feed: Tapping "Requests" opens Note Requests; tapping a card opens Resource Details
+/// [SEARCH FEED PAGE] Browse, filter by department/type/trust badge, AI Smart Search, and Note Requests.
 class SearchFeedScreen extends StatefulWidget {
   final List<dynamic> resources;
   final bool loading;
@@ -3275,6 +3283,9 @@ class _SearchFeedScreenState extends State<SearchFeedScreen> {
 // ============================================================================
 // 04 / STUDENT WORKSPACE (Stats, Course Tasks & Admin Hub)
 // ============================================================================
+// @screen Admin Panel: Student study tasks, downloaded notes, and Admin Hub moderation/reports.
+// @nav Admin Panel: Admins can open Admin AI Panel, Weak-Topic Report, and moderation actions
+/// [WORKSPACE / ADMIN HUB PAGE] Student study tasks, downloaded notes, and Admin Hub moderation/reports.
 class StudentWorkspaceScreen extends ConsumerStatefulWidget {
   final List<dynamic> resources;
   final int savedCount;
@@ -4662,6 +4673,9 @@ class DonutProgressPainter extends CustomPainter {
 // ============================================================================
 // 05 / MY SETTINGS & CUSTOMIZATION SCREEN
 // ============================================================================
+// @screen Settings: User profile, department/semester, dark mode, My Points & Leaderboard, and Sign Out.
+// @api Settings: GET /api/points/me/, GET /api/points/leaderboard/?department=
+/// [SETTINGS PAGE] User profile, department/semester, dark mode, My Points & Leaderboard, and Sign Out.
 class MySettingsScreen extends ConsumerStatefulWidget {
   final VoidCallback onProfileUpdated;
 
@@ -6332,6 +6346,9 @@ class _DocInspectorModalState extends ConsumerState<DocInspectorModal> {
 // ============================================================================
 // UPLOAD NOTE MODAL
 // ============================================================================
+// @screen Upload: Upload PDF/DOCX/image, Lecture Audio to Notes, Lecture Video to Transcript, and similarity check.
+// @api Upload: POST /api/resources/, POST /api/ai/extract-upload/, POST /api/ai/video-to-audio/
+/// [UPLOAD NOTE MODAL] Upload PDF/DOCX/image, Lecture Audio to Notes, Lecture Video to Transcript, and similarity check.
 class UploadNoteModal extends ConsumerStatefulWidget {
   final VoidCallback onUploaded;
 
