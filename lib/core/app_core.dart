@@ -422,6 +422,10 @@ final dioProvider = Provider<Dio>((ref) {
       baseUrl: baseUrl,
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(seconds: 20),
+      // Disable HTTP keep-alive on non-web platforms to prevent stale socket reuse
+      // ("Connection closed before full header was received") with ngrok / Django runserver
+      // after long Firebase AI calls.
+      persistentConnection: kIsWeb,
       headers: <String, dynamic>{
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -450,7 +454,19 @@ final dioProvider = Provider<Dio>((ref) {
             final refreshToken = await authService.getRefreshToken();
             if (refreshToken != null && refreshToken.isNotEmpty) {
               try {
-                final refreshDio = Dio(BaseOptions(baseUrl: getApiBaseUrl()));
+                final refreshDio = Dio(
+                  BaseOptions(
+                    baseUrl: getApiBaseUrl(),
+                    connectTimeout: const Duration(seconds: 20),
+                    receiveTimeout: const Duration(seconds: 20),
+                    persistentConnection: kIsWeb,
+                    headers: <String, dynamic>{
+                      'Content-Type': 'application/json',
+                      'Accept': 'application/json',
+                      if (baseUrl.toLowerCase().contains('ngrok')) 'ngrok-skip-browser-warning': 'true',
+                    },
+                  ),
+                );
                 // @api App: backend API request
                 final refreshRes = await refreshDio.post<dynamic>(
                   'auth/token/refresh/',
