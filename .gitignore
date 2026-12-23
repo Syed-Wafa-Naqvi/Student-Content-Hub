@@ -91,3 +91,13 @@ macos/Runner/GoogleService-Info.plist
 
 # Private Signing and Cloud Credentials
 *.jks
+
+# Generated Flutter Plugin Registrants & Lock File
+linux/flutter/generated_plugin_registrant.cc
+linux/flutter/generated_plugin_registrant.h
+linux/flutter/generated_plugins.cmake
+macos/Flutter/GeneratedPluginRegistrant.swift
+windows/flutter/generated_plugin_registrant.cc
+windows/flutter/generated_plugin_registrant.h
+windows/flutter/generated_plugins.cmake
+pubspec.lock
