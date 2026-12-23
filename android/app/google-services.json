@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "57638624868",
+    "project_id": "students-hub-9790a",
+    "storage_bucket": "students-hub-9790a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:57638624868:android:081f36d506904738b44971",
+        "android_client_info": {
+          "package_name": "com.example.academia_sync"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAp8FrdyTqJlBtTRoAhtXI4VYOYYLBuavk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

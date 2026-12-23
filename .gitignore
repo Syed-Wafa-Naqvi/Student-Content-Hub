@@ -82,12 +82,12 @@ backend.zip
 Thumbs.db
 
 # Firebase / Android Local Configuration
-firebase.json
-.dart_tool/firebase.json
-lib/firebase_options.dart
-android/app/google-services.json
-ios/Runner/GoogleService-Info.plist
-macos/Runner/GoogleService-Info.plist
+# firebase.json
+# .dart_tool/firebase.json
+# lib/firebase_options.dart
+# android/app/google-services.json
+# ios/Runner/GoogleService-Info.plist
+# macos/Runner/GoogleService-Info.plist
 
 # Private Signing and Cloud Credentials
 *.jks
